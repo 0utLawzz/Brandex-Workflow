@@ -3,6 +3,9 @@ import { describeAppsScriptFailure } from './apps-script-response.ts';
 import { DEFAULT_PRODUCTION_PROJECT_REF, previewWriteError } from './preview-isolation.ts';
 
 export function getAppsScriptEndpoint(): string {
+    if (process.env.VERCEL_ENV === 'preview' && process.env.PREVIEW_APPS_SCRIPT_URL) {
+        return process.env.PREVIEW_APPS_SCRIPT_URL;
+    }
     return process.env.NEXT_APPS_SCRIPT_URL || APPS_SCRIPT_URL;
 }
 
