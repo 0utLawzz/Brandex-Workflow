@@ -15,7 +15,7 @@ import { caseLogoSource } from '@/lib/asset-url';
 import { requestWithTransfer } from '@/lib/api-request-client';
 import { CASE_ATTACHMENT_ACCEPT, CASE_ATTACHMENT_MIME_TYPES, CASE_ATTACHMENT_MAX_FILES, CASE_ATTACHMENT_MAX_FILE_BYTES, CASE_ATTACHMENT_MAX_TOTAL_BYTES } from '@/lib/attachment-policy';
 import { formatCaseReference, getNextCaseNumber, normalizeCaseSeries, formatPakistaniCnic, isValidPakistaniCnic } from '@/lib/case-reference';
-import { Copy, Check, ExternalLink, AlertTriangle, X, ShieldAlert, BookOpen, ArrowRight, CheckCircle2, Database } from 'lucide-react';
+import { Copy, Check, ExternalLink, X, ShieldAlert, BookOpen, ArrowRight, CheckCircle2, Database } from 'lucide-react';
 
 export default function TrademarkApplicationPage() {
   const router = useRouter();
@@ -73,7 +73,6 @@ export default function TrademarkApplicationPage() {
 
   const [statusMsg, setStatusMsg] = useState('');
   const [statusType, setStatusType] = useState<'success' | 'error' | 'info' | ''>('');
-  const [statusLinks, setStatusLinks] = useState<{ folderUrl?: string; tm1Url?: string; tm48Url?: string } | null>(null);
 
   // Google Apps Script Permission Guide Modal State
   const [permissionErrorModalOpen, setPermissionErrorModalOpen] = useState(false);
@@ -491,7 +490,6 @@ export default function TrademarkApplicationPage() {
     setStatusMsg(retryGeneration
       ? 'Retrying document generation for the saved Supabase case...'
       : 'Saving the case in Supabase, then generating its documents in Google Drive...');
-    setStatusLinks(null);
 
     try {
       if (selectedFile) {
@@ -628,18 +626,7 @@ export default function TrademarkApplicationPage() {
             setStatus('IN REVIEW');
             payload.status = 'IN REVIEW';
           }
-          const savedLocation = 'Case saved to Supabase; documents saved in Google Drive.';
-          setStatusMsg(
-            `✅ Success! Documents generated. ${savedLocation}\n` +
-            `${payload.folder} (Case Ref: ${formatCaseReference(selectionMenu, clientCode, caseNo)})\n` +
-            `Applicant: ${payload.appName} | Status: ${payload.status}\n` +
-            (payload.trackingId ? `Tracking ID: ${payload.trackingId}` : '')
-          );
-          setStatusLinks({
-            folderUrl: data.folderUrl,
-            tm1Url: data.tm1Url,
-            tm48Url: data.tm48Url
-          });
+          setStatusMsg(`Documents generated and saved successfully for ${formatCaseReference(selectionMenu, clientCode, caseNo)}.`);
           notifyResult(true, `${payload.folder} — saved case and generated documents.`);
           setGenerationPending(false);
           try { sessionStorage.setItem('brandex_generation_receipt', JSON.stringify({ id: insertedRecordId, completedAt: Date.now(), seconds: Math.round((performance.now() - startedAt) / 1000) })); } catch { /* Navigation and saved case remain available when browser storage is blocked. */ }
@@ -648,38 +635,24 @@ export default function TrademarkApplicationPage() {
         } else {
           const errMsg = data?.error || `Google Apps Script returned status ${res.status}`;
           const isDocAuth = data?.code === 'GOOGLE_DOCS_PERMISSION_REQUIRED';
-          const isBackendAuth = data?.code === 'APPS_SCRIPT_AUTHENTICATION_FAILED';
           if (isDocAuth) {
             setPermissionErrorModalOpen(true);
           }
-          setStatusType('info');
+          setStatusType('error');
           setGenerationPending(true);
-          const savedStatus = recordSavedToSupabase
-            ? `✅ CASE SAVED IN SUPABASE DATABASE!\nRecord "${payload.folder}" (#${formatCaseReference(selectionMenu, clientCode, caseNo)}) is stored in Supabase.`
-            : retryGeneration && lastSavedToAppsScript
-              ? `⚠ CASE NOT FOUND IN SUPABASE.\nRecord "${payload.folder}" (#${formatCaseReference(selectionMenu, clientCode, caseNo)}) cannot be retried as a Supabase case.`
-              : `⚠ CASE NOT SAVED IN SUPABASE.\nRecord "${payload.folder}" (#${formatCaseReference(selectionMenu, clientCode, caseNo)}) was not saved to the system of record.`;
-          setStatusMsg(
-            `${savedStatus}\n` +
-            `Note on Document Generation: ${errMsg}.` +
-            (isBackendAuth ? '\nCheck the Apps Script property and Vercel backend token are identical.' : '')
-          );
+          setStatusMsg(recordSavedToSupabase
+            ? `Case saved, but document generation failed: ${errMsg}`
+            : `Case was not saved: ${errMsg}`);
           notifyResult(false, recordSavedToSupabase || (retryGeneration && lastSavedToAppsScript)
             ? 'Case saved in database. Apps Script doc generation pending.'
             : 'Case is only in this browser. Apps Script doc generation pending.');
         }
       } catch (scriptErr: any) {
-        setStatusType('info');
+        setStatusType('error');
         setGenerationPending(true);
-        const savedStatus = recordSavedToSupabase
-          ? `✅ CASE SAVED IN SUPABASE DATABASE!\nRecord "${payload.folder}" (#${formatCaseReference(selectionMenu, clientCode, caseNo)}) is safely saved.`
-          : retryGeneration && lastSavedToAppsScript
-            ? `⚠ CASE NOT FOUND IN SUPABASE.\nRecord "${payload.folder}" (#${formatCaseReference(selectionMenu, clientCode, caseNo)}) cannot be retried as a Supabase case.`
-            : `⚠ CASE NOT SAVED IN SUPABASE.\nRecord "${payload.folder}" (#${formatCaseReference(selectionMenu, clientCode, caseNo)}) was not saved to the system of record.`;
-        setStatusMsg(
-          `${savedStatus}\n` +
-          `Apps Script doc generation note: ${scriptErr.message || 'Service unavailable'}.`
-        );
+        setStatusMsg(recordSavedToSupabase
+          ? `Case saved, but document generation failed: ${scriptErr.message || 'Service unavailable'}`
+          : `Case was not saved: ${scriptErr.message || 'Service unavailable'}`);
         notifyResult(false, recordSavedToSupabase || (retryGeneration && lastSavedToAppsScript)
           ? 'Case saved; document generation failed. Retry is available.'
           : 'Case was not confirmed saved. Review the error before retrying.');
@@ -703,7 +676,6 @@ export default function TrademarkApplicationPage() {
     setLastSavedSerialNo('');
     setLastSavedFolder('');
     setLastSavedToAppsScript(false);
-    setStatusLinks(null);
     setGenerationPending(false);
     setLastSavedCaseId(null);
     setLastSavedToSupabase(false);
@@ -1270,58 +1242,7 @@ export default function TrademarkApplicationPage() {
                 : 'bg-[#fef3c7] text-[#92400e]'
               }`}
           >
-            <div className="whitespace-pre-line">{statusMsg}</div>
-            {statusType === 'info' && (
-              <div className="mt-4 pt-3 border-t-2 border-[#0C0C0C]/20 flex flex-wrap gap-2.5 items-center">
-                {generationPending && lastSavedCaseId !== null && (
-                  <button
-                    type="button"
-                    disabled={submitting}
-                    onClick={() => void submitApplication(true)}
-                    className="inline-flex items-center gap-1.5 font-['DM_Mono',monospace] text-[0.78rem] font-bold py-2 px-3.5 bg-[#0D9970] text-white border-2 border-[#0C0C0C] rounded-[4px] shadow-[2px_2px_0_#0C0C0C] hover:bg-[#08785a] disabled:opacity-50 cursor-pointer"
-                  >
-                    Retry Document Generation
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setPermissionErrorModalOpen(true)}
-                  className="inline-flex items-center gap-1.5 font-['DM_Mono',monospace] text-[0.78rem] font-bold py-2 px-3.5 bg-[#C94A00] text-white border-2 border-[#0C0C0C] rounded-[4px] shadow-[2px_2px_0_#0C0C0C] hover:bg-[#b54000] cursor-pointer"
-                >
-                  <AlertTriangle className="w-3.5 h-3.5" />
-                  Fix Apps Script Permissions (2-Min Guide)
-                </button>
-                <Link
-                  href="/records"
-                  className="inline-flex items-center gap-1.5 font-['DM_Mono',monospace] text-[0.78rem] font-bold py-2 px-3.5 bg-[#FAF6EE] text-[#0C0C0C] border-2 border-[#0C0C0C] rounded-[4px] shadow-[2px_2px_0_#0C0C0C] hover:bg-white"
-                >
-                  <ArrowRight className="w-3.5 h-3.5 text-[#0D9970]" />
-                  View Case #{caseNo} in Records Dashboard
-                </Link>
-              </div>
-            )}
-            {statusLinks && (
-              <div className="mt-3 pt-3 border-t border-[#0C0C0C]/25 flex flex-wrap gap-3 font-['DM_Mono',monospace] text-[0.8rem]">
-                {statusLinks.folderUrl && (
-                  <a href={statusLinks.folderUrl} target="_blank" rel="noopener noreferrer" className="underline font-bold">
-                    Open Drive Folder
-                  </a>
-                )}
-                {statusLinks.tm1Url && (
-                  <a href={statusLinks.tm1Url} target="_blank" rel="noopener noreferrer" className="underline font-bold">
-                    Open TM-1 Document
-                  </a>
-                )}
-                {statusLinks.tm48Url && (
-                  <a href={statusLinks.tm48Url} target="_blank" rel="noopener noreferrer" className="underline font-bold">
-                    Open TM-48 Document
-                  </a>
-                )}
-                <Link href="/records" className="underline font-bold">
-                  Open Record View
-                </Link>
-              </div>
-            )}
+            <div role={statusType === 'error' ? 'alert' : 'status'} aria-live="polite">{statusMsg}</div>
           </div>
         )}
 
