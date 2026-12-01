@@ -13,7 +13,7 @@ Authenticated observations on the stable Preview confirm the initial loading sta
 
 - Home eventually showed 8 total cases and 7 visible rows. This confirms eventual loading, but not the exact cold-load duration or cause.
 - Clients initially showed 0/0 with `LOADING CLIENT DIRECTORY…`; after a 10-second follow-up wait, it showed 11/11 client profiles. This confirms the directory eventually loads, but no controlled timing series was recorded.
-- Create Case initially had no client or series choices. After a 10-second follow-up wait, its client picker showed 11 options and shared series choices A, X, N, and B were available. The case-number lookup still displayed `CHECKING THE NEXT CASE NUMBER…` on a further observation, so the form was not fully ready. No submission or record mutation was performed.
+- Create Case initially had no client or series choices. After a 10-second follow-up wait, its client picker showed 11 options and shared series choices A, X, N, and B were available. The case-number lookup still displayed `CHECKING THE NEXT CASE NUMBER…` on a further observation, then a later fresh snapshot showed the lookup resolved and the number populated. No controlled response-time measurement was captured. No submission or record mutation was performed.
 - The loading delay remains unresolved. CSV import, case/document creation, Drive routing/output, workflow-history UI, and cross-form Picker/dropdown acceptance remain unverified. No case, client, or document was created, edited, deleted, or advanced during this follow-up.
 
 
