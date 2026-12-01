@@ -242,8 +242,10 @@ export default function RecordsPage() {
     setLoading(true);
     setErrorMsg('');
     try {
-      const recordsResult = await supabaseDB.getRecords();
-      const clientsResult = await supabaseDB.getClients();
+      const [recordsResult, clientsResult] = await Promise.all([
+        supabaseDB.getRecords(),
+        supabaseDB.getClients(),
+      ]);
       setSavedClients(clientsResult.clients);
       setDbSource(recordsResult.source);
 
