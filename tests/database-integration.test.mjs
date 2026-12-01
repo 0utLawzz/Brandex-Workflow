@@ -115,6 +115,27 @@ test('creation saves IN REVIEW and history atomically, with separate approval ti
   } finally { await db.exec('ROLLBACK'); }
 });
 
+test('legacy NULL workflow status can be approved atomically and cannot be dispatched directly', async () => {
+  await db.exec('BEGIN');
+  try {
+    const pendingId = (await db.query("INSERT INTO public.trademark_records(mark_name,selection_menu,client_code,case_no,status) VALUES('LEGACY NULL','LEGACY','976','001',NULL) RETURNING id")).rows[0].id;
+    await db.query("SELECT public.apply_case_workflow_transition(ARRAY[$1::bigint],'APPROVED','Legacy pending approval','{}')",[pendingId]);
+    const approved = (await db.query('SELECT status FROM public.trademark_records WHERE id=$1',[pendingId])).rows[0];
+    assert.equal(approved.status,'APPROVED');
+    assert.deepEqual((await db.query('SELECT status FROM public.trademark_history WHERE record_id=$1',[pendingId])).rows.map(row=>row.status),['APPROVED']);
+
+    const secondId = (await db.query("INSERT INTO public.trademark_records(mark_name,selection_menu,client_code,case_no,status) VALUES('LEGACY NULL DISPATCH','LEGACY','976','002',NULL) RETURNING id")).rows[0].id;
+    await db.exec('SAVEPOINT invalid_legacy_dispatch');
+    await assert.rejects(
+      db.query("SELECT public.apply_case_workflow_transition(ARRAY[$1::bigint],'DISPATCHED','Invalid direct dispatch',$2::jsonb)",[secondId,JSON.stringify({dispatchedDate:'2026-11-24',trackingId:'TRACK'})]),
+      /not eligible/
+    );
+    await db.exec('ROLLBACK TO SAVEPOINT invalid_legacy_dispatch');
+    assert.equal((await db.query('SELECT status FROM public.trademark_records WHERE id=$1',[secondId])).rows[0].status,null);
+    assert.equal((await db.query('SELECT count(*)::int AS n FROM public.trademark_history WHERE record_id=$1',[secondId])).rows[0].n,0);
+  } finally { await db.exec('ROLLBACK'); }
+});
+
 test('client imports roll back duplicates and identity guards protect linked cases', async () => {
   await db.exec('BEGIN');
   const rejectSafely = async (query, pattern) => {
@@ -397,3 +418,4 @@ test('API transport cannot claim recovery packages and rejects unknown targets a
     assert.equal((await db.query('SELECT count(*)::int n FROM public.recovery_transfers')).rows[0].n,1);
   } finally {await db.exec('ROLLBACK');}
 });
+
