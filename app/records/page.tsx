@@ -735,20 +735,6 @@ export default function RecordsPage() {
           </div>
         </div>
 
-        {/* Global Notifications */}
-        {bulkNotice && (
-          <div className="p-3 bg-[#EBF7F2] border-2 border-[#0D9970] text-[#0D9970] font-['DM_Mono',monospace] text-[0.8rem] rounded-[4px] font-bold mb-4 shadow-[2px_2px_0_#0D9970]">
-            {bulkNotice}
-          </div>
-        )}
-
-        {errorMsg && (
-          <div role="alert" className="mb-4 flex flex-col gap-2 rounded-[4px] border-2 border-[#ef4444] bg-[#fee2e2] p-3 text-sm font-semibold text-[#991b1b] sm:flex-row sm:items-center sm:justify-between">
-            <span className="min-w-0 break-words">{errorMsg}</span>
-            <button type="button" onClick={loadAllRecords} disabled={loading} className="shrink-0 rounded border border-[#991b1b] px-3 py-1.5 text-xs font-bold disabled:opacity-50">{loading ? 'Retrying…' : 'Retry'}</button>
-          </div>
-        )}
-
         {incompleteRecordCount > 0 && <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded border border-[#9a6700]/40 bg-[#fff8c5] px-3 py-2 text-xs text-[#594300]">
           <span>{incompleteRecordCount} incomplete {incompleteRecordCount === 1 ? 'record is' : 'records are'} hidden from the case list. Nothing was deleted.</span>
           <button type="button" onClick={() => { setShowIncompleteRecords(value => !value); setCurrentPage(1); }} className="font-bold underline">
@@ -1655,7 +1641,7 @@ export default function RecordsPage() {
 
             <form onSubmit={handleSaveRecord} className="flex flex-col gap-3 font-['Space_Grotesk'] text-[0.85rem]">
               <div className="grid gap-3 sm:grid-cols-3"><label>Category<input value={editingRecord.category || ''} onChange={event => setEditingRecord({ ...editingRecord, category: event.target.value })} className="mt-1 w-full rounded border-2 p-2" /></label><label>Serial number<input value={editingRecord.serialNo || ''} onChange={event => setEditingRecord({ ...editingRecord, serialNo: event.target.value })} className="mt-1 w-full rounded border-2 p-2" /></label><label>Client profile<select value={editingRecord.clientId || ''} onChange={event => { if (!event.target.value) { setEditingRecord({ ...editingRecord, clientId: null }); return; } const selected = savedClients.find(client => client.id === Number(event.target.value)); if (selected) setEditingRecord({ ...editingRecord, clientId: selected.id, clientCode: selected.client_code }); }} className="mt-1 w-full rounded border-2 p-2"><option value="">Unassigned / legacy</option>{savedClients.map(client => <option key={client.id} value={client.id}>{client.client_code} · {client.client_name}</option>)}</select></label></div>
-              <div className="rounded border p-3"><p className="mb-2 text-sm font-bold">Case Drive destination</p><DriveFolderPicker recordId={editingRecord.id} onSaved={() => { setBulkNotice('Case destination saved. Future generation will use this folder.'); }} /></div>
+              <div className="rounded border p-3"><p className="mb-2 text-sm font-bold">Case Drive destination</p><DriveFolderPicker recordId={editingRecord.id} onError={setErrorMsg} onSaved={() => { setBulkNotice('Case destination saved. Future generation will use this folder.'); }} /></div>
               <div className="grid grid-cols-3 gap-3">
                 <div>
                   <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">Case Series</label>
@@ -2105,6 +2091,11 @@ export default function RecordsPage() {
       )}
 
       <Footer />
+      {(errorMsg || bulkNotice) && <div className="fixed bottom-20 right-4 left-4 z-[1300] flex flex-col gap-2 sm:left-auto sm:w-full sm:max-w-md" aria-live="polite">
+        {errorMsg && <div role="alert" className="flex items-start justify-between gap-3 rounded border-2 border-[#991B1B] bg-[#FEE2E2] p-3 text-sm font-semibold text-[#991B1B] shadow-[4px_4px_0_#0C0C0C]"><span className="min-w-0 break-words">{errorMsg}</span><button type="button" aria-label="Dismiss error" onClick={() => setErrorMsg('')} className="shrink-0 rounded border border-[#991B1B] p-1"><X className="h-4 w-4" /></button></div>}
+        {bulkNotice && <div role="status" className="flex items-start justify-between gap-3 rounded border-2 border-[#0D9970] bg-[#EBF7F2] p-3 text-sm font-semibold text-[#08734F] shadow-[4px_4px_0_#0C0C0C]"><span className="min-w-0 break-words">{bulkNotice}</span><button type="button" aria-label="Dismiss message" onClick={() => setBulkNotice(null)} className="shrink-0 rounded border border-[#0D9970] p-1"><X className="h-4 w-4" /></button></div>}
+      </div>}
     </div>
   );
 }
+
