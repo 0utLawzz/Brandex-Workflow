@@ -17,7 +17,10 @@ export function validateWorkflowTransition(
   targetValue: unknown,
   metadata: WorkflowMetadata = {},
 ): { valid: boolean; error?: string } {
-  const current = normalizeWorkflowStatus(currentValue);
+  // The UI has always presented legacy NULL statuses as PENDING. Keep transition
+  // validation consistent with that display while leaving the stored row untouched
+  // until an explicit workflow transition writes its new status.
+  const current = normalizeWorkflowStatus(currentValue) || 'PENDING';
   const target = normalizeWorkflowStatus(targetValue);
   if (!target) return { valid: false, error: 'A target workflow status is required.' };
   if (current === target) return { valid: true };
@@ -45,3 +48,4 @@ export function validateWorkflowTransition(
 
   return { valid: false, error: `Unsupported workflow transition: ${current || 'UNKNOWN'} → ${target}.` };
 }
+
