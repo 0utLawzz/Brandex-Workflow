@@ -11,9 +11,13 @@ function loadScript(url: string): Promise<void> {
   return scripts.get(url)!;
 }
 
-export default function DriveFolderPicker({ clientId, recordId, onSaved }: { clientId?: number; recordId?: number; onSaved: (folderId: string) => void }) {
+export default function DriveFolderPicker({ clientId, recordId, onSaved, onError }: { clientId?: number; recordId?: number; onSaved: (folderId: string) => void; onError?: (message: string) => void }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const reportError = (text: string) => {
+    if (onError) onError(text);
+    else setMessage(text);
+  };
   const choose = async () => {
     setBusy(true); setMessage('');
     try {
@@ -33,11 +37,12 @@ export default function DriveFolderPicker({ clientId, recordId, onSaved }: { cli
           const response = await fetch('/api/drive/folder', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ clientId, recordId, folderId: result.docs[0].id, oauthToken: token }) });
           const saved = await response.json();
           if (!response.ok || !saved.ok) throw new Error(saved.error || 'Folder could not be saved.');
-          onSaved(saved.folderId); setMessage(`Saved destination: ${saved.name}`);
-        } catch (error) { setMessage(error instanceof Error ? error.message : 'Folder selection failed.'); }
+          onSaved(saved.folderId);
+        } catch (error) { reportError(error instanceof Error ? error.message : 'Folder selection failed.'); }
         finally { setBusy(false); }
       }).build().setVisible(true);
-    } catch (error) { setMessage(error instanceof Error ? error.message : 'Folder selection failed.'); setBusy(false); }
+    } catch (error) { reportError(error instanceof Error ? error.message : 'Folder selection failed.'); setBusy(false); }
   };
-  return <div><button type="button" disabled={busy} onClick={() => void choose()} className="rounded border-2 border-[#0C0C0C] bg-white px-3 py-2 text-sm disabled:opacity-50">{busy ? 'Selecting folder…' : 'Choose Google Drive folder'}</button>{message && <p role="status" className="mt-2 text-xs">{message}</p>}</div>;
+  return <div><button type="button" disabled={busy} onClick={() => void choose()} className="rounded border-2 border-[#0C0C0C] bg-white px-3 py-2 text-sm disabled:opacity-50">{busy ? 'Selecting folder…' : 'Choose Google Drive folder'}</button>{message && <div role="alert" className="fixed bottom-4 right-4 left-4 z-[1300] max-w-md rounded border-2 border-[#991B1B] bg-[#FEE2E2] p-3 text-sm font-semibold text-[#991B1B] shadow-[4px_4px_0_#0C0C0C] sm:left-auto">{message}</div>}</div>;
 }
+
