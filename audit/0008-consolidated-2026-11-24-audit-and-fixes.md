@@ -7,6 +7,33 @@
 
 ## Decision — Single current audit and task log
 
+### 2026-12-02 continuation evidence — current release state
+
+This read-only revalidation supersedes the older “18 of 23” progress summary for the checks listed below. It does not change any Production data or configuration.
+
+**PR, CI, and Preview deployment.** PR #10 remains open and draft on branch `audit-baseline-2026-11-24`, head `e477ecad0f1643bca02e936ab0b66fddd551e948`. Current GitHub checks for that exact head pass: Next.js lint/build/tests, PostgreSQL 17 migration/fixtures, CodeQL, and both code-scanning analyses; Vercel reports deployment success. Supabase Preview remains skipped because this branch is not associated with a Supabase Branch. The current Vercel Preview deployment is READY for the exact head.
+
+**Live Preview acceptance — FAIL/PENDING.** In an authenticated browser session, Home showed zero cases and `LOADING CASE RECORDS…` on repeated observations, including after Refresh Records. Clients showed zero profiles and `LOADING CLIENT DIRECTORY…`. Create Case had no client options, shared series remained in its loading state, and the submit button was disabled. No case, client, or document was created. Therefore CSV import, case creation, workflow-history UI, Drive-file opening, and cross-form Picker/dropdown acceptance remain PENDING. The observed screen is not evidence of a successful data load.
+
+**Preview database and loading investigation — PARTIAL.** Read-only inspection of isolated project `Brandex-Workflow-Migration-Test` (PostgreSQL 17.12) returned 8 cases, 15 history rows, 2 document references, 11 clients, 6 series, and the four required current case/import RPCs. An EXPLAIN of the Records page’s descending first-page case query planned a sequential scan of an estimated 10 rows, sort, and limit (total estimated cost 1.29). This is not evidence of end-to-end response time or a fix; no successful cold or repeat browser load duration could be measured while the UI remained in its loading state. No index change is justified by this plan alone. The Preview Supabase log query over 2026-12-02 09:44–10:14 UTC returned no rows. The latest Vercel runtime-error clusters available to this review were older (last observed Nov 27) and do not explain this exact-head loading failure. Secret environment values were not decrypted. A direct full-record API fetch was not performed because automatic review rejected it as a broad client/case data disclosure.
+
+**Production schema and identity gate — FAIL.** Fresh read-only checks on Production project `Brandex-Workflow` (PostgreSQL 17.11) returned 489 cases, 143 history rows, 54 document rows, 7 clients, and 5 public tables. The `workspace_settings` and recovery support tables are absent, as are all four queried application RPCs (`create_case_record`, `apply_case_metadata_update`, `apply_case_workflow_transition`, `import_case_csv`). Production migration history contains 3 entries, versus 22 applied entries in the isolated test database and 24 migration SQL files in this branch. A PII-free normalized-code preflight found 461 cases with incomplete case identity, 478 without exactly one normalized-code client match, and zero duplicate complete case identities. It found zero duplicate normalized client-code groups in this fresh query, differing from the one group reported by the earlier ADR snapshot; reconcile that discrepancy before any migration or backfill. No Production clone matching the current schema, migration rehearsal, or rollback evidence was established in this pass. Do not merge or deploy while this gate fails.
+
+**Acceptance update for this pass.**
+
+- [x] Recheck current PR head and CI results.
+- [x] Read-only Preview database counts, required RPC presence, and first-page query plan.
+- [x] Read-only Production schema/migration inventory and identity preflight.
+- [ ] Measure and fix cold/repeat Records loading; live UI is still stuck and no successful timing is available.
+- [ ] Complete CSV import manual/E2E validation.
+- [ ] Complete Create Case through persisted case, generated document, and selected Drive folder.
+- [ ] Retest persisted Workflow History UI after the NULL-status migration.
+- [ ] Independently open the generated Case #31 Drive files in the selected folder.
+- [ ] Resolve and retest the current Preview data/loading or permission failure; inspect logs tied to this exact deployment.
+- [ ] Standardize and manually retest Picker/dropdown behavior across forms.
+- [ ] Reconcile Production migration history and identity discrepancies; rehearse on a disposable clone matching Production schema and document rollback.
+- [ ] Reassess all release gates before changing draft state, merging, or promoting Production.
+
 ### Current execution evidence — 2026-11-28
 
 Review branch: `audit/consolidated-implementation-2026-11-24`; PR #10 source branch: `audit-baseline-2026-11-24`. A fresh GitHub read on 2026-11-28 confirms PR #10 is open, draft, based on `main`, mergeable, and currently at head `0ba4547b57f504981eddece3d5f68881964d49d4`. The review refs point to that same commit. The latest Vercel branch deployment from this head is READY at `https://brandex-workflow-30bnukdzo-projectsb.vercel.app`; the stable audit Preview alias remains `https://brandex-workflow-git-audit-baseline-2026-11-24-projectsb.vercel.app`. Local current-head verification passed 132/132 tests, lint, TypeScript, merge-contract check, npm audit (0 vulnerabilities), and production build. User authorized the complete audit, implementation, and small pushed backup commits. Production migration, merge, and Production deployment still require separate explicit confirmation. This section is current; dated checkpoints below are historical evidence and do not override it.
