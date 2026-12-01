@@ -30,3 +30,8 @@ html { scroll-behavior: smooth; }
 body { overflow-x: hidden; }
 button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
 input, select, textarea { max-width: 100%; }
+
+/* Google Picker inserts its dialog at the document root. Keep it above app modals. */
+body > .picker-dialog-bg { z-index: 2147482999 !important; }
+body > .picker { z-index: 2147483000 !important; }
+
