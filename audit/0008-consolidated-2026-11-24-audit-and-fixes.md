@@ -7,9 +7,15 @@
 
 ## Decision — Single current audit and task log
 
-### 2026-12-02 live Preview follow-up — Home data load recovered
+### 2026-12-02 live Preview follow-up — delayed data loads and Create Case blocker
 
-A later authenticated browser observation on the same stable Preview showed the Home data load had completed: the summary reported 8 total cases (7 pending or in review, 1 approved), and the table showed 7 visible of 7 filtered cases. The records list therefore did not remain permanently stuck; the earlier loading state was transient. This observation does not establish a precise cold-load duration, explain the delay, or verify the Clients directory, Create Case submission, CSV import, generated documents, Drive routing, or workflow-history UI. Those acceptance checks remain open. No case was created, edited, deleted, or advanced during this observation.
+Authenticated observations on the stable Preview confirm the initial loading states are delayed rather than uniformly permanent:
+
+- Home eventually showed 8 total cases and 7 visible rows. This confirms eventual loading, but not the exact cold-load duration or cause.
+- Clients initially showed 0/0 with `LOADING CLIENT DIRECTORY…`; after a 10-second follow-up wait, it showed 11/11 client profiles. This confirms the directory eventually loads, but no controlled timing series was recorded.
+- Create Case initially had no client or series choices. After a 10-second follow-up wait, its client picker showed 11 options and shared series choices A, X, N, and B were available. The case-number lookup still displayed `CHECKING THE NEXT CASE NUMBER…` on a further observation, so the form was not fully ready. No submission or record mutation was performed.
+- The loading delay remains unresolved. CSV import, case/document creation, Drive routing/output, workflow-history UI, and cross-form Picker/dropdown acceptance remain unverified. No case, client, or document was created, edited, deleted, or advanced during this follow-up.
+
 
 ### 2026-12-02 continuation evidence — current release state
 
