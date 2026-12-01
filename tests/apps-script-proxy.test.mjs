@@ -113,3 +113,31 @@ test('server execution URL takes precedence over public legacy configuration for
     if(previousToken===undefined)delete process.env.APPS_SCRIPT_RECORDS_TOKEN;else process.env.APPS_SCRIPT_RECORDS_TOKEN=previousToken;
   }
 });
+
+
+test('Preview uses its explicitly approved Apps Script endpoint', async () => {
+  const previousFetch = globalThis.fetch;
+  const keys = ['VERCEL_ENV','PREVIEW_APPS_SCRIPT_URL','PRODUCTION_APPS_SCRIPT_URL','PREVIEW_WRITE_PROJECT_REF','NEXT_PUBLIC_SUPABASE_URL','NEXT_APPS_SCRIPT_URL','APPS_SCRIPT_RECORDS_TOKEN'];
+  const previous = new Map(keys.map(key => [key, process.env[key]]));
+  const approvedPreview = 'https://script.google.com/macros/s/test-only-preview/exec';
+  process.env.VERCEL_ENV = 'preview';
+  process.env.PREVIEW_APPS_SCRIPT_URL = approvedPreview;
+  process.env.PRODUCTION_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/test-only-production/exec';
+  process.env.PREVIEW_WRITE_PROJECT_REF = 'clviaughxebohniopzyg';
+  process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://clviaughxebohniopzyg.supabase.co';
+  process.env.NEXT_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/stale-preview/exec';
+  process.env.APPS_SCRIPT_RECORDS_TOKEN = 'test-only-token';
+  globalThis.fetch = async url => {
+    assert.equal(url, approvedPreview);
+    return Response.json({ ok: true });
+  };
+  try {
+    assert.equal((await proxyAppsScript({ action: 'validateDriveFolder' })).status, 200);
+  } finally {
+    globalThis.fetch = previousFetch;
+    for (const [key, value] of previous) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
