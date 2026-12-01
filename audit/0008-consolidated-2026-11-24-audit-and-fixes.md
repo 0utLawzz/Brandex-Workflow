@@ -414,3 +414,12 @@ Production identity preflight: 460/486 records are missing at least one of `sele
 **Security grant comparison reconfirmed.** Direct live inventory shows all nine Test public tables grant table privileges only to `service_role`. Production still grants `anon` and `authenticated` broad table privileges on `clients`, `trademark_records`, `trademark_history`, and `trademark_documents`; RLS is enabled and no policies exist, so this audit did not establish row exposure. This remains a least-privilege migration candidate, not a change to apply blindly: first verify every runtime path and service-role boundary, then test the revocation in an isolated clone.
 
 No database, application dependency, Drive, Apps Script, or Production deployment changes were made.
+
+
+### 2026-12-01 dependency remediation — implementation checkpoint
+
+**IMPLEMENTED on the PR review branch.** Added an npm override pinning the transitive `cross-spawn` dependency to fixed `7.1.0`, which satisfies ESLint 8.57.1's declared `^7.0.2` range. Regenerated `package-lock.json` using npm 11.19.1 in an isolated Node 24.22.3 environment; the generated lock entry resolves to `7.1.0` with npm registry URL and integrity metadata. The changes are committed on `audit-baseline-2026-11-24` in commits `9e25d99` (package override) and `f7d51f8` (generated lockfile).
+
+**LOCAL VERIFICATION PASS.** In the isolated checkout: `npm ci --ignore-scripts --no-audit --no-fund` completed; `npm audit --audit-level=critical` reported **0 vulnerabilities**; `npm run lint`, `npm test`, and `npm run build` all completed successfully. The existing CI PostgreSQL 17 migration/fixture job passed on the prior head. GitHub Actions for the new exact head have not yet been returned by the connector at the time of this update, so full remote CI remains **PENDING**, not claimed as passed.
+
+No production database, Drive, Apps Script deployment, or Vercel Production environment was changed. Hosted OAuth/Picker and QA Drive acceptance, Production schema/migration reconciliation, and hosted application acceptance remain pending. PR #10 remains open and draft; merge is not authorized by this dependency-fix checkpoint.
