@@ -42,3 +42,11 @@ test('unsupported and backward transitions are rejected while same-state updates
   assert.equal(validateWorkflowTransition('APPROVED', 'APPROVED').valid, true);
   assert.equal(validateWorkflowTransition('IN REVIEW', 'PENDING').valid, false);
 });
+
+test('legacy null workflow status follows the UI pending default without relaxing target validation', () => {
+  assert.equal(validateWorkflowTransition(null, 'APPROVED').valid, true);
+  assert.equal(validateWorkflowTransition(undefined, 'REJECTED').valid, true);
+  assert.equal(validateWorkflowTransition('', 'DISPATCHED', { dispatchedDate: '2026-11-24', trackingId: 'TRACK' }).valid, false);
+  assert.equal(validateWorkflowTransition(null, '').error, 'A target workflow status is required.');
+});
+
