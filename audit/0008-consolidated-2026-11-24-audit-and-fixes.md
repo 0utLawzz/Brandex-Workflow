@@ -354,3 +354,41 @@ No-code handoff: `DEPLOY-GUIDE.md` now includes the exact Google Cloud/Vercel Pr
 **PASS — current source/deployment evidence.** GitHub confirms PR #10 remains open, draft, based on `main`, mergeable, and at `51c1589`; both review refs point to that commit. Vercel reports the corresponding audit-branch deployment `brandex-workflow-f5ibhf6im-projectsb.vercel.app` as `READY`, and a protected fetch of the stable audit Preview `/login` returned HTTP 200. Preview environment metadata confirms the OAuth client ID, Picker API key, project number, QA Apps Script URL, and test-project guard are scoped to Preview/`audit-baseline-2026-11-24`; values were not exposed. Local current-head checks passed: 132/132 tests, lint, TypeScript, merge-contract, npm audit with zero vulnerabilities, focused Apps Script tests 20/20, and production build. No production migration, data write, Drive write, Apps Script deployment, or production deploy occurred.
 
 **PENDING — hosted external-flow acceptance.** The stable Preview browser tab was not available for the final action in this checkpoint, so no claim is made for real OAuth consent, folder selection, destination persistence, execution-identity validation, or QA-Drive generation. Resume with the stable alias only and keep all writes limited to the approved disposable test project and QA folder.
+
+
+### 2026-12-01 live Supabase account reconnection and production preflight
+
+This section supersedes earlier statements that the target Workflow Supabase projects were not available. The correct `Brandex` organization connection is now available and both exact project refs recorded by the application have been read directly. All checks below were read-only; no database, storage, environment, or deployment writes were performed.
+
+**PASS — target identity and project health.** The connected `Brandex` organization exposes Production project `pjthtvkzuthxwpvcdqxy` (`Brandex-Workflow`) and Test project `clviaughxebohniopzyg` (`Brandex-Workflow-Migration-Test`). Both report `ACTIVE_HEALTHY`. These refs match the PR's recorded production/test targets.
+
+**Current live data counts (2026-12-01).**
+
+| Collection | Production | Isolated Test |
+|---|---:|---:|
+| trademark_records | 486 | 3 |
+| clients | 9 | 2 |
+| trademark_history | 140 | 6 |
+| trademark_documents | 48 | 0 |
+| public base tables | 5 | 9 |
+| recorded migration entries | 3 | 21 |
+
+Production identity preflight: 460/486 records are missing at least one of `selection_menu`, `client_code`, or `case_no`; 3 records have no applicant name; one duplicate normalized client-code group exists. Do not infer or bulk-assign client links, rename identities, or renumber cases. The duplicate normalized client-code group is a direct blocker for `20261124055816_atomic_client_identity_guards.sql`, which deliberately aborts before creating its unique index when such a group exists.
+
+**FAIL — Production schema and migration parity.** Production has five public base tables and lacks the four application tables present in Test: `workspace_settings`, `recovery_runs`, `recovery_transfers`, and `recovery_transfer_chunks`. Production also lacks PR-required columns including `clients.email`, `clients.drive_folder_id`, `trademark_records.client_id`, `trademark_records.drive_folder_id`, workflow timestamp columns, `filing_date`, and `dispatch_document_id`. Production's migration ledger has only three older entries (versions `20261117110411`, `20261122122906`, `20261122222531`) and none of the 20 PR #10 migration versions. Test has 21 entries whose names/versions are audit-specific variants of the PR migration sequence; this is evidence of a test-applied logical schema, not proof that Production can safely replay the repo files. The ledger histories must be reconciled against actual DDL before any migration is proposed.
+
+**PARTIAL — RLS and grants; security review required.** RLS is enabled on all five Production public tables and all nine Test public tables; neither project has explicit table policies. The advisor's `rls_enabled_no_policy` finding is INFO on five Production and nine Test tables. A direct grants inventory found Test table privileges restricted to `service_role`; Production still grants broad table privileges (including SELECT/INSERT/UPDATE/DELETE) to `anon` and `authenticated` on `clients`, `trademark_records`, `trademark_history`, and `trademark_documents`. With RLS enabled and no policies, those roles have no row access through ordinary table queries; no public data exposure was established by this read-only check. Nevertheless, the Production grants are broader than the Test/server-only model and should be explicitly revoked in a separately reviewed, tested migration after confirming every application path uses the server-side service role. Do not add permissive RLS policies. The only public function EXECUTE grant observed in Production was `rls_auto_enable` to `service_role`; Test application RPC EXECUTE grants were likewise limited to `service_role`.
+
+**Migration review finding.** The identity guard migration has an explicit duplicate-code precondition that currently fails in Production. The assignment migration updates case identity and applicant/client metadata plus history in one transaction; it must not be used for blanket repair of legacy rows. The metadata-update and workflow migrations reference columns absent from Production. The recovery migration adds columns/functions and depends on related recovery structures. Therefore the current PR migration set is not production-ready as-is, even though its PostgreSQL 17 disposable CI fixtures pass.
+
+**Required safe sequence before Production rollout:**
+1. Capture and verify a restorable Production backup (database plus external Drive asset/reference inventory) and record a no-write baseline.
+2. Produce a DDL-level schema diff and reconcile the three-entry Production ledger with the 21-entry Test ledger and the 20 repo migration files; do not mark migrations applied merely to silence drift.
+3. Resolve the duplicate normalized client-code group through owner-reviewed identity evidence; separately design a no-inference approach for the 460 incomplete cases. Preserve every existing row, history item, document reference, and Drive folder.
+4. Add a reviewed migration to narrow Production table grants to the same server-only model as Test, after validating all callers; retain RLS and no public policies.
+5. Rehearse the exact proposed migration sequence against a disposable clone of the Production schema and representative anonymized edge cases, including rollback and postflight counts.
+6. Only after those gates pass, present the exact migration/backup/rollback plan for separate user approval. No Production migration, data write, merge, or Production deploy is authorized by this audit.
+
+**Hosted acceptance remains PENDING.** The protected Preview browser session was unavailable to this audit run. Real Google Picker OAuth/folder selection, server-side folder permission validation, persisted case destination, real QA Drive document generation, full hosted CSV/edit/workflow/responsive checks, and the hosted 429 negative path remain unverified. A READY Vercel deployment or local CI pass does not close these gates.
+
+**PR #10 status recheck.** PR #10 remains open, draft, mergeable, based on `main`, and unmerged. The source head at the start of this audit was `43c2cd63393c513ef6ea764e6db3144f21f2b7e1`. This ADR update is documentation-only and is committed to the existing `audit-baseline-2026-11-24` review branch; it does not change application code or any external system.
