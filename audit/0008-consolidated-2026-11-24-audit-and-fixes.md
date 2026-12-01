@@ -392,3 +392,12 @@ Production identity preflight: 460/486 records are missing at least one of `sele
 **Hosted acceptance remains PENDING.** The protected Preview browser session was unavailable to this audit run. Real Google Picker OAuth/folder selection, server-side folder permission validation, persisted case destination, real QA Drive document generation, full hosted CSV/edit/workflow/responsive checks, and the hosted 429 negative path remain unverified. A READY Vercel deployment or local CI pass does not close these gates.
 
 **PR #10 status recheck.** PR #10 remains open, draft, mergeable, based on `main`, and unmerged. The source head at the start of this audit was `43c2cd63393c513ef6ea764e6db3144f21f2b7e1`. This ADR update is documentation-only and is committed to the existing `audit-baseline-2026-11-24` review branch; it does not change application code or any external system.
+
+
+### 2026-12-01 post-audit CI result — dependency security blocker
+
+**PASS — PostgreSQL 17 migration/fixture job.** GitHub Actions run `#220` (run ID `46581416785`) on PR merge ref for head `0a0a83a` completed the PostgreSQL 17 migrations and rollback fixtures successfully.
+
+**FAIL — lint/build job stopped at dependency audit.** The same run installed the lockfile and `npm audit` failed before Apps Script syntax, lint, tests, canonical merge-contract verification, build, and required-documentation checks could run. The reported package is `cross-spawn@7.0.6`, affected by newly published advisory `GHSA-ghv9-86vm-4v8m` / `CVE-2026-137199`; fixed release is `7.1.0`. The vulnerable path concerns Windows command invocation through `cmd.exe` and batch files. Do not suppress the audit or mark the job green. Upgrade the lockfile-resolved package to `7.1.0` (the existing transitive range `^7.0.2` permits it), regenerate the lockfile using npm, then rerun the full CI suite. The update was not attempted in this checkpoint because a correct npm-generated lockfile and its integrity metadata must be produced and verified rather than hand-invented.
+
+**PENDING — exact-head Preview.** Vercel deployment `dpl_6uKaNmZjJXMYtyEX8pGo6zesxmvC` for `0a0a83a` remained BUILDING at the latest check; it is not recorded as READY. Recheck its final state before hosted acceptance. The stable branch alias may still point to the prior READY deployment until this build completes.
