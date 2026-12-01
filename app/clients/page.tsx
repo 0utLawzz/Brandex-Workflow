@@ -7,7 +7,7 @@ import DriveFolderPicker from '@/app/components/DriveFolderPicker';
 import { ClientProfile } from '@/lib/standalone-db';
 import { supabaseDB } from '@/lib/supabase-db';
 import { formatPakistaniCnic, isValidPakistaniCnic } from '@/lib/case-reference';
-import { Trash2, Plus, Users, ShieldCheck, Pencil, X } from 'lucide-react';
+import { Trash2, Plus, Users, Pencil, X } from 'lucide-react';
 
 export default function ClientsPage() {
   const [clients, setClients] = useState<ClientProfile[]>([]);
@@ -37,6 +37,11 @@ export default function ClientsPage() {
     [client.client_prefix, client.client_code, client.client_name, client.father_name, client.trading_as, client.consultant_name, client.city, client.phone, client.email]
       .some(value => String(value || '').toLowerCase().includes(search.trim().toLowerCase()))
   ).sort((a, b) => String(a[sort.field] || '').localeCompare(String(b[sort.field] || ''), undefined, { numeric: true, sensitivity: 'base' }) * (sort.descending ? -1 : 1)), [clients, search, prefixFilter, sort]);
+  useEffect(() => {
+    if (!successMsg) return;
+    const timeout = window.setTimeout(() => setSuccessMsg(''), 5000);
+    return () => window.clearTimeout(timeout);
+  }, [successMsg]);
   const sortHeading = (field: typeof sort.field, label: string) => <button type="button" onClick={() => setSort(current => ({ field, descending: current.field === field && !current.descending }))}>{label} {sort.field === field ? sort.descending ? '↓' : '↑' : '↕'}</button>;
 
   // Edit Client Modal State
@@ -241,20 +246,6 @@ export default function ClientsPage() {
               Auto-syncs with Trademark Application Generator
             </span>
           </div>
-
-          {successMsg && (
-            <div className="mb-4 p-3 bg-[#EBF7F2] text-[#0D9970] border-2 border-[#0D9970] font-['DM_Mono',monospace] text-[0.8rem] font-bold flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 shrink-0" />
-              {successMsg}
-            </div>
-          )}
-
-          {errorMsg && (
-            <div role="alert" className="mb-4 flex flex-col gap-2 rounded border-2 border-[#DC2626] bg-[#FEE2E2] p-3 text-sm font-semibold text-[#991B1B] sm:flex-row sm:items-center sm:justify-between">
-              <span className="min-w-0 break-words">{errorMsg}</span>
-              <button type="button" onClick={loadClients} disabled={loading} className="shrink-0 rounded border border-[#991B1B] px-3 py-1.5 text-xs font-bold disabled:opacity-50">{loading ? 'Retrying…' : 'Retry'}</button>
-            </div>
-          )}
 
           <form onSubmit={handleAddClient} className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
@@ -489,7 +480,7 @@ export default function ClientsPage() {
 
             <form onSubmit={handleSaveEditedClient} className="flex flex-col gap-3 font-['Space_Grotesk'] text-[0.85rem]">
               <div className="grid gap-3 sm:grid-cols-2"><label>Phone<input type="tel" maxLength={40} value={editFormData.phone || ''} onChange={event => setEditFormData(current => ({ ...current, phone: event.target.value }))} className="mt-1 w-full rounded border-2 bg-white p-2" /></label><label>Email<input type="email" maxLength={254} value={editFormData.email || ''} onChange={event => setEditFormData(current => ({ ...current, email: event.target.value }))} className="mt-1 w-full rounded border-2 bg-white p-2" /></label></div>
-              <div className="rounded border p-3"><p className="mb-2 text-sm font-bold">Google Drive destination</p><DriveFolderPicker clientId={editingClient.id} onSaved={folderId => { setEditingClient(current => current ? { ...current, drive_folder_id: folderId } : null); void loadClients(); }} />{editingClient.drive_folder_id && <a href={`https://drive.google.com/drive/folders/${encodeURIComponent(editingClient.drive_folder_id)}`} target="_blank" rel="noopener noreferrer" className="mt-2 block text-xs underline">Open saved folder</a>}</div>
+              <div className="rounded border p-3"><p className="mb-2 text-sm font-bold">Google Drive destination</p><DriveFolderPicker clientId={editingClient.id} onError={setErrorMsg} onSaved={() => { setEditingClient(null); void loadClients(); setSuccessMsg('Google Drive destination saved.'); }} />{editingClient.drive_folder_id && <a href={`https://drive.google.com/drive/folders/${encodeURIComponent(editingClient.drive_folder_id)}`} target="_blank" rel="noopener noreferrer" className="mt-2 block text-xs underline">Open saved folder</a>}</div>
               <div className="grid grid-cols-4 gap-3">
                 <div>
                   <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">Prefix</label>
@@ -605,6 +596,12 @@ export default function ClientsPage() {
       )}
 
       <Footer />
+
+      {(errorMsg || successMsg) && <div className="fixed bottom-4 right-4 left-4 z-[1300] flex flex-col gap-2 sm:left-auto sm:w-full sm:max-w-md" aria-live="polite">
+        {errorMsg && <div role="alert" className="flex items-start justify-between gap-3 rounded border-2 border-[#991B1B] bg-[#FEE2E2] p-3 text-sm font-semibold text-[#991B1B] shadow-[4px_4px_0_#0C0C0C]"><span className="min-w-0 break-words">{errorMsg}</span><button type="button" aria-label="Dismiss error" onClick={() => setErrorMsg('')} className="shrink-0 rounded border border-[#991B1B] p-1"><X className="h-4 w-4" /></button></div>}
+        {successMsg && <div role="status" className="flex items-start justify-between gap-3 rounded border-2 border-[#0D9970] bg-[#EBF7F2] p-3 text-sm font-semibold text-[#08734F] shadow-[4px_4px_0_#0C0C0C]"><span className="min-w-0 break-words">{successMsg}</span><button type="button" aria-label="Dismiss message" onClick={() => setSuccessMsg('')} className="shrink-0 rounded border border-[#0D9970] p-1"><X className="h-4 w-4" /></button></div>}
+      </div>}
     </div>
   );
 }
+
