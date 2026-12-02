@@ -22,10 +22,20 @@ export function validateTransferManifest(value: TransferManifest): TransferManif
 export async function assembleRecovery(manifest: TransferManifest, readChunk: (index: number) => Promise<string>): Promise<string> {
   validateTransferManifest(manifest);
   const bytes = new Uint8Array(manifest.byteLength);
-  for (let index = 0; index < manifest.chunkCount; index++) {
-    const chunk = decodeRecoveryChunk(await readChunk(index));
-    if (chunk.length !== Math.min(RECOVERY_CHUNK_BYTES, bytes.length - index * RECOVERY_CHUNK_BYTES)) throw new Error('Recovery chunk size mismatch.');
-    bytes.set(chunk, index * RECOVERY_CHUNK_BYTES);
+  // Fetch a small bounded batch concurrently to avoid one network round-trip per chunk.
+  // Keep the cap low so large recovery transfers do not overwhelm the API or database.
+  const maxConcurrentReads = 4;
+  for (let start = 0; start < manifest.chunkCount; start += maxConcurrentReads) {
+    const end = Math.min(start + maxConcurrentReads, manifest.chunkCount);
+    const encodedChunks = await Promise.all(
+      Array.from({ length: end - start }, (_, offset) => readChunk(start + offset)),
+    );
+    for (let offset = 0; offset < encodedChunks.length; offset++) {
+      const index = start + offset;
+      const chunk = decodeRecoveryChunk(encodedChunks[offset]);
+      if (chunk.length !== Math.min(RECOVERY_CHUNK_BYTES, bytes.length - index * RECOVERY_CHUNK_BYTES)) throw new Error('Recovery chunk size mismatch.');
+      bytes.set(chunk, index * RECOVERY_CHUNK_BYTES);
+    }
   }
   if (await recoveryDigest(bytes) !== manifest.sha256) throw new Error('Recovery transfer checksum mismatch.');
   return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
