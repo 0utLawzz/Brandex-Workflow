@@ -8,8 +8,16 @@ test('large Unicode archives cross chunk boundaries and verify the complete byte
   const bytes = new TextEncoder().encode(json);
   assert.ok(bytes.length > 4.5 * 1024 * 1024);
   const manifest = { id: crypto.randomUUID(), byteLength: bytes.length, chunkCount: Math.ceil(bytes.length / RECOVERY_CHUNK_BYTES), sha256: await recoveryDigest(bytes) };
-  const read = async index => encodeRecoveryChunk(bytes.subarray(index * RECOVERY_CHUNK_BYTES, (index + 1) * RECOVERY_CHUNK_BYTES));
+  let activeReads = 0; let maxActiveReads = 0;
+  const read = async index => {
+    activeReads++; maxActiveReads = Math.max(maxActiveReads, activeReads);
+    try {
+      await new Promise(resolve => setImmediate(resolve));
+      return encodeRecoveryChunk(bytes.subarray(index * RECOVERY_CHUNK_BYTES, (index + 1) * RECOVERY_CHUNK_BYTES));
+    } finally { activeReads--; }
+  };
   assert.equal(await assembleRecovery(manifest, read), json);
+  assert.ok(maxActiveReads > 1 && maxActiveReads <= 4, `expected bounded parallel reads, observed ${maxActiveReads}`);
   await assert.rejects(assembleRecovery({ ...manifest, sha256: '0'.repeat(64) }, read), /checksum/);
   await assert.rejects(assembleRecovery(manifest, async () => 'dGVzdA=='), /size mismatch/);
 });
