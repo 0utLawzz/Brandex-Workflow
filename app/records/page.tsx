@@ -10,7 +10,7 @@ import MonthlyCaseChart from '@/app/components/MonthlyCaseChart';
 import CaseLogo from '@/app/components/CaseLogo';
 import { safeAssetHref } from '@/lib/asset-url';
 import { validProofFile, DISPATCH_PROOF_TYPES, DELIVERY_RECEIPT_TYPES } from '@/lib/proof-policy';
-import { RecordItem, ClientProfile, DocumentAttachment } from '@/lib/standalone-db';
+import { RecordItem, ClientProfile, DocumentAttachment, HistoryLog } from '@/lib/standalone-db';
 import { supabaseDB } from '@/lib/supabase-db';
 import { CASE_STAGE_OPTIONS } from '@/lib/data';
 import { formatCaseReference, toDateInputValue } from '@/lib/case-reference';
@@ -203,8 +203,23 @@ export default function RecordsPage() {
   const [savingRecord, setSavingRecord] = useState(false);
   const [editingDocuments, setEditingDocuments] = useState<DocumentAttachment[]>([]);
   const [loadingEditingDocuments, setLoadingEditingDocuments] = useState(false);
+  const [workflowHistory, setWorkflowHistory] = useState<HistoryLog[]>([]);
+  const [loadingWorkflowHistory, setLoadingWorkflowHistory] = useState(false);
+  const [workflowHistoryError, setWorkflowHistoryError] = useState('');
   const [newDocumentName, setNewDocumentName] = useState('');
   const [newDocumentUrl, setNewDocumentUrl] = useState('');
+
+  useEffect(() => {
+    if (!editingRecord?.id) { setWorkflowHistory([]); setWorkflowHistoryError(''); return; }
+    let active = true;
+    setLoadingWorkflowHistory(true);
+    setWorkflowHistoryError('');
+    supabaseDB.getHistory(editingRecord.id)
+      .then(entries => { if (active) setWorkflowHistory(entries); })
+      .catch(error => { if (active) setWorkflowHistoryError(error instanceof Error ? error.message : 'Workflow history could not be loaded.'); })
+      .finally(() => { if (active) setLoadingWorkflowHistory(false); });
+    return () => { active = false; };
+  }, [editingRecord?.id]);
 
   // File input refs
   useEffect(() => {
@@ -1939,6 +1954,27 @@ export default function RecordsPage() {
                   className="w-full p-2 border-2 border-[#0C0C0C] bg-white rounded text-[0.8rem]"
                 />
               </div>
+
+              <section className="rounded border-2 border-[#0C0C0C] bg-white p-3" aria-labelledby="workflow-history-heading">
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <h4 id="workflow-history-heading" className="font-['DM_Mono',monospace] text-[0.7rem] font-bold">WORKFLOW HISTORY</h4>
+                  <span className="text-[0.65rem] text-[#666]">{workflowHistory.length} {workflowHistory.length === 1 ? 'entry' : 'entries'}</span>
+                </div>
+                {loadingWorkflowHistory ? <p role="status" className="text-xs text-[#666]">Loading workflow history…</p> : workflowHistoryError ? <p role="alert" className="text-xs font-semibold text-red-700">{workflowHistoryError}</p> : workflowHistory.length ? (
+                  <ol className="max-h-48 space-y-2 overflow-y-auto">
+                    {workflowHistory.map(entry => {
+                      const timestamp = Date.parse(entry.created_at);
+                      return <li key={entry.id} className="rounded border border-[#D6CDBA] bg-[#FAF6EE] p-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <strong className="text-xs">{String(entry.action || 'WORKFLOW UPDATE').replace(/[_-]+/g, ' ')}</strong>
+                          <time dateTime={entry.created_at} className="text-[0.65rem] text-[#666]">{Number.isFinite(timestamp) ? new Date(timestamp).toLocaleString() : entry.created_at}</time>
+                        </div>
+                        <p className="mt-1 whitespace-pre-wrap text-xs text-[#444]">{entry.notes || 'No note recorded.'}</p>
+                      </li>;
+                    })}
+                  </ol>
+                ) : <p className="text-xs text-[#666]">No workflow history recorded for this case yet.</p>}
+              </section>
 
               <div className="flex justify-end gap-2 pt-3 border-t-2 border-[#0C0C0C] mt-2">
                 <button
