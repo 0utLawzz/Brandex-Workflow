@@ -17,6 +17,7 @@ import { formatCaseReference, toDateInputValue } from '@/lib/case-reference';
 import { validateWorkflowTransition } from '@/lib/case-workflow';
 import { buildCaseEditUpdates, getInlineAssetBytes, MAX_INLINE_ASSET_BYTES } from '@/lib/case-edit-payload';
 import { readWorkspacePreferences } from '@/lib/workspace-preferences';
+import { requireClientProfiles } from '@/lib/client-read';
 import { isDisplayableCase } from '@/lib/record-visibility';
 import {
   CheckSquare,
@@ -246,10 +247,10 @@ export default function RecordsPage() {
         supabaseDB.getRecords(),
         supabaseDB.getClients(),
       ]);
-      setSavedClients(clientsResult.clients);
-      setDbSource(recordsResult.source);
-
       if (recordsResult.error) throw new Error(`Supabase records could not be loaded: ${recordsResult.error}`);
+      const clients = requireClientProfiles(clientsResult);
+      setSavedClients(clients);
+      setDbSource(recordsResult.source);
       setAllRecords(recordsResult.records);
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to load records');

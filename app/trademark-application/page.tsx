@@ -5,6 +5,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { readWorkspacePreferences } from '@/lib/workspace-preferences';
+import { requireClientProfiles } from '@/lib/client-read';
 import Navbar from '@/app/components/Navbar';
 import Footer from '@/app/components/Footer';
 import { CLASS_DATA, LAW_FIRM_DEFAULT, CATEGORIES, WORKFLOW_STATUSES } from '@/lib/data';
@@ -167,7 +168,7 @@ export default function TrademarkApplicationPage() {
     async function fetchClients() {
       try {
         const res = await supabaseDB.getClients();
-        setSavedClients(res.clients);
+        setSavedClients(requireClientProfiles(res));
       } catch (error) {
         setSavedClients([]);
         setStatusType('error');
@@ -199,7 +200,7 @@ export default function TrademarkApplicationPage() {
           setSelectedClientId(draft.clientId ? String(draft.clientId) : '');
           if (draft.clientId) {
             const retryClients = await supabaseDB.getClients();
-            const retryClient = retryClients.clients.find(client => String(client.id) === String(draft.clientId));
+            const retryClient = requireClientProfiles(retryClients).find(client => String(client.id) === String(draft.clientId));
             if (retryClient) {
               setSelectedClientPrefix(retryClient.client_prefix || 'A');
               setSelectedClientName(retryClient.client_name || '');
@@ -236,9 +237,9 @@ export default function TrademarkApplicationPage() {
           setGenerationPending(true);
           setStatusType('info');
           setStatusMsg('Existing case loaded for document retry. Missing applicant details must be completed below. Reattach any additional files because those are not stored in the case record.');
-        } catch {
+        } catch (error) {
           setStatusType('error');
-          setStatusMsg('Could not load this case for retry. No new case was created. Please try again.');
+          setStatusMsg(error instanceof Error ? error.message : 'Could not load this case for retry. No new case was created. Please try again.');
         }
         return;
       }
