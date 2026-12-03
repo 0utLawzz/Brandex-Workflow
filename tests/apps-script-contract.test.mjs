@@ -17,11 +17,16 @@ test('Apps Script keeps authenticated form generation and document outputs', () 
 
 test('the manual Preview authorization check exercises the external request scope without logging account details', async () => {
   const manifest = JSON.parse(await readFile(new URL('../appsscript.json', import.meta.url), 'utf8'));
+  const applicationPage = await readFile(new URL('../app/trademark-application/page.tsx', import.meta.url), 'utf8');
   assert.ok(manifest.oauthScopes.includes('https://www.googleapis.com/auth/script.external_request'));
   const authorization = code.match(/function authorizeScript\(\)[\s\S]*?\n\}/)?.[0] || '';
+  const copiedAuthorization = applicationPage.match(/const snippet = `([\s\S]*?)`;/)?.[1] || '';
   assert.match(authorization, /UrlFetchApp\.fetch\('https:\/\/www\.googleapis\.com\/drive\/v3\/about\?fields=user'/);
   assert.match(authorization, /response\.getResponseCode\(\) !== 200/);
   assert.doesNotMatch(authorization, /getEmail\(|Active User:/);
+  assert.match(copiedAuthorization, /UrlFetchApp\.fetch\('https:\/\/www\.googleapis\.com\/drive\/v3\/about\?fields=user'/);
+  assert.match(copiedAuthorization, /ScriptApp\.getOAuthToken\(\)/);
+  assert.match(copiedAuthorization, /response\.getResponseCode\(\) !== 200/);
 });
 
 test('bulk generation is controlled by the web app and Apps Script has no Sheets permissions', async () => {

@@ -1353,7 +1353,7 @@ export default function TrademarkApplicationPage() {
                     <button
                       type="button"
                       onClick={() => {
-                        const snippet = `function authorizeScript() {\n  var doc = DocumentApp.create("Brandex_Permission_Check_Temp");\n  DriveApp.getFileById(doc.getId()).setTrashed(true);\n  Logger.log("✅ Google Docs authorized!");\n}`;
+                        const snippet = `function authorizeScript() {\n  var response = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/about?fields=user', {\n    headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() },\n    muteHttpExceptions: true\n  });\n  if (response.getResponseCode() !== 200) throw new Error('Drive API authorization check failed (HTTP ' + response.getResponseCode() + ').');\n  JSON.parse(response.getContentText());\n  var doc = DocumentApp.create("Brandex_Permission_Check_Temp");\n  DriveApp.getFileById(doc.getId()).setTrashed(true);\n  Logger.log("✅ Docs, Drive, and external request permissions authorized!");\n}`;
                         navigator.clipboard.writeText(snippet);
                         setCopiedScript(true);
                         setTimeout(() => setCopiedScript(false), 2000);
@@ -1364,7 +1364,7 @@ export default function TrademarkApplicationPage() {
                       {copiedScript ? 'Copied Function!' : 'Copy authorizeScript'}
                     </button>
                   </div>
-                  <p className="text-[0.85rem] font-bold mb-1">Run authorizeScript to Grant Google Permission</p>
+                  <p className="text-[0.85rem] font-bold mb-1">Run authorizeScript to grant Preview Google permissions</p>
                   <p className="text-[0.8rem] text-[#444]">
                     In <strong>Code.gs</strong>, select <strong>authorizeScript</strong> in the toolbar dropdown and click <strong>Run</strong>. When Google prompts &quot;Authorization required&quot;, click:
                     <br />
