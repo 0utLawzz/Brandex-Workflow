@@ -7,6 +7,10 @@
 
 ## Decision — Single current audit and task log
 
+### 2026-12-04 — CSV row validation
+
+- Client CSV rows with a missing name and case CSV rows with no case name could be skipped silently, allowing other rows to import. Reject these nonempty rows before any writes and identify the row. Fully blank rows remain ignored.
+
 ### 2026-12-04 — Release rehearsal and Chrome acceptance
 
 - **Hosted Preview — verified on `656bcff`.** CI #327 passed. Chrome opened the saved QA retry in 5.58 s from Records and in 1.02 s on a same-tab reload. Invalid retry ID 0 showed an error without a Create or Retry button. An invalid case CSV with duplicate headings was rejected before import. The case editor opened at a 390 px viewport without page overflow. The generated-folder link opened `Brandex Workflow QA / Documents` with the latest TM-1 and TM-48 copies. The latest synthetic TM-1 shows Anyone with the link viewer access.

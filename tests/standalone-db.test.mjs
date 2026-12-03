@@ -50,6 +50,18 @@ test('client CSV validates every identity before any local writes', () => {
   assert.deepEqual(standaloneDB.getClients(), []);
 });
 
+test('CSV import rejects nonempty rows missing a required name without partial writes', () => {
+  standaloneDB.clearAllData();
+  const clients = standaloneDB.importClientsCSV('Client Code,Full Name\n123,VALID\n124,');
+  assert.equal(clients.success, false);
+  assert.match(clients.message, /Row 3: full name is required/);
+  assert.deepEqual(standaloneDB.getClients(), []);
+  const cases = standaloneDB.importRecordsCSV('Case Ref,Case Name\nN-333-001,VALID\nN-333-002,');
+  assert.equal(cases.success, false);
+  assert.match(cases.message, /Row 3: case name is required/);
+  assert.deepEqual(standaloneDB.getRecords(), []);
+});
+
 test('ambiguous CSV columns, malformed rows and conflicting legacy references fail before writes', () => {
   standaloneDB.clearAllData();
   for (const csv of [

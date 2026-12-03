@@ -443,7 +443,8 @@ class StandaloneDB {
         const folder = val(colFolder);
         const appName = val(colAppName);
         const tm = val(colTm);
-        if (!folder && !appName && !tm) continue;
+        if (row.every((cell: unknown) => !String(cell ?? '').trim())) continue;
+        if (!folder) throw new Error(`Row ${i + 1}: case name is required. No cases were imported.`);
 
         // The exported Case Ref is the only CSV field that carries the series.
         // Restore it so an export/import round-trip preserves X/A/N/B and the
@@ -597,7 +598,8 @@ class StandaloneDB {
         const val = (idx: number) => (idx >= 0 && idx < row.length && row[idx] !== undefined && row[idx] !== null) ? decodeCsvText(row[idx], encoded).trim() : '';
 
         const name = val(colName);
-        if (!name) continue;
+        if (row.every((cell: unknown) => !String(cell ?? '').trim())) continue;
+        if (!name) throw new Error(`Row ${i + 1}: full name is required. No clients were imported.`);
 
         const rawCode = val(colCode);
         if (!/^\d{1,3}$/.test(rawCode)) throw new Error(`Row ${i + 1}: client code must contain 1 to 3 digits. Missing identities are never generated.`);
