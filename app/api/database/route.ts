@@ -184,9 +184,6 @@ export async function POST(request: Request) {
         if (!Array.isArray(body.documents) || !body.documents.every((document: any) => document && typeof document === 'object' && Number.isSafeInteger(Number(document.record_id)))) return invalidPayload('Valid document references are required.');
         result = await supabaseDB.saveDocumentReferences(body.documents);
         break;
-      case 'getBackupSnapshot':
-      case 'restoreBackupJSON':
-        return invalidPayload('Reload the workspace to use the verified backup transfer.', 409);
       default:
         return invalidPayload('Unknown database operation.');
     }
