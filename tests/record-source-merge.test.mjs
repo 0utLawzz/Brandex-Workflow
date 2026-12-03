@@ -8,6 +8,7 @@ const clientsPage = await readFile(new URL('../app/clients/page.tsx', import.met
 const recordsPage = await readFile(new URL('../app/records/page.tsx', import.meta.url), 'utf8');
 const databaseApi = await readFile(new URL('../app/api/database/route.ts', import.meta.url), 'utf8');
 const database = await readFile(new URL('../lib/supabase-db.ts', import.meta.url), 'utf8');
+const caseCsvTools = await readFile(new URL('../app/components/CaseCsvTools.tsx', import.meta.url), 'utf8');
 
 test('Records API reads cases from Supabase only and reports read failures', () => {
   assert.match(recordsApi, /supabaseDB\.getRecords\(\)/);
@@ -21,6 +22,11 @@ test('Records list defers inline logo payloads to authenticated image requests',
   assert.match(databaseApi, /includeImageData: body\.includeImageData !== false/);
   assert.match(database, /decodeInlineRasterImage\(record\.img\)/);
   assert.match(database, /record\.img = DEFERRED_CASE_IMAGE/);
+});
+
+test('Case CSV export avoids fetching omitted inline logo payloads', () => {
+  assert.match(caseCsvTools, /supabaseDB\.getRecords\(\{ includeImageData: false \}\)/);
+  assert.doesNotMatch(caseCsvTools, /includeImageData: true/);
 });
 
 test('Clients directory uses a bounded no-cache Supabase read and shows failures', () => {

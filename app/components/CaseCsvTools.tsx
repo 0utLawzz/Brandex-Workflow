@@ -42,7 +42,8 @@ export default function CaseCsvTools() {
   const exportCases = async () => {
     setBusy(true); setError(''); setMessage('');
     try {
-      const result = await supabaseDB.getRecords();
+      // CSV export omits case logos, so don't fetch large inline image payloads.
+      const result = await supabaseDB.getRecords({ includeImageData: false });
       if (result.error) throw new Error(String(result.error));
       download(standaloneDB.exportRecordsCSV(result.records), `Brandex_Records_${new Date().toISOString().slice(0, 10)}.csv`);
       setMessage(`Exported ${result.records.length} case records.`);
