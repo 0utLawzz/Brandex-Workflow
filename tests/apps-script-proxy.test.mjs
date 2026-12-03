@@ -18,6 +18,22 @@ test('keeps the Google Docs permission remediation separate from token errors', 
   });
 });
 
+test('classifies a selected Drive folder permission failure without returning upstream details', () => {
+  const upstream = 'The generation account needs permission to add files to the selected folder: QA Folder (drive-folder-secret-id)';
+  const failure = describeAppsScriptFailure(upstream);
+  assert.equal(failure.code, 'GOOGLE_DRIVE_FOLDER_PERMISSION_REQUIRED');
+  assert.match(failure.error, /selected Drive folder/);
+  assert.equal(JSON.stringify(failure).includes('drive-folder-secret-id'), false);
+  assert.equal(JSON.stringify(failure).includes('QA Folder'), false);
+});
+
+test('classifies an invalid selected Drive folder without exposing its identifier', () => {
+  const failure = describeAppsScriptFailure('Invalid Drive folder ID: private-folder-id');
+  assert.equal(failure.code, 'GOOGLE_DRIVE_FOLDER_INVALID');
+  assert.match(failure.error, /Select and save the QA folder again/);
+  assert.equal(JSON.stringify(failure).includes('private-folder-id'), false);
+});
+
 test('fails closed without the server-side Apps Script token', async () => {
   const previousToken = process.env.APPS_SCRIPT_RECORDS_TOKEN;
   const previousFetch = globalThis.fetch;
