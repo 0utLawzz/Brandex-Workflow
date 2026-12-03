@@ -32,6 +32,9 @@ export default function TrademarkApplicationPage() {
   const [numberingError, setNumberingError] = useState('');
 
   const [savedClients, setSavedClients] = useState<any[]>([]);
+  const [clientsLoading, setClientsLoading] = useState(true);
+  const [clientsLoadError, setClientsLoadError] = useState('');
+  const [clientsReload, setClientsReload] = useState(0);
   const [selectedClientId, setSelectedClientId] = useState('');
   const [selectedClientName, setSelectedClientName] = useState('');
   const [selectedClientPrefix, setSelectedClientPrefix] = useState('A');
@@ -93,6 +96,22 @@ export default function TrademarkApplicationPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const multiFileInputRef = useRef<HTMLInputElement>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    supabaseDB.getClients()
+      .then(res => {
+        if (!active) return;
+        setSavedClients(requireClientProfiles(res));
+        setClientsLoadError('');
+      })
+      .catch(error => {
+        if (!active) return;
+        setClientsLoadError(error instanceof Error ? error.message : 'Clients could not be loaded from Supabase.');
+      })
+      .finally(() => { if (active) setClientsLoading(false); });
+    return () => { active = false; };
+  }, [clientsReload]);
 
   useEffect(() => {
     let active = true;
@@ -164,19 +183,6 @@ export default function TrademarkApplicationPage() {
     const localStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
     setIssueDate(localStr);
     updateExpiry(now);
-
-    // Fetch client profiles
-    async function fetchClients() {
-      try {
-        const res = await supabaseDB.getClients();
-        setSavedClients(requireClientProfiles(res));
-      } catch (error) {
-        setSavedClients([]);
-        setStatusType('error');
-        setStatusMsg(error instanceof Error ? error.message : 'Clients could not be loaded from Supabase.');
-      }
-    }
-    fetchClients();
 
     // Auto-increment case number
     async function fetchLatestCaseNo() {
@@ -797,15 +803,32 @@ export default function TrademarkApplicationPage() {
                 <select
                   value={selectedClientId}
                   onChange={e => handleClientSelect(e.target.value)}
+                  disabled={clientsLoading || !!clientsLoadError}
                   className="flex-1 p-2.5 border-[2.5px] border-[#0C0C0C] bg-white font-['Space_Grotesk'] text-[0.9rem] uppercase rounded-[4px] cursor-pointer"
                 >
-                  <option value="">-- SELECT CLIENT TO AUTO-FETCH DETAILS --</option>
+                  <option value="">{clientsLoading ? 'Loading client profiles…' : clientsLoadError ? 'Client profiles unavailable' : '-- SELECT CLIENT TO AUTO-FETCH DETAILS --'}</option>
                   {savedClients.map(c => (
                     <option key={c.id} value={c.id}>
                       [{c.client_prefix || 'PREFIX NEEDED'}-{String(c.client_code).padStart(3, '0')}] {c.client_name} — {c.trading_as || c.address}
                     </option>
                   ))}
                 </select>
+                {clientsLoadError && (
+                  <div className="flex items-center gap-2" role="alert">
+                    <p className="text-xs font-semibold text-red-700">{clientsLoadError}</p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setClientsLoading(true);
+                        setClientsLoadError('');
+                        setClientsReload(current => current + 1);
+                      }}
+                      className="text-xs font-bold underline whitespace-nowrap"
+                    >
+                      Retry client list
+                    </button>
+                  </div>
+                )}
                 {selectedClientId && (
                   <button
                     type="button"
@@ -1254,7 +1277,7 @@ export default function TrademarkApplicationPage() {
             <div className="flex gap-4">
               <button
                 type="submit"
-                disabled={submitting || seriesLoading || !!seriesLoadError || (!generationPending && seriesOptions.every(item => !item.is_active))}
+                disabled={submitting || clientsLoading || !!clientsLoadError || seriesLoading || !!seriesLoadError || (!generationPending && seriesOptions.every(item => !item.is_active))}
                 className="font-['DM_Mono',monospace] text-[0.9rem] font-bold tracking-[1px] uppercase py-3.5 px-6 bg-[#C94A00] text-white border-[2.5px] border-[#0C0C0C] rounded-[6px] shadow-[5px_5px_0_#0C0C0C] cursor-pointer hover:translate-x-[-2px] hover:translate-y-[-2px] hover:shadow-[7px_7px_0_#0C0C0C] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none disabled:opacity-50"
               >
                 {submitting ? 'Saving & Generating Case...' : generationPending ? 'Retry Case Documents' : 'Create Case & Generate Documents'}
