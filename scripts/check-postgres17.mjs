@@ -34,4 +34,88 @@ try {
   const transport = (await client.query("SELECT to_regclass('public.recovery_transfers') IS NOT NULL AS transfers, to_regclass('public.recovery_transfer_chunks') IS NOT NULL AS chunks, to_regprocedure('public.begin_application_transfer(uuid,text,integer,integer,text)') IS NOT NULL AS api_transfer")).rows[0];
   if (!transport.transfers || !transport.chunks || !transport.api_transfer) throw new Error('Bounded API transfer infrastructure is missing.');
   console.log(`PostgreSQL 17: clean schema, ${migrations.length} migrations, ${fixtures.length} rollback fixtures, JSON recovery removal, and bounded API transfer passed.`);
+
+  const baselineName = 'brandex_production_baseline_test';
+  const adminUrl = new URL(connection);
+  adminUrl.pathname = '/postgres';
+  const baselineUrl = new URL(connection);
+  baselineUrl.pathname = `/${baselineName}`;
+  const admin = new Client({ connectionString: adminUrl.toString(), connectionTimeoutMillis: 5000 });
+  await admin.connect();
+  let baselineCreated = false;
+  try {
+    const exists = (await admin.query('SELECT 1 FROM pg_database WHERE datname=$1', [baselineName])).rowCount > 0;
+    if (exists) throw new Error(`Refusing to reuse existing database ${baselineName}; use a fresh disposable CI container.`);
+    await admin.query(`CREATE DATABASE ${baselineName}`);
+    baselineCreated = true;
+  } finally {
+    await admin.end();
+  }
+
+  const productionBaseline = new Client({ connectionString: baselineUrl.toString(), connectionTimeoutMillis: 5000 });
+  try {
+    await productionBaseline.connect();
+    await productionBaseline.query(await readFile(new URL('../tests/sql/production-schema-baseline.sql', import.meta.url), 'utf8'));
+    for (const name of migrations) {
+      try { await productionBaseline.query(await readFile(new URL(name, folder), 'utf8')); }
+      catch (error) { throw new Error(`Production-shaped PostgreSQL 17 migration ${name}: ${error.message}`, { cause: error }); }
+    }
+
+    const legacy = (await productionBaseline.query(`
+      SELECT r.serial_no,r.mark_name,r.selection_menu,r.client_code,r.case_no,r.status,r.client_id,
+        r.drive_folder_id,r.in_review_at,r.approved_at,r.filing_date,r.dispatch_document_id,
+        c.name AS client_name,h.status AS history_status,d.file_name
+      FROM public.trademark_records r
+      JOIN public.clients c ON c.id=7
+      JOIN public.trademark_history h ON h.record_id=r.id
+      JOIN public.trademark_documents d ON d.record_id=r.id
+      WHERE r.id=489
+    `)).rows[0];
+    if (!legacy || legacy.serial_no !== 'SYNTHETIC-SERIAL' || legacy.mark_name !== 'SYNTHETIC LEGACY MARK' ||
+      legacy.selection_menu !== 'A' || legacy.client_code !== '646' || legacy.case_no !== '009' ||
+      legacy.status !== null || legacy.client_id !== null || legacy.drive_folder_id !== null ||
+      legacy.in_review_at !== null || legacy.approved_at !== null || legacy.filing_date !== null ||
+      legacy.dispatch_document_id !== null || legacy.client_name !== 'SYNTHETIC LEGACY CLIENT' ||
+      legacy.history_status !== 'PENDING' || legacy.file_name !== 'Synthetic baseline document') {
+      throw new Error('Production-shaped migration changed legacy identity, status, relationship, history, or document values.');
+    }
+
+    const publicGrants = (await productionBaseline.query(`
+      SELECT count(*)::int AS n FROM (
+        SELECT c.oid FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+        WHERE n.nspname='public' AND c.relkind='r' AND
+          (has_table_privilege('anon',c.oid,'SELECT') OR has_table_privilege('authenticated',c.oid,'INSERT'))
+        UNION ALL
+        SELECT c.oid FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+        WHERE n.nspname='public' AND c.relkind='S' AND
+          (has_sequence_privilege('anon',c.oid,'USAGE') OR has_sequence_privilege('authenticated',c.oid,'SELECT'))
+      ) grants
+    `)).rows[0].n;
+    if (publicGrants !== 0) throw new Error('Production-shaped migration left direct public table or sequence privileges.');
+
+    const objects = (await productionBaseline.query(`
+      SELECT (SELECT count(*)::int FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE') AS tables,
+        (SELECT count(*)::int FROM pg_class WHERE relnamespace='public'::regnamespace AND relkind='r' AND NOT relrowsecurity) AS rls_disabled,
+        (SELECT count(*)::int FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname=ANY(ARRAY['get_recovery_snapshot','restore_recovery_snapshot','restore_recovery_rows','recovery_rows_fingerprint'])) AS json_recovery,
+        (SELECT count(*)::int FROM pg_event_trigger WHERE evtname='ensure_rls' AND evtenabled='O') AS rls_event_trigger,
+        has_function_privilege('anon','public.rls_auto_enable()','EXECUTE') AS anon_event_function
+    `)).rows[0];
+    if (objects.tables !== 9 || objects.rls_disabled !== 0 || objects.json_recovery !== 0 ||
+      objects.rls_event_trigger !== 1 || objects.anon_event_function) {
+      throw new Error(`Production-shaped PostgreSQL 17 schema/access postflight failed: ${JSON.stringify(objects)}`);
+    }
+    console.log(`PostgreSQL 17: Production-shaped baseline, ${migrations.length} migrations, synthetic legacy data preservation, RLS, and server-only ACLs passed.`);
+  } finally {
+    await productionBaseline.end();
+    if (baselineCreated) {
+      const cleanup = new Client({ connectionString: adminUrl.toString(), connectionTimeoutMillis: 5000 });
+      await cleanup.connect();
+      try {
+        await cleanup.query('SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname=$1', [baselineName]);
+        await cleanup.query(`DROP DATABASE ${baselineName}`);
+      } finally {
+        await cleanup.end();
+      }
+    }
+  }
 } finally { await client.end(); }
