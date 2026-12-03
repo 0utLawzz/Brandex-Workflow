@@ -22,14 +22,16 @@ try {
     try { await client.query(await readFile(new URL(name, folder), 'utf8')); }
     catch (error) { throw new Error(`Migration ${name}: ${error.message}`, { cause: error }); }
   }
-  const fixtures = ['case-csv-import.sql', 'recovery-restore.sql', 'client-assignment.sql'];
+  const fixtures = ['case-csv-import.sql', 'client-assignment.sql'];
   for (const name of fixtures) {
     await client.query('BEGIN');
     try { await client.query(await readFile(new URL(`../tests/sql/${name}`, import.meta.url), 'utf8')); }
     catch (error) { throw new Error(`Fixture ${name}: ${error.message}`, { cause: error }); }
     finally { await client.query('ROLLBACK'); }
   }
-  const acl = (await client.query("SELECT has_function_privilege('anon','public.restore_recovery_snapshot(jsonb)','EXECUTE') AS anon_restore, has_function_privilege('service_role','public.restore_recovery_snapshot(jsonb)','EXECUTE') AS service_restore")).rows[0];
-  if (acl.anon_restore || !acl.service_restore) throw new Error('Recovery role grants are incorrect.');
-  console.log(`PostgreSQL 17: clean schema, ${migrations.length} migrations, ${fixtures.length} rollback fixtures, and recovery ACL passed.`);
+  const leftovers = (await client.query("SELECT count(*)::int AS n FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname=ANY(ARRAY['get_recovery_snapshot','restore_recovery_snapshot','restore_recovery_rows','recovery_rows_fingerprint'])")).rows[0].n;
+  if (leftovers !== 0) throw new Error('JSON snapshot/restore functions must be removed.');
+  const transport = (await client.query("SELECT to_regclass('public.recovery_transfers') IS NOT NULL AS transfers, to_regclass('public.recovery_transfer_chunks') IS NOT NULL AS chunks, to_regprocedure('public.begin_application_transfer(uuid,text,integer,integer,text)') IS NOT NULL AS api_transfer")).rows[0];
+  if (!transport.transfers || !transport.chunks || !transport.api_transfer) throw new Error('Bounded API transfer infrastructure is missing.');
+  console.log(`PostgreSQL 17: clean schema, ${migrations.length} migrations, ${fixtures.length} rollback fixtures, JSON recovery removal, and bounded API transfer passed.`);
 } finally { await client.end(); }

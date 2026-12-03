@@ -45,45 +45,14 @@ test('CSV import is atomic and relates cases, proof documents and history', asyn
   try { await db.exec(await readFile(new URL('./sql/case-csv-import.sql', import.meta.url), 'utf8')); }
   finally { await db.exec('ROLLBACK'); }
 });
-test('recovery remaps parents and children, detects retry and rolls back late failures', async () => {
-  await db.exec('BEGIN');
-  try {
-    await db.exec(await readFile(new URL('./sql/recovery-restore.sql', import.meta.url), 'utf8'));
-    assert.equal((await db.query('SELECT id FROM public.trademark_records WHERE id=920001')).rows.length,1);
-    const next = (await db.query("SELECT nextval('public.trademark_records_id_seq')::bigint AS id")).rows[0].id;
-    assert.ok(Number(next)>920001);
-  }
-  finally { await db.exec('ROLLBACK'); }
-});
-
-test('recovery into a populated target remaps colliding source IDs and keeps existing rows', async () => {
-  await db.exec('BEGIN');
-  try {
-    await db.exec("INSERT INTO public.clients(id,client_code,name) VALUES(1,'980','EXISTING')");
-    const result = await db.query("SELECT public.restore_recovery_snapshot('{\"clients\":[{\"id\":1,\"client_code\":\"981\",\"name\":\"RESTORED\"}],\"records\":[],\"history\":[],\"documents\":[]}') AS report");
-    assert.equal(result.rows[0].report.originalIdsPreserved,false);
-    assert.notEqual(result.rows[0].report.clientIdMap['1'],1);
-    assert.equal((await db.query('SELECT name FROM public.clients WHERE id=1')).rows[0].name,'EXISTING');
-  } finally { await db.exec('ROLLBACK'); }
-});
 test('shared settings reject stale revisions and privileged functions deny anonymous calls', async () => {
   await db.exec('BEGIN');
   try {
     const first = await db.query("UPDATE public.workspace_settings SET display_name='TEST',revision=revision+1 WHERE id=true AND revision=1 RETURNING revision");
     const stale = await db.query("UPDATE public.workspace_settings SET display_name='STALE' WHERE id=true AND revision=1 RETURNING revision");
     assert.equal(first.rows.length, 1); assert.equal(stale.rows.length, 0);
-    const permissions = await db.query("SELECT has_function_privilege('anon','public.restore_recovery_snapshot(jsonb)','EXECUTE') AS anon_restore, has_function_privilege('service_role','public.restore_recovery_snapshot(jsonb)','EXECUTE') AS service_restore, has_table_privilege('anon','public.workspace_settings','SELECT') AS anon_brand");
-    assert.deepEqual(permissions.rows[0], { anon_restore: false, service_restore: true, anon_brand: false });
-  } finally { await db.exec('ROLLBACK'); }
-});
-
-test('service role can execute snapshot and transactional restore without owner privileges', async () => {
-  await db.exec('BEGIN; SET LOCAL ROLE service_role');
-  try {
-    const snapshot = await db.query('SELECT public.get_recovery_snapshot() AS snapshot');
-    assert.ok(Array.isArray(snapshot.rows[0].snapshot.records));
-    const report = await db.query("SELECT public.restore_recovery_snapshot('{\"clients\":[],\"records\":[],\"history\":[],\"documents\":[]}'::jsonb) AS report");
-    assert.equal(report.rows[0].report.records, 0);
+    const permissions = await db.query("SELECT has_table_privilege('anon','public.workspace_settings','SELECT') AS anon_brand, (SELECT count(*)::int FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname=ANY(ARRAY['get_recovery_snapshot','restore_recovery_snapshot','restore_recovery_rows','recovery_rows_fingerprint'])) AS json_recovery_functions");
+    assert.deepEqual(permissions.rows[0], { anon_brand: false, json_recovery_functions: 0 });
   } finally { await db.exec('ROLLBACK'); }
 });
 
@@ -168,17 +137,6 @@ test('workflow retry is idempotent and unknown metadata cannot silently disappea
   } finally { await db.exec('ROLLBACK'); }
 });
 
-test('recovery retry detects records removed after a previous restore', async () => {
-  await db.exec('BEGIN');
-  const source = JSON.stringify({ clients: [], records: [{ id:11, mark_name:'RECOVERY',selection_menu:'REC',client_code:'978',case_no:'001' }], history:[], documents:[] });
-  try {
-    await db.query('SELECT public.restore_recovery_snapshot($1::jsonb)',[source]);
-    await db.exec('DELETE FROM public.trademark_records WHERE id=11; SAVEPOINT removed_row');
-    await assert.rejects(db.query('SELECT public.restore_recovery_snapshot($1::jsonb)',[source]),/restored rows are missing/);
-    await db.exec('ROLLBACK TO SAVEPOINT removed_row');
-  } finally { await db.exec('ROLLBACK'); }
-});
-
 test('actual filing dates persist independently, reject invalid dates and can be cleared', async () => {
   await db.exec('BEGIN');
   try {
@@ -189,11 +147,12 @@ test('actual filing dates persist independently, reject invalid dates and can be
     await db.exec('SAVEPOINT invalid_filing_date');
     await assert.rejects(db.query('SELECT public.apply_case_metadata_update($1,$2::jsonb,$3)', [saved.id, JSON.stringify({filing_date:'2026-02-30',mark_name:'UNSAFE'}),'bad']), /date/);
     await db.exec('ROLLBACK TO SAVEPOINT invalid_filing_date');
-    const snapshot = (await db.query('SELECT public.get_recovery_snapshot() AS snapshot')).rows[0].snapshot;
-    assert.equal(snapshot.records.find(row => row.id === saved.id).filing_date, '2026-11-24');
+    const persisted = (await db.query('SELECT filing_date,issue_date FROM public.trademark_records WHERE id=$1',[saved.id])).rows[0];
+    assert.equal(new Date(persisted.filing_date).toISOString().slice(0, 10), '2026-11-24');
+    assert.equal(new Date(persisted.issue_date).toISOString().slice(0, 10), '2026-10-01');
     await db.query('SELECT public.apply_case_metadata_update($1,$2::jsonb,$3)', [saved.id, JSON.stringify({filing_date:null}),'clear date']);
     const row = (await db.query('SELECT filing_date,issue_date,mark_name FROM public.trademark_records WHERE id=$1',[saved.id])).rows[0];
-    assert.equal(row.filing_date, null); assert.equal(row.issue_date,'2026-10-01'); assert.equal(row.mark_name,'FILED');
+    assert.equal(row.filing_date, null); assert.equal(new Date(row.issue_date).toISOString().slice(0, 10), '2026-10-01'); assert.equal(row.mark_name,'FILED');
   } finally { await db.exec('ROLLBACK'); }
 });
 
@@ -221,71 +180,6 @@ test('recovery staging enforces expiry, chunk identity, byte counts and service-
       const acl = (await db.query("SELECT has_table_privilege($1,'public.recovery_transfers','SELECT') AS reads,has_function_privilege($1,'public.put_recovery_chunk(uuid,integer,text)','EXECUTE') AS writes",[role])).rows[0];
       assert.equal(acl.reads,false); assert.equal(acl.writes,false);
     }
-  } finally { await db.exec('ROLLBACK'); }
-});
-
-test('workspace and series recover with case rows atomically and never overwrite conflicting configuration', async () => {
-  await db.exec('BEGIN; SET LOCAL ROLE service_role');
-  const source = {
-    clients:[{id:501,client_code:'976',name:'CONFIG'}],
-    records:[{id:502,client_id:501,client_code:'976',case_no:'001',selection_menu:'RECSET',mark_name:'CONFIG CASE'}],
-    history:[],documents:[],
-    series:[{id:1001,series_code:'RECSET',is_active:true,sort_order:50}],
-    workspaceSettings:[{id:true,display_name:'RECOVERED',brand_prefix:'RC',tagline:'Recovered configuration',logo_url:'https://example.com/logo.png',revision:5}]
-  };
-  const restore = object => db.query('SELECT public.restore_recovery_snapshot($1::jsonb) AS report',[JSON.stringify(object)]);
-  const rejectSafely = async (object, pattern) => {
-    await db.exec('SAVEPOINT configuration_failure');
-    await assert.rejects(restore(object),pattern);
-    await db.exec('ROLLBACK TO SAVEPOINT configuration_failure');
-  };
-  try {
-    const baseline = (await db.query('SELECT public.get_recovery_snapshot() AS snapshot')).rows[0].snapshot;
-    assert.equal(baseline.workspaceSettings[0].display_name,'BRANDEX');
-    await rejectSafely({...source,documents:[{id:503,record_id:999,file_url:'https://example.com/file'}]},/Unresolved child/);
-    assert.equal((await db.query("SELECT count(*)::int n FROM public.case_series WHERE series_code='RECSET'")).rows[0].n,0);
-    assert.equal((await db.query('SELECT display_name FROM public.workspace_settings')).rows[0].display_name,'BRANDEX');
-    const report = (await restore(source)).rows[0].report;
-    assert.equal(report.configurationIncluded,true); assert.equal(report.series,1); assert.equal(report.workspaceSettings,1);
-    assert.equal((await restore(source)).rows[0].report.alreadyRestored,true);
-    const saved = (await db.query('SELECT public.get_recovery_snapshot() AS snapshot')).rows[0].snapshot;
-    assert.equal(saved.workspaceSettings[0].display_name,'RECOVERED');
-    assert.ok(saved.series.some(row=>row.series_code==='RECSET'));
-    await rejectSafely({...source,workspaceSettings:[{...source.workspaceSettings[0],display_name:'OVERWRITE'}]},/branding conflicts/);
-    await rejectSafely({...source,series:[{...source.series[0],sort_order:51}]},/Series configuration conflicts/);
-    assert.equal((await db.query('SELECT display_name FROM public.workspace_settings')).rows[0].display_name,'RECOVERED');
-    assert.equal((await db.query('SELECT count(*)::int n FROM public.trademark_records')).rows[0].n,1);
-  } finally { await db.exec('ROLLBACK'); }
-});
-
-test('recovery retries verify unchanged client, case, history and document content across time zones', async () => {
-  await db.exec("BEGIN; SET LOCAL ROLE service_role; SET LOCAL timezone='Asia/Karachi'");
-  const source = JSON.stringify({
-    clients:[{id:601,client_code:'975',name:'INTACT'}],
-    records:[{id:602,client_id:601,client_code:'975',case_no:'001',selection_menu:'INTACT',mark_name:'INTACT'}],
-    history:[{id:603,record_id:602,status:'IMPORTED',notes:'ORIGINAL'}],
-    documents:[{id:604,record_id:602,file_name:'ORIGINAL',file_type:'application/pdf',file_url:'https://drive.google.com/file/d/1234567890/view'}]
-  });
-  const restore = () => db.query('SELECT public.restore_recovery_snapshot($1::jsonb) AS report',[source]);
-  try {
-    const first = (await restore()).rows[0].report;
-    assert.equal(first.fingerprints,undefined);
-    await db.exec("SET LOCAL timezone='UTC'");
-    assert.equal((await restore()).rows[0].report.alreadyRestored,true);
-    for (const mutation of [
-      "UPDATE public.clients SET name='EDITED' WHERE id=601",
-      "UPDATE public.trademark_records SET mark_name='EDITED' WHERE id=602",
-      "UPDATE public.trademark_history SET notes='EDITED' WHERE id=603",
-      "DELETE FROM public.trademark_documents WHERE id=604"
-    ]) {
-      await db.exec('SAVEPOINT original_content');
-      await db.exec(mutation);
-      await db.exec('SAVEPOINT before_retry');
-      await assert.rejects(restore(),/restored rows are missing or changed/);
-      await db.exec('ROLLBACK TO SAVEPOINT before_retry');
-      await db.exec('ROLLBACK TO SAVEPOINT original_content');
-    }
-    assert.equal((await restore()).rows[0].report.alreadyRestored,true);
   } finally { await db.exec('ROLLBACK'); }
 });
 
@@ -353,20 +247,6 @@ test('bulk dispatch writes each case to its own Drive proof reference atomically
     await db.exec('SAVEPOINT missing_case_proof');
     await assert.rejects(db.query('SELECT public.apply_case_dispatch_with_proofs($1::bigint[],$2,$3::jsonb)',[ids,'Retry',JSON.stringify({ ...metadata, proofByCase:{[ids[0]]:metadata.proofByCase[ids[0]]} })]),/individual Drive proofs/);
     await db.exec('ROLLBACK TO SAVEPOINT missing_case_proof');
-  } finally { await db.exec('ROLLBACK'); }
-});
-
-test('recovery remaps an explicit proof relationship into a populated target', async () => {
-  await db.exec('BEGIN');
-  try {
-    await db.exec("INSERT INTO public.trademark_records(id,mark_name,selection_menu,client_code,case_no) VALUES(801,'EXISTING','PROOF','973','001')");
-    const source={clients:[],records:[{id:801,mark_name:'RECOVER PROOF',selection_menu:'PROOF',client_code:'972',case_no:'001',dispatch_document_id:803}],history:[],documents:[{id:803,record_id:801,file_name:'PROOF',file_url:'https://example.com/proof.pdf'}]};
-    const report=(await db.query('SELECT public.restore_recovery_snapshot($1::jsonb) AS report',[JSON.stringify(source)])).rows[0].report;
-    assert.notEqual(report.caseIdMap['801'],801);
-    const row=(await db.query('SELECT r.id,d.record_id,d.file_url FROM public.trademark_records r JOIN public.trademark_documents d ON (r.dispatch_document_id,r.id)=(d.id,d.record_id) WHERE r.id=$1',[report.caseIdMap['801']])).rows[0];
-    assert.equal(String(row.id),String(row.record_id)); assert.equal(row.file_url,'https://example.com/proof.pdf');
-    await db.exec('SET CONSTRAINTS fk_case_dispatch_document IMMEDIATE');
-    assert.equal((await db.query('SELECT public.restore_recovery_snapshot($1::jsonb) AS report',[JSON.stringify(source)])).rows[0].report.alreadyRestored,true);
   } finally { await db.exec('ROLLBACK'); }
 });
 

@@ -1,4 +1,4 @@
-import { driveFileId } from './backup-assets.ts';
+import { driveFileId } from './drive-assets.ts';
 
 export const DEFERRED_CASE_IMAGE = 'case-image:deferred';
 

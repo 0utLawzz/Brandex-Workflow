@@ -63,7 +63,7 @@ Before acting on production, obtain the user's explicit approval for the specifi
 4. Take and verify a current database backup and document the recovery point. Preserve existing records, history, document references, IDs, and Drive files.
 5. Stop on schema drift, duplicate identity, missing privileges, or unknown migration history. Reconcile manually applied schema changes through a separately reviewed migration; do not use `migration repair` to guess or suppress mismatches.
 6. After separate explicit approval, apply only the reviewed additive migrations in order with `npx supabase db push --remote`. Do not execute `supabase_schema.sql` against an existing database.
-7. Verify function definitions and EXECUTE grants, RLS and policies, constraints/indexes, migration records, and before/after row counts. Run rollback-only workflow/edit/restore fixtures where authorized; verify production data remains unchanged by those fixtures.
+7. Verify function definitions and EXECUTE grants, RLS and policies, constraints/indexes, migration records, and before/after row counts. Run rollback-only workflow/edit fixtures where authorized; verify production data remains unchanged by those fixtures.
 8. Merge the approved PR only after all required checks and migration evidence pass. Deploy the exact reviewed commit to Vercel Production only after separate approval.
 9. Run a protected, read-only production smoke check first. Any write smoke check requires its own explicit approval and a disposable, clearly identified record. Confirm Apps Script deployment version and Drive output separately.
 10. Record deployment IDs, commit, migration results, checks, and rollback decision in ADR 0008. Never claim success until each external system is independently verified.

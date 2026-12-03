@@ -4,7 +4,7 @@ This is the repository's single authoritative instruction file. Read it before c
 
 ## Product and data boundaries
 
-- Supabase PostgreSQL is the operational source of truth for client profiles, cases, workflow history, document references, shared settings, and recovery state. Google Apps Script and Drive handle document generation and files. Do not add operational Google Sheets reads or writes.
+- Supabase PostgreSQL is the operational source of truth for client profiles, cases, workflow history, document references, shared settings, and bounded API transfer state. Google Apps Script and Drive handle document generation and files. Do not add operational Google Sheets reads or writes.
 - `lib/standalone-db.ts` is an explicit unconfigured/local demo mode. It is not an offline synchronization system or production data source.
 - Preserve existing production rows, history, document references, assets, and Drive folders. Never renumber records, infer missing identity, or rename/move/delete Drive folders without explicit user approval.
 - Keep case identity segments independent: selected series, client code, and case number form the visible `SERIES-CLIENTCODE-CASENO` reference. Client prefix is a separate folder/file naming attribute.
@@ -27,7 +27,7 @@ This is the repository's single authoritative instruction file. Read it before c
 - Use existing dependencies and patterns unless a concrete requirement calls for a change. Before removing code or documentation, search imports, scripts, workflows, generated contracts, and links; remove only material shown to be obsolete.
 - Run relevant tests and checks when requested by the active task. Report exact command results and distinguish local source/database tests from GitHub CI, hosted test, protected Preview, Apps Script deployment, Drive output, and production acceptance.
 - Update ADR 0008 with evidence and PASS/PARTIAL/FAIL/PENDING status. Do not claim browser, hosted, or production behavior from unit tests or build output.
-- Keep UI accessible, responsive, and respectful of reduced-motion settings. Do not invent business data or silently change case identity during display, filtering, CSV import, backup, or restore.
+- Keep UI accessible, responsive, and respectful of reduced-motion settings. Do not invent business data or silently change case identity during display, filtering, CSV import, or other data transformations.
 
 ## Local development
 

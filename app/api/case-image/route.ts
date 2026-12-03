@@ -1,6 +1,6 @@
 import { getSupabaseClient, getSupabaseCredentials } from '@/lib/supabase';
 import { proxyAppsScript } from '@/lib/apps-script-proxy';
-import { driveFileId } from '@/lib/backup-assets';
+import { driveFileId } from '@/lib/drive-assets';
 import { decodeInlineRasterImage } from '@/lib/asset-url';
 
 export const dynamic = 'force-dynamic';
