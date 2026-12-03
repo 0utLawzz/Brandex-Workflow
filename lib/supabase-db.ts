@@ -706,7 +706,12 @@ class SupabaseDBService {
       ...(profile.created_at ? { created_at: profile.created_at } : {}),
     }));
     const { data, error } = await withSupabaseTimeout(getSupabaseClient().rpc('import_client_csv', { p_rows: rows }));
-    if (error) throw new Error(`Atomic client import failed: ${error.message}`);
+    if (error) {
+      if (error.code === '23505' && error.message.includes('clients_unique_normalized_code')) {
+        throw new Error('A client code in this CSV already exists. No clients were imported.');
+      }
+      throw new Error(`Atomic client import failed: ${error.message}`);
+    }
     if (data !== clients.length) throw new Error('Client import confirmation is incomplete. Reload before retrying.');
     return data;
   }
