@@ -25,3 +25,7 @@ test('Google Picker accepts normalized folder actions and rejects empty selectio
   assert.match(picker, /action !== 'picked'/);
   assert.match(picker, /Google Picker selected no folder/);
 });
+
+test('Google OAuth allows time for account selection and consent', () => {
+  assert.match(picker, /requestAccessToken\(\{ prompt: '' \}\)\), 120000/);
+});

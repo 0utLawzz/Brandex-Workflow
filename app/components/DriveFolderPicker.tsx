@@ -47,7 +47,7 @@ export default function DriveFolderPicker({ clientId, recordId, onSaved, onError
             ? 'Google authorization did not complete. If this app is in Testing, ask a developer to add this account as a test user, then retry.'
             : 'Google authorization did not complete. Check OAuth test-user and authorized-origin settings, then retry.';
         reject(new Error(message));
-      } }).requestAccessToken({ prompt: '' })), 30000, 'Google Drive authorization did not finish. Allow the Google sign-in popup, then retry.');
+      } }).requestAccessToken({ prompt: '' })), 120000, 'Google Drive authorization did not finish. Allow the Google sign-in popup, then retry.');
       const view = new google.picker.DocsView(google.picker.ViewId.FOLDERS).setIncludeFolders(true).setSelectFolderEnabled(true);
       let pickerTimer: ReturnType<typeof setTimeout> | undefined;
       const picker = new google.picker.PickerBuilder().setAppId(appId).setDeveloperKey(apiKey).setOAuthToken(token).setOrigin(window.location.origin).addView(view).setCallback(async (result: any) => {
