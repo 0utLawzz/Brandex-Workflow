@@ -11,12 +11,16 @@ const client = new Client({ connectionString: connection, connectionTimeoutMilli
 const untrustedGrantCount = async (database) => (await database.query(`
   SELECT count(*)::int AS n FROM (
     SELECT c.oid FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-    WHERE n.nspname='public' AND c.relkind='r' AND
-      (has_table_privilege('anon',c.oid,'SELECT') OR has_table_privilege('authenticated',c.oid,'INSERT'))
+    WHERE n.nspname='public' AND c.relkind='r' AND (
+      has_table_privilege('anon',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') OR
+      has_table_privilege('authenticated',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    )
     UNION ALL
     SELECT c.oid FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-    WHERE n.nspname='public' AND c.relkind='S' AND
-      (has_sequence_privilege('anon',c.oid,'USAGE') OR has_sequence_privilege('authenticated',c.oid,'SELECT'))
+    WHERE n.nspname='public' AND c.relkind='S' AND (
+      has_sequence_privilege('anon',c.oid,'USAGE,SELECT,UPDATE') OR
+      has_sequence_privilege('authenticated',c.oid,'USAGE,SELECT,UPDATE')
+    )
   ) grants
 `)).rows[0].n;
 await client.connect();
@@ -114,12 +118,16 @@ try {
     const publicGrants = (await productionBaseline.query(`
       SELECT count(*)::int AS n FROM (
         SELECT c.oid FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-        WHERE n.nspname='public' AND c.relkind='r' AND
-          (has_table_privilege('anon',c.oid,'SELECT') OR has_table_privilege('authenticated',c.oid,'INSERT'))
+        WHERE n.nspname='public' AND c.relkind='r' AND (
+          has_table_privilege('anon',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') OR
+          has_table_privilege('authenticated',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+        )
         UNION ALL
         SELECT c.oid FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-        WHERE n.nspname='public' AND c.relkind='S' AND
-          (has_sequence_privilege('anon',c.oid,'USAGE') OR has_sequence_privilege('authenticated',c.oid,'SELECT'))
+        WHERE n.nspname='public' AND c.relkind='S' AND (
+          has_sequence_privilege('anon',c.oid,'USAGE,SELECT,UPDATE') OR
+          has_sequence_privilege('authenticated',c.oid,'USAGE,SELECT,UPDATE')
+        )
       ) grants
     `)).rows[0].n;
     if (publicGrants !== 0) throw new Error('Production-shaped migration left direct public table or sequence privileges.');

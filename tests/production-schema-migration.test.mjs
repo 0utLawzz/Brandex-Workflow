@@ -3,6 +3,22 @@ import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 
+const untrustedPublicGrantCount = async (db) => Number((await db.query(`
+  SELECT count(*)::int AS n FROM (
+    SELECT c.oid FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+    WHERE n.nspname='public' AND c.relkind='r' AND (
+      has_table_privilege('anon',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') OR
+      has_table_privilege('authenticated',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    )
+    UNION ALL
+    SELECT c.oid FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+    WHERE n.nspname='public' AND c.relkind='S' AND (
+      has_sequence_privilege('anon',c.oid,'USAGE,SELECT,UPDATE') OR
+      has_sequence_privilege('authenticated',c.oid,'USAGE,SELECT,UPDATE')
+    )
+  ) grants
+`)).rows[0].n);
+
 test('current migrations preserve a Production-shaped legacy baseline and close direct ACLs', { timeout: 60000 }, async () => {
   const db = new PGlite();
   try {
@@ -15,33 +31,12 @@ test('current migrations preserve a Production-shaped legacy baseline and close 
     for (const name of names) {
       const sql = await readFile(new URL(name, directory), 'utf8');
       if (name === '20261203075120_server_only_public_data_access.sql') {
+        assert.equal(await untrustedPublicGrantCount(db), 8, 'baseline must reproduce all legacy PUBLIC/anon/authenticated table and sequence privileges');
         await db.exec('BEGIN');
         await db.exec(sql);
-        const revoked = (await db.query(`
-          SELECT count(*)::int AS n FROM (
-            SELECT c.oid FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-            WHERE n.nspname='public' AND c.relkind='r' AND
-              (has_table_privilege('anon',c.oid,'SELECT') OR has_table_privilege('authenticated',c.oid,'INSERT'))
-            UNION ALL
-            SELECT c.oid FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-            WHERE n.nspname='public' AND c.relkind='S' AND
-              (has_sequence_privilege('anon',c.oid,'USAGE') OR has_sequence_privilege('authenticated',c.oid,'SELECT'))
-          ) grants
-        `)).rows[0].n;
-        assert.equal(revoked, 0, 'ACL migration must revoke direct public access');
+        assert.equal(await untrustedPublicGrantCount(db), 0, 'ACL migration must revoke every direct table and sequence privilege');
         await db.exec('ROLLBACK');
-        const restored = (await db.query(`
-          SELECT count(*)::int AS n FROM (
-            SELECT c.oid FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-            WHERE n.nspname='public' AND c.relkind='r' AND
-              (has_table_privilege('anon',c.oid,'SELECT') OR has_table_privilege('authenticated',c.oid,'INSERT'))
-            UNION ALL
-            SELECT c.oid FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-            WHERE n.nspname='public' AND c.relkind='S' AND
-              (has_sequence_privilege('anon',c.oid,'USAGE') OR has_sequence_privilege('authenticated',c.oid,'SELECT'))
-          ) grants
-        `)).rows[0].n;
-        assert.equal(restored, 8, 'ACL rollback must restore the baseline grants');
+        assert.equal(await untrustedPublicGrantCount(db), 8, 'ACL rollback must restore the captured baseline privileges');
         await db.exec(sql);
       } else {
         try { await db.exec(sql); }
@@ -80,13 +75,13 @@ test('current migrations preserve a Production-shaped legacy baseline and close 
     assert.equal(tables, 9);
     for (const table of ['clients','trademark_records','trademark_history','trademark_documents','case_series','workspace_settings','recovery_runs','recovery_transfers','recovery_transfer_chunks']) {
       const acl = (await db.query(`
-        SELECT has_table_privilege('anon',$1,'SELECT') AS anon_select,
-          has_table_privilege('authenticated',$1,'INSERT') AS auth_insert,
+        SELECT has_table_privilege('anon',$1,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') AS anon_any,
+          has_table_privilege('authenticated',$1,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') AS auth_any,
           has_table_privilege('service_role',$1,'SELECT') AS service_select,
           (SELECT relrowsecurity FROM pg_class WHERE oid=to_regclass($1)) AS rls
       `, [`public.${table}`])).rows[0];
-      assert.equal(acl.anon_select, false, `${table} still grants anon SELECT`);
-      assert.equal(acl.auth_insert, false, `${table} still grants authenticated INSERT`);
+      assert.equal(acl.anon_any, false, `${table} still grants anon a table privilege`);
+      assert.equal(acl.auth_any, false, `${table} still grants authenticated a table privilege`);
       assert.equal(acl.service_select, true, `${table} lost service_role SELECT`);
       assert.equal(acl.rls, true, `${table} lacks RLS`);
     }
@@ -105,14 +100,14 @@ test('current migrations preserve a Production-shaped legacy baseline and close 
 
     for (const sequence of ['clients_id_seq','trademark_records_id_seq','trademark_history_id_seq','trademark_documents_id_seq','case_series_id_seq']) {
       const acl = (await db.query(`
-        SELECT has_sequence_privilege('anon',$1,'USAGE') AS anon_usage,
-          has_sequence_privilege('authenticated',$1,'SELECT') AS auth_select,
+        SELECT has_sequence_privilege('anon',$1,'USAGE,SELECT,UPDATE') AS anon_any,
+          has_sequence_privilege('authenticated',$1,'USAGE,SELECT,UPDATE') AS auth_any,
           has_sequence_privilege('service_role',$1,'USAGE') AS service_usage,
           has_sequence_privilege('service_role',$1,'SELECT') AS service_select,
           has_sequence_privilege('service_role',$1,'UPDATE') AS service_update
       `, [`public.${sequence}`])).rows[0];
-      assert.equal(acl.anon_usage, false, `${sequence} still grants anon USAGE`);
-      assert.equal(acl.auth_select, false, `${sequence} still grants authenticated SELECT`);
+      assert.equal(acl.anon_any, false, `${sequence} still grants anon a sequence privilege`);
+      assert.equal(acl.auth_any, false, `${sequence} still grants authenticated a sequence privilege`);
       for (const permission of ['service_usage','service_select','service_update']) assert.equal(acl[permission], true, `${sequence} lost service_role ${permission}`);
     }
     assert.equal((await db.query("SELECT count(*)::int AS n FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname=ANY(ARRAY['get_recovery_snapshot','restore_recovery_snapshot','restore_recovery_rows','recovery_rows_fingerprint'])")).rows[0].n, 0);
