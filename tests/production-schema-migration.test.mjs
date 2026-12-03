@@ -126,11 +126,20 @@ test('current migrations preserve a Production-shaped legacy baseline and close 
     assert.equal((await db.query("SELECT count(*)::int AS n FROM public.trademark_documents WHERE record_id=489")).rows[0].n, 1);
     const folderHistoryBefore = Number((await db.query("SELECT count(*)::int AS n FROM public.trademark_history WHERE record_id=489")).rows[0].n);
     await db.query("SELECT public.save_case_drive_folder(489, 'QA_FOLDER_123456789')");
-    assert.equal((await db.query("SELECT drive_folder_id FROM public.trademark_records WHERE id=489")).rows[0].drive_folder_id, 'QA_FOLDER_123456789');
+    const folders = "SELECT drive_folder_id, generated_drive_folder_id FROM public.trademark_records WHERE id=489";
+    assert.deepEqual((await db.query(folders)).rows[0], {
+      drive_folder_id: null, generated_drive_folder_id: 'QA_FOLDER_123456789',
+    }, 'generation must not create a Picker override');
+    await db.query("UPDATE public.trademark_records SET drive_folder_id='QA_PICKER_123456789' WHERE id=489");
     assert.equal(Number((await db.query("SELECT count(*)::int AS n FROM public.trademark_history WHERE record_id=489")).rows[0].n), folderHistoryBefore + 1);
     await db.query("SELECT public.save_case_drive_folder(489, 'QA_FOLDER_123456789')");
     assert.equal(Number((await db.query("SELECT count(*)::int AS n FROM public.trademark_history WHERE record_id=489")).rows[0].n), folderHistoryBefore + 1, 'retries do not create duplicate folder history');
+    await db.query("SELECT public.save_case_drive_folder(489, 'QA_FOLDER_987654321')");
+    assert.deepEqual((await db.query(folders)).rows[0], {
+      drive_folder_id: 'QA_PICKER_123456789', generated_drive_folder_id: 'QA_FOLDER_987654321',
+    }, 'generation must preserve a user-selected folder');
     await assert.rejects(() => db.query("SELECT public.save_case_drive_folder(489, 'bad id')"), /valid Drive folder ID/);
+    await assert.rejects(() => db.query("SELECT public.save_case_drive_folder(489, NULL)"), /valid Drive folder ID/);
     const folderRpcAcl = (await db.query("SELECT has_function_privilege('anon','public.save_case_drive_folder(bigint,text)','EXECUTE') AS anon_exec, has_function_privilege('service_role','public.save_case_drive_folder(bigint,text)','EXECUTE') AS service_exec")).rows[0];
     assert.equal(folderRpcAcl.anon_exec, false);
     assert.equal(folderRpcAcl.service_exec, true);

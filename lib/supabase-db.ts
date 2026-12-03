@@ -100,6 +100,7 @@ export function mapRowToRecord(row: any): RecordItem {
   return {
     id: Number(row.id),
     ...mapCaseFieldsFromRow(row),
+    generatedDriveFolderId: row.generated_drive_folder_id || undefined,
     date: row.issue_date || row.date || '',
     issueDate: row.issue_date || row.issueDate || '',
     folder: row.mark_name || row.folder || '',

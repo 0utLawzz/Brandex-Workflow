@@ -7,6 +7,13 @@
 
 ## Decision — Single current audit and task log
 
+### 2026-12-04 — Generated Drive folder tracking
+
+- **Confirmed routing defect on `32c4eeb`.** Saving a generated folder as a Picker override changes the next retry from configured-root routing to explicit case-folder routing. Apps Script writes directly in the former layout and uses `Documents` and `Logo` subfolders in the latter. Generated output will be stored separately from the configured destination. Existing Picker choices and retry routing keep their original behavior.
+- **Preflight and rollback.** Migration-Test has no `Generated Drive case folder saved` history events from the previous function. Apply the new additive migration after the preceding folder function migration, then verify that a generated result leaves a chosen folder intact and that duplicate saves produce no duplicate history. If the application rolls back, retain the new column and folder IDs. Restoring the previous function would restore the routing defect.
+- **Hosted evidence.** Chrome confirmed both CSV downloads, three saved history entries for QA case A-004-001, and TM-1 and TM-48 opening from Drive folder `004-A-001`. Both files showed “Anyone with the link” access. Verify sharing on the intended destination before generating real client files. The authorized hosted CSV import, edit, approval, and scoped cleanup evidence is retained below.
+- **Database verification — PASS.** All 131 local tests, lint, TypeScript, merge contract, and diff checks passed. On Migration-Test PostgreSQL 17.12, the new migration applied and a service-role transaction on synthetic case 30 verified that saving and repeating a generated folder leaves the selected destination intact and adds one event. Rollback cleared the generated folder and event. Execution remains limited to `service_role`. Fresh hosted document generation and retry remain pending.
+
 ### 2026-12-04 current state — JSON Backup & Restore retirement
 
 - **JSON Backup & Restore — removed from the application and QA database.** App source has no backup UI/API/actions; the four snapshot/restore RPCs are absent from Migration-Test. The empty restore-only `recovery_runs` table was dropped by `20261203191541_retire_orphaned_recovery_runs`; `20261203192340_retire_legacy_recovery_transfer_purpose` removes its unused `recovery` purpose. Postflight confirms 8/11/19/6/6 rows, 8 public tables, 28 migrations, and zero backup RPCs. Production has zero matching RPCs and no recovery tables; its 493/9/147/62/5 data counts are unchanged. No Production writes occurred.

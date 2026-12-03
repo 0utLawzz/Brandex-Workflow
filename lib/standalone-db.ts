@@ -11,6 +11,7 @@ import { CSV_ENCODING_HEADER, CSV_TEXT_ENCODING, encodeCsvText, decodeCsvText, c
 
 export interface RecordItem {
   id: number;
+  generatedDriveFolderId?: string;
   clientId?: number | null;
   dispatchDocumentId?: number | null;
   serialNo?: string | null;
