@@ -20,16 +20,20 @@
 
 /** Run this function to authorize Google Docs and Drive document generation. */
 function authorizeScript() {
-  Logger.log("Testing permissions for DocumentApp and DriveApp...");
+  Logger.log("Testing permissions for DocumentApp, DriveApp, and UrlFetchApp...");
   try {
-    var user = Session.getActiveUser().getEmail();
-    Logger.log("Active User: " + user);
+    var response = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/about?fields=user', {
+      headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() },
+      muteHttpExceptions: true
+    });
+    if (response.getResponseCode() !== 200) throw new Error('Drive API authorization check failed (HTTP ' + response.getResponseCode() + ').');
+    JSON.parse(response.getContentText());
     var doc = DocumentApp.create("Brandex_Permission_Check_Temp");
     var docId = doc.getId();
     doc.getBody().setText("Brandex Law Associates Permission Authorization Test OK");
     doc.saveAndClose();
     DriveApp.getFileById(docId).setTrashed(true);
-    Logger.log("✅ DocumentApp & DriveApp permissions authorized successfully!");
+    Logger.log("✅ DocumentApp, DriveApp, and UrlFetchApp permissions authorized successfully!");
   } catch (err) {
     Logger.log("❌ Error during authorization check: " + err.message);
     throw err;
