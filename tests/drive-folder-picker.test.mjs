@@ -26,6 +26,10 @@ test('Google Picker accepts normalized folder actions and rejects empty selectio
   assert.match(picker, /Google Picker selected no folder/);
 });
 
-test('Google OAuth allows time for account selection and consent', () => {
-  assert.match(picker, /requestAccessToken\(\{ prompt: '' \}\)\), 120000/);
+test('Google OAuth starts from the click after Picker libraries preload', () => {
+  assert.match(picker, /Promise\.all\(pickerScriptUrls\.map\(loadScript\)\)/);
+  assert.match(picker, /gapi\.load\('picker'/);
+  const chooseBody = picker.slice(picker.indexOf('const choose = () =>'), picker.indexOf('const retryPickerLoad ='));
+  assert.match(chooseBody, /tokenClient\.requestAccessToken\(\{ prompt: '' \}\)/);
+  assert.doesNotMatch(chooseBody, /\bawait\b/);
 });
