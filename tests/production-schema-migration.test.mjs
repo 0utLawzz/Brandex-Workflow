@@ -98,8 +98,17 @@ test('current migrations preserve a Production-shaped legacy baseline and close 
       SELECT count(*)::int AS n FROM information_schema.tables
       WHERE table_schema='public' AND table_type='BASE TABLE'
     `)).rows[0].n;
-    assert.equal(tables, 9);
-    for (const table of ['clients','trademark_records','trademark_history','trademark_documents','case_series','workspace_settings','recovery_runs','recovery_transfers','recovery_transfer_chunks']) {
+    assert.equal(tables, 8);
+    assert.equal((await db.query("SELECT to_regclass('public.recovery_runs') IS NULL AS retired")).rows[0].retired, true);
+    const purpose = (await db.query(`
+      SELECT c.column_default, pg_get_constraintdef(k.oid) AS purpose_check
+      FROM information_schema.columns c
+      JOIN pg_constraint k ON k.conrelid='public.recovery_transfers'::regclass AND k.conname='recovery_transfers_purpose_check'
+      WHERE c.table_schema='public' AND c.table_name='recovery_transfers' AND c.column_name='purpose'
+    `)).rows[0];
+    assert.equal(purpose.column_default, "'applications'::text");
+    assert.doesNotMatch(purpose.purpose_check, /'recovery'/);
+    for (const table of ['clients','trademark_records','trademark_history','trademark_documents','case_series','workspace_settings','recovery_transfers','recovery_transfer_chunks']) {
       const acl = (await db.query(`
         SELECT has_table_privilege('anon',$1,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') AS anon_any,
           has_table_privilege('authenticated',$1,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') AS auth_any,

@@ -7,6 +7,13 @@
 
 ## Decision — Single current audit and task log
 
+### 2026-12-04 current state — JSON Backup & Restore retirement
+
+- **JSON Backup & Restore — removed from the application and QA database.** App source has no backup UI/API/actions; the four snapshot/restore RPCs are absent from Migration-Test. The empty restore-only `recovery_runs` table was dropped by `20261203191541_retire_orphaned_recovery_runs`; `20261203192340_retire_legacy_recovery_transfer_purpose` removes its unused `recovery` purpose. Postflight confirms 8/11/19/6/6 rows, 8 public tables, 28 migrations, and zero backup RPCs. Production has zero matching RPCs and no recovery tables; its 493/9/147/62/5 data counts are unchanged. No Production writes occurred.
+- **Shared API transfer — preserved.** `recovery_transfers` and `recovery_transfer_chunks` remain for normal application and database API requests. Their default is now `applications`; the allowed purposes are `applications`, `database`, and `api-result`. Postflight confirms the application transfer RPCs still exist and all synthetic transfer rows were absent before cleanup.
+- **Preview — code deployed, acceptance incomplete.** PR #10 remains open/draft. Vercel reports READY for the exact current PR head. The direct Preview still displays Chrome's Dangerous warning; browser acceptance and remaining hosted gates are pending.
+- **Apps Script — Preview deployment identified.** Project `Test Pro` has active deployment description `Preview UrlFetch scope fix`, Version 5, deployed 2026-12-03. The source cleanup commit `ae40ce2` removed the app's backup asset actions before that deployment; the existing Docs/Drive generation endpoint remains. No Production Apps Script deployment was changed.
+
 ### 2026-12-03 current state — PR head `93420aa`
 
 This entry supersedes older PR, hosted-loading, and schema snapshots below where they conflict.

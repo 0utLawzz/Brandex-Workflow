@@ -26,7 +26,8 @@ after(async () => { await db?.close(); }, { timeout: 10000 });
 
 test('clean schema and every migration execute in disposable Postgres', async () => {
   const result = await db.query("SELECT count(*)::int AS count FROM information_schema.tables WHERE table_schema='public'");
-  assert.ok(result.rows[0].count >= 7);
+  assert.equal(result.rows[0].count, 8);
+  assert.equal((await db.query("SELECT to_regclass('public.recovery_runs') IS NULL AS retired")).rows[0].retired, true);
 });
 test('case-list RPC omits logo bytes while preserving keyed pages and service-only access', async () => {
   await db.exec('BEGIN');
@@ -77,7 +78,7 @@ test('case-list RPC omits logo bytes while preserving keyed pages and service-on
   } finally { await db.exec('ROLLBACK'); }
 });
 test('public table and sequence ACLs stay server-only after hardening', async () => {
-  const tables = ['clients', 'trademark_documents', 'trademark_history', 'trademark_records', 'case_series', 'workspace_settings', 'recovery_runs', 'recovery_transfers', 'recovery_transfer_chunks'];
+  const tables = ['clients', 'trademark_documents', 'trademark_history', 'trademark_records', 'case_series', 'workspace_settings', 'recovery_transfers', 'recovery_transfer_chunks'];
   for (const table of tables) {
     const privileges = (await db.query(`
       SELECT has_table_privilege('anon',$1,'SELECT') AS anon_select,
@@ -366,7 +367,7 @@ test('normal API staging claims execution once, freezes input and captures the o
   } finally {await db.exec('ROLLBACK');}
 });
 
-test('API transport cannot claim recovery packages and rejects unknown targets and oversized input', async()=>{
+test('API transport rejects the retired recovery purpose and preserves supported targets', async()=>{
   await db.exec('BEGIN; SET LOCAL ROLE service_role');
   const id='ba576a94-82a6-4c92-8384-d0ebd11d279b';
   const rejectSafely=async(sql,params,pattern)=>{
@@ -375,9 +376,19 @@ test('API transport cannot claim recovery packages and rejects unknown targets a
     await db.exec('ROLLBACK TO SAVEPOINT app_scope_failure');
   };
   try {
-    await db.query('SELECT public.begin_recovery_transfer($1,$2,$3,$4,$5)',[id,'upload',4,1,'a'.repeat(64)]);
+    const purpose = (await db.query(`
+      SELECT c.column_default, pg_get_constraintdef(k.oid) AS purpose_check
+      FROM information_schema.columns c
+      JOIN pg_constraint k ON k.conrelid='public.recovery_transfers'::regclass AND k.conname='recovery_transfers_purpose_check'
+      WHERE c.table_schema='public' AND c.table_name='recovery_transfers' AND c.column_name='purpose'
+    `)).rows[0];
+    assert.equal(purpose.column_default, "'applications'::text");
+    assert.doesNotMatch(purpose.purpose_check, /'recovery'/);
+    await db.query('SELECT public.begin_application_transfer($1,$2,$3,$4,$5)',[id,'applications',4,1,'a'.repeat(64)]);
     await db.query('SELECT public.put_recovery_chunk($1,0,$2)',[id,'dGVzdA==']);
-    await rejectSafely('SELECT public.claim_application_transfer($1)',[id],/unavailable/);
+    await db.query('SELECT public.claim_application_transfer($1)',[id]);
+    assert.equal((await db.query('SELECT purpose FROM public.recovery_transfers WHERE id=$1',[id])).rows[0].purpose,'applications');
+    await rejectSafely('SELECT public.begin_application_transfer($1,$2,$3,$4,$5)',['805ce528-0460-4acc-b3de-c3adf47f4e17','recovery',4,1,'a'.repeat(64)],/invalid target/);
     await rejectSafely('SELECT public.begin_application_transfer($1,$2,$3,$4,$5)',['805ce528-0460-4acc-b3de-c3adf47f4e17','restore',4,1,'a'.repeat(64)],/invalid target/);
     await rejectSafely('SELECT public.begin_application_transfer($1,$2,$3,$4,$5)',['805ce528-0460-4acc-b3de-c3adf47f4e17','database',12582913,25,'a'.repeat(64)],/exceeds its limit/);
     assert.equal((await db.query('SELECT count(*)::int n FROM public.recovery_transfers')).rows[0].n,1);

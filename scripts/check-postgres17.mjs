@@ -160,10 +160,15 @@ try {
       SELECT (SELECT count(*)::int FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE') AS tables,
         (SELECT count(*)::int FROM pg_class WHERE relnamespace='public'::regnamespace AND relkind='r' AND NOT relrowsecurity) AS rls_disabled,
         (SELECT count(*)::int FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname=ANY(ARRAY['get_recovery_snapshot','restore_recovery_snapshot','restore_recovery_rows','recovery_rows_fingerprint'])) AS json_recovery,
+        (to_regclass('public.recovery_runs') IS NULL) AS recovery_runs_retired,
+        (to_regclass('public.recovery_transfers') IS NOT NULL AND to_regclass('public.recovery_transfer_chunks') IS NOT NULL) AS api_transfer_tables,
+        (SELECT column_default='''applications''::text' FROM information_schema.columns WHERE table_schema='public' AND table_name='recovery_transfers' AND column_name='purpose') AS api_transfer_default,
+        EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='public.recovery_transfers'::regclass AND conname='recovery_transfers_purpose_check' AND pg_get_constraintdef(oid) NOT ILIKE '%''recovery''%') AS legacy_purpose_removed,
         (SELECT count(*)::int FROM pg_event_trigger WHERE evtname='ensure_rls' AND evtenabled='O') AS rls_event_trigger,
         has_function_privilege('anon','public.rls_auto_enable()','EXECUTE') AS anon_event_function
     `)).rows[0];
-    if (objects.tables !== 9 || objects.rls_disabled !== 0 || objects.json_recovery !== 0 ||
+    if (objects.tables !== 8 || objects.rls_disabled !== 0 || objects.json_recovery !== 0 ||
+      !objects.recovery_runs_retired || !objects.api_transfer_tables || !objects.api_transfer_default || !objects.legacy_purpose_removed ||
       objects.rls_event_trigger !== 1 || objects.anon_event_function) {
       throw new Error(`Production-shaped PostgreSQL 17 schema/access postflight failed: ${JSON.stringify(objects)}`);
     }
