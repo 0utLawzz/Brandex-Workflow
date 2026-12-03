@@ -50,7 +50,7 @@ The Vercel login handler and protected HTTP Basic requests use `@vercel/firewall
 
 1. Review the consolidated implementation PR, its evidence in ADR 0008, and all required GitHub checks.
 2. Confirm the Vercel Preview is built from the exact PR head and uses the designated test database and test Apps Script deployment.
-3. Run authenticated acceptance in Preview: create/edit a disposable case; validate workflow transitions with and without optional dispatch proof; test selected-folder Picker and generation; exercise CSV and recovery only against disposable targets.
+3. Run authenticated acceptance in Preview: create/edit a disposable case; validate workflow transitions with and without optional dispatch proof; test selected-folder Picker and generation; exercise CSV only against disposable targets. JSON Backup & Restore is retired; do not test or redeploy those actions.
 4. Confirm no production schema, data, Drive file, Apps Script deployment, or Vercel Production deployment changed during review.
 
 ## Production rollout — requires separate explicit approval
