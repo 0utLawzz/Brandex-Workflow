@@ -60,6 +60,56 @@ test('transport preserves ordinary API errors and rejects unsupported targets', 
   } finally {globalThis.fetch=previous;}
 });
 
+test('transfer control requests have a deadline and report retryable pre-execution timeouts', async()=>{
+  const previous=globalThis.fetch;
+  globalThis.fetch=async (_url,options)=>{
+    assert.ok(options.signal instanceof AbortSignal);
+    assert.equal(options.signal.aborted,false);
+    throw Object.assign(new Error('timed out'),{name:'TimeoutError'});
+  };
+  try {
+    await assert.rejects(
+      requestWithTransfer('/api/database',{operation:'importRecords',records:[{notes:'x'.repeat(300000)}]}),
+      /request timed out\. Check your connection and retry\./
+    );
+  } finally {globalThis.fetch=previous;}
+});
+
+test('an inline execution timeout is marked uncertain and never replayed', async()=>{
+  const previous=globalThis.fetch; let executions=0;
+  globalThis.fetch=async (_url,options)=>{
+    assert.equal(JSON.parse(options.body).operation,'invoke');
+    executions++;
+    throw Object.assign(new Error('timed out'),{name:'TimeoutError'});
+  };
+  try {
+    await assert.rejects(
+      requestWithTransfer('/api/database',{operation:'addRecord',record:{mark_name:'TEST'}}),
+      /may already have completed\. Reload your cases before retrying\./
+    );
+    assert.equal(executions,1);
+  } finally {globalThis.fetch=previous;}
+});
+
+test('a chunked execution timeout checks status and never replays', async()=>{
+  const previous=globalThis.fetch; let id; let executions=0; let checks=0; let releases=0;
+  globalThis.fetch=async (_url,options)=>{
+    const body=JSON.parse(options.body); let result=true;
+    if(body.operation==='start') { id=crypto.randomUUID(); result={id,byteLength:body.byteLength,chunkCount:body.chunkCount,sha256:body.sha256}; }
+    else if(body.operation==='execute') { executions++; throw Object.assign(new Error('timed out'),{name:'TimeoutError'}); }
+    else if(body.operation==='status') { assert.equal(body.id,id); checks++; result={state:'executing'}; }
+    else if(body.operation==='release') releases++;
+    return Response.json({ok:true,result});
+  };
+  try {
+    await assert.rejects(
+      requestWithTransfer('/api/database',{operation:'updateRecordWithHistory',updates:{notes:'x'.repeat(300000)}}),
+      /may already have completed\. Reload your cases before retrying\./
+    );
+    assert.equal(executions,1); assert.equal(checks,1); assert.equal(releases,1);
+  } finally {globalThis.fetch=previous;}
+});
+
 test('uncertain execution checks the same captured outcome and never replays the operation',async()=>{
   const previous=globalThis.fetch;
   const payload={operation:'updateRecordWithHistory',updates:{notes:'x'.repeat(300000)}};

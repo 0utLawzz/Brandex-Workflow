@@ -4,12 +4,27 @@ import { RECOVERY_CHUNK_BYTES, assembleRecovery, encodeRecoveryChunk, recoveryDi
 import type { TransferManifest } from './recovery-transfer';
 
 type TransferProgress = { phase: 'upload' | 'execute' | 'download'; completed: number; total: number };
+const CONTROL_REQUEST_TIMEOUT_MS = 30_000;
 class TransferError extends Error {
   readonly code?: string;
   constructor(message: string, code?: string) { super(message); this.code = code; }
 }
 async function control<T>(payload: Record<string, unknown>): Promise<T> {
-  const response = await fetch('/api/request-transfer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store', body: JSON.stringify(payload) });
+  let response: Response;
+  try {
+    response = await fetch('/api/request-transfer', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      cache: 'no-store',
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(CONTROL_REQUEST_TIMEOUT_MS),
+    });
+  } catch (error) {
+    if (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')) {
+      throw new TransferError('The request timed out. Check your connection and retry.', 'timeout');
+    }
+    throw error;
+  }
   const result = await response.json().catch(() => null);
   if (!response.ok || result?.ok !== true) throw new TransferError(result?.error || `Application transfer failed (${response.status}).`, result?.code);
   return result.result as T;
@@ -59,7 +74,10 @@ export async function requestWithTransfer(endpoint: '/api/database' | '/api/appl
       const captured = await control<ApiTransferOutcome>({ operation: 'status', id }).catch(() => null);
       if (captured && !captured.state) return await readOutcome(captured);
     }
-    if (error instanceof TransferError) throw error;
+    if (error instanceof TransferError) {
+      if (executionStarted && error.code === 'timeout') throw new Error('This request may already have completed. Reload your cases before retrying.');
+      throw error;
+    }
     if (executionStarted) throw new Error('This request may already have completed. Reload your cases before retrying.');
     throw error;
   } finally { if (id) await control({ operation: 'release', id }).catch(() => undefined); }

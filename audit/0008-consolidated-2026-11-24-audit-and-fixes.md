@@ -20,10 +20,16 @@ Authenticated observations on the stable Preview confirm the initial loading sta
 
 - In one authenticated Preview tab, Records remained at `LOADING CASE RECORDS...` after 10 seconds and populated after a second 10-second interval; Refresh showed the same pattern. The page displayed 8 total cases and 7 visible rows. No case/client/document mutation was performed.
 - A PII-free aggregate on the isolated Preview database found 8 case rows totaling about 2.15 MB of JSON. All five non-empty `logo_url` values were inline raster data totaling 2,139,822 bytes. The Records read selects `*`, transferring these full images although the table only needs previews. Supabase edge logs showed successful case/client reads with ~0.6–1.4 second origin times; five transfer-chunk reads were logged. This identifies oversized inline image payloads as the confirmed bottleneck. Exact end-to-end time after the fix remains to be measured.
-- Implemented a list-only path that replaces validated inline image data with a marker and loads the preview through `/api/case-image`; other record reads retain full image data. Existing Drive-ID previews remain supported. The 30-second transfer-control timeout and bounded parallel chunk reads already on this PR head are preserved.
+- Implemented a list-only path that replaces validated inline image data with a marker and loads the preview through `/api/case-image`; other record reads retain full image data. Existing Drive-ID previews and bounded parallel chunk reads remain supported. A source recheck found no deadline on individual transfer-control HTTP requests, despite the earlier note; the timeout guard is recorded below.
 - Local PR-head tests (115/115), lint, TypeScript, diff check, and production build pass. Preview deployment and browser after-check remain pending. Production, database rows, Drive, and Apps Script configuration were untouched.
 
 **2026-12-03 exact-head recheck (`2bf9553`).** A read-only aggregate of the isolated Preview database estimated the eight full case-row JSON values at 2,151,260 bytes. Replacing validated inline image values with the deferred marker reduced that estimate to 11,533 bytes (2,139,727 bytes, about 99.5%, deferred). This measures row JSON payload only, not browser load time or the full HTTP response. On the exact PR source, `npm test` passed 123/123, `npm run lint`, `npx tsc --noEmit`, `node scripts/sync-merge-contract.mjs --check`, and `npm run build` passed. Hosted cold/repeat timing and CSV UI acceptance remain pending; no Preview or Production data was changed.
+
+### 2026-12-03 transfer request deadline
+
+- Each `/api/request-transfer` HTTP control request now has a 30-second abort deadline. Before business execution, a timeout reports a retryable connection error. After execution starts, chunked calls check the captured request status and warn the user to reload before retrying if completion remains uncertain; an operation is never replayed automatically.
+- Added regression coverage for pre-execution, inline execution, and chunked execution timeouts. Local exact-PR-head verification passes: 128/128 tests, lint, TypeScript, and `git diff --check`. Production build and hosted Preview verification are pending.
+- No Preview/Production database, Drive, Apps Script or Production deployment was changed.
 
 
 ### 2026-12-02 continuation evidence — current release state
