@@ -25,6 +25,7 @@ export default function TrademarkApplicationPage() {
   const [seriesOptions, setSeriesOptions] = useState<CaseSeries[]>([]);
   const [seriesLoading, setSeriesLoading] = useState(true);
   const [seriesLoadError, setSeriesLoadError] = useState('');
+  const [seriesReload, setSeriesReload] = useState(0);
   const [clientCode, setClientCode] = useState('');
   const [caseNo, setCaseNo] = useState('');
   const [numberingLoading, setNumberingLoading] = useState(false);
@@ -119,7 +120,7 @@ export default function TrademarkApplicationPage() {
       })
       .finally(() => { if (active) setSeriesLoading(false); });
     return () => { active = false; };
-  }, []);
+  }, [seriesReload]);
 
   const formatDisplayDate = (d: Date) => {
     const MONTHS_SHORT = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
@@ -841,7 +842,24 @@ export default function TrademarkApplicationPage() {
                       <option key={item.id} value={item.series_code}>{item.series_code}{item.is_active ? '' : ' (inactive — existing case)'}</option>
                     ))}
                   </select>
-                  {seriesLoadError && <p role="alert" className="mt-1 text-xs font-semibold text-red-700">{seriesLoadError}</p>}
+                  {seriesLoadError && (
+                    <div className="mt-1 flex flex-wrap items-center gap-2">
+                      <p role="alert" className="text-xs font-semibold text-red-700">{seriesLoadError}</p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSeriesLoading(true);
+                          setSeriesLoadError('');
+                          setStatusMsg('');
+                          setStatusType('');
+                          setSeriesReload(current => current + 1);
+                        }}
+                        className="text-xs font-bold underline"
+                      >
+                        Retry shared series
+                      </button>
+                    </div>
+                  )}
                 </div>
                 <div>
                   <label className="block font-['DM_Mono',monospace] text-[0.75rem] mb-1 font-bold">
