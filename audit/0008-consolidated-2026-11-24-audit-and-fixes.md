@@ -7,6 +7,10 @@
 
 ## Decision — Single current audit and task log
 
+### 2026-12-04 — Client CSV Drive folder references
+
+- Client CSV exports included Drive Folder ID, but import silently discarded it. Retain the ID and validate each distinct folder with the Apps Script generation identity before calling the atomic database import. A malformed, inaccessible, or unwritable folder rejects the whole file. Normal client edits still use the Picker. This makes CSV folder references usable without writing unvalidated destinations.
+
 ### 2026-12-04 — Historical dispatch and delivery records
 
 - Production read-only preflight found no orphaned history or document references and no blank document URLs. It found 420 dispatched cases missing a dispatch date or tracking/note and 50 delivered cases missing a delivery date, receiver or receipt. Keep these historic values unchanged and do not infer their missing details. Add representative synthetic cases to the Production-shaped migration fixture and verify their statuses and missing metadata survive.

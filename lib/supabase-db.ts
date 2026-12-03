@@ -11,6 +11,7 @@ import { DEFERRED_CASE_IMAGE, safeAssetHref } from './asset-url';
 import { requestWithTransfer } from './api-request-client';
 import { issueDateForSave } from './issue-date';
 import { assertProofReference } from './proof-policy';
+import { validateClientCsvFolders } from './client-csv-folders';
 
 const SUPABASE_REQUEST_TIMEOUT_MS = 10000;
 
@@ -694,7 +695,16 @@ class SupabaseDBService {
     if (!isConfigured) throw new Error('Supabase server credentials are not configured. Import was not saved.');
 
     if (clients.length > 5000) throw new Error('Import no more than 5000 clients at once.');
-    const rows = clients.map(profile => ({ ...mapClientToRow(profile), ...(profile.created_at ? { created_at: profile.created_at } : {}) }));
+    await validateClientCsvFolders(clients, async folderId => {
+      const response = await proxyAppsScript({ action: 'validateDriveFolder', folderId });
+      const validation = await response.json().catch(() => null);
+      return { ok: response.ok && validation?.ok === true, folderId: validation?.folderId };
+    });
+    const rows = clients.map(profile => ({
+      ...mapClientToRow(profile),
+      ...(profile.drive_folder_id ? { drive_folder_id: profile.drive_folder_id } : {}),
+      ...(profile.created_at ? { created_at: profile.created_at } : {}),
+    }));
     const { data, error } = await withSupabaseTimeout(getSupabaseClient().rpc('import_client_csv', { p_rows: rows }));
     if (error) throw new Error(`Atomic client import failed: ${error.message}`);
     if (data !== clients.length) throw new Error('Client import confirmation is incomplete. Reload before retrying.');

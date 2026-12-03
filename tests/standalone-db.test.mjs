@@ -122,6 +122,7 @@ test('clients CSV round-trip preserves the client profile', () => {
     client_prefix: 'X',
     city: 'LAHORE',
     folder_reference: 'CA',
+    drive_folder_id: 'SYNTHETIC_FOLDER_12345',
     phone: '+92 300 1234567',
     email: 'Staff@example.com',
     client_name: 'TEST CLIENT',
@@ -145,6 +146,7 @@ test('clients CSV round-trip preserves the client profile', () => {
   assert.equal(client.client_prefix, 'X');
   assert.equal(client.city, 'LAHORE');
   assert.equal(client.folder_reference, 'CA');
+  assert.equal(client.drive_folder_id, 'SYNTHETIC_FOLDER_12345');
   assert.equal(client.phone, '+92 300 1234567');
   assert.equal(client.email, 'Staff@example.com');
   assert.equal(client.client_name, 'TEST CLIENT');

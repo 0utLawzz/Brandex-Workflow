@@ -584,6 +584,7 @@ class StandaloneDB {
       const colConsultant = findCol(["consultant name", "consultant", "law firm", "consultant_name"], 6);
       const colPhone = findCol(['phone', 'telephone'], -1);
       const colEmail = findCol(['email'], -1);
+      const colDriveFolder = findCol(['drive folder id', 'drive_folder_id'], -1);
       if (colCode < 0 || colName < 0) throw new Error('Client CSV requires explicit Client Code and Full Name columns.');
 
       const existing = persist ? this.getClients() : [];
@@ -602,6 +603,10 @@ class StandaloneDB {
         if (!name) throw new Error(`Row ${i + 1}: full name is required. No clients were imported.`);
 
         const rawCode = val(colCode);
+        const driveFolderId = val(colDriveFolder);
+        if (driveFolderId && !/^[A-Za-z0-9_-]{10,200}$/.test(driveFolderId)) {
+          throw new Error(`Row ${i + 1}: invalid Drive folder ID. No clients were imported.`);
+        }
         if (!/^\d{1,3}$/.test(rawCode)) throw new Error(`Row ${i + 1}: client code must contain 1 to 3 digits. Missing identities are never generated.`);
         const clientCode = rawCode.padStart(3, '0');
         if (seenCodes.has(clientCode)) throw new Error(`Row ${i + 1}: duplicate client code ${clientCode}. No clients were imported.`);
@@ -610,6 +615,7 @@ class StandaloneDB {
         const importedClient = {
           ...validateClientContact({ phone: val(colPhone), email: val(colEmail) }),
           client_code: clientCode.padStart(3, '0'),
+          ...(driveFolderId ? { drive_folder_id: driveFolderId } : {}),
           client_prefix: val(colPrefix).toUpperCase(),
           city: val(colCity).toUpperCase(),
           folder_reference: val(colFolderReference).toUpperCase(),
