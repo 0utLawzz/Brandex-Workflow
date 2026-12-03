@@ -13,3 +13,7 @@ test('Google Drive Picker stages time out and always leave a retry path', () => 
   assert.match(picker, /Google Picker did not finish\. Retry or check/);
   assert.match(picker, /setBusy\(false\)/);
 });
+
+test('Google Picker API timeout handler has its required timeout value', () => {
+  assert.match(picker, /gapi\.load\('picker',\s*\{[^}]*timeout:\s*15000[^}]*ontimeout:/s);
+});

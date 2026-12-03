@@ -34,7 +34,12 @@ export default function DriveFolderPicker({ clientId, recordId, onSaved, onError
       if (!clientIdConfig || !apiKey || !appId) throw new Error('Google Drive Picker is not configured.');
       await withTimeout(Promise.all([loadScript('https://apis.google.com/js/api.js'), loadScript('https://accounts.google.com/gsi/client')]), 15000, 'Google Drive libraries took too long to load. Check your connection and retry.');
       const { google, gapi } = window as unknown as { google: any; gapi: any };
-      await withTimeout(new Promise<void>((resolve, reject) => gapi.load('picker', { callback: resolve, onerror: () => reject(new Error('Picker failed to load.')), ontimeout: () => reject(new Error('Picker failed to load.')) })), 15000, 'Google Picker did not finish loading. Check its API configuration and retry.');
+      await withTimeout(new Promise<void>((resolve, reject) => gapi.load('picker', {
+        callback: resolve,
+        onerror: () => reject(new Error('Google Picker API failed to load.')),
+        timeout: 15000,
+        ontimeout: () => reject(new Error('Google Picker API load timed out.')),
+      })), 17000, 'Google Picker did not finish loading. Check its API configuration and retry.');
       const token = await withTimeout(new Promise<string>((resolve, reject) => google.accounts.oauth2.initTokenClient({ client_id: clientIdConfig, scope: 'https://www.googleapis.com/auth/drive.file', callback: (response: any) => response.access_token ? resolve(response.access_token) : reject(new Error('Google authorization failed.')), error_callback: () => reject(new Error('Google authorization was cancelled.')) }).requestAccessToken({ prompt: '' })), 30000, 'Google Drive authorization did not finish. Allow the Google sign-in popup, then retry.');
       const view = new google.picker.DocsView(google.picker.ViewId.FOLDERS).setIncludeFolders(true).setSelectFolderEnabled(true);
       let pickerTimer: ReturnType<typeof setTimeout> | undefined;
