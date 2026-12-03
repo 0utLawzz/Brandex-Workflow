@@ -1,13 +1,12 @@
 'use client';
 
 import Papa from 'papaparse';
-import { createBackupPackage, validateBackupPackage } from './backup-package.ts';
 import { validateClientContact } from './client-contact.ts';
 import { CSV_ENCODING_HEADER, CSV_TEXT_ENCODING, encodeCsvText, decodeCsvText, csvRowIsEncoded } from './csv-text.ts';
 
 // =========================================================================
-// BRANDEX LAW ASSOCIATES — CSV AND BACKUP UTILITIES
-// Supabase is the source of truth; these helpers handle CSV and backup formats.
+// BRANDEX LAW ASSOCIATES — CSV UTILITIES
+// Supabase is the source of truth; these helpers handle CSV formats.
 // =========================================================================
 
 export interface RecordItem {
@@ -724,75 +723,6 @@ class StandaloneDB {
     } catch {
       return { id: 1, record_id: recId, file_name: name, file_type: type, file_url: url, created_at: new Date().toISOString() };
     }
-  }
-
-  // -------------------------------------------------------------
-  // BACKUP & RESTORE (FULL STANDALONE SOVEREIGNTY)
-  // -------------------------------------------------------------
-  public exportBackupJSON(dataOverrides: Partial<{ records: RecordItem[]; clients: ClientProfile[]; history: HistoryLog[]; documents: DocumentAttachment[] }> = {}): string {
-    const data = createBackupPackage({
-      records: dataOverrides.records ?? this.getRecords(),
-      clients: dataOverrides.clients ?? this.getClients(),
-      history: dataOverrides.history ?? (this.isBrowser() ? JSON.parse(localStorage.getItem(STORAGE_KEY_HISTORY) || '[]') : []),
-      documents: dataOverrides.documents ?? (this.isBrowser() ? JSON.parse(localStorage.getItem(STORAGE_KEY_DOCS) || '[]') : [])
-    });
-    return JSON.stringify(data, null, 2);
-  }
-
-  public importBackupJSON(jsonStr: string): { success: boolean; message: string; count: number } {
-    if (!this.isBrowser()) return { success: false, message: "Browser environment required", count: 0 };
-    try {
-      const data = JSON.parse(jsonStr);
-      if (!data || typeof data !== 'object') {
-        return { success: false, message: "Invalid JSON format", count: 0 };
-      }
-      let recordCount = 0;
-      if (Array.isArray(data.records)) {
-        this.saveRecords(data.records);
-        recordCount = data.records.length;
-      }
-      if (Array.isArray(data.clients)) {
-        this.saveClients(data.clients);
-      }
-      if (Array.isArray(data.history)) {
-        localStorage.setItem(STORAGE_KEY_HISTORY, JSON.stringify(data.history));
-      }
-      if (Array.isArray(data.documents)) {
-        localStorage.setItem(STORAGE_KEY_DOCS, JSON.stringify(data.documents));
-      }
-      return { success: true, message: `Successfully restored ${recordCount} records!`, count: recordCount };
-    } catch (err: any) {
-      return { success: false, message: err.message || "Failed to parse backup JSON", count: 0 };
-    }
-  }
-
-  public parseBackupJSON(jsonStr: string): {
-    success: boolean;
-    message: string;
-    count: number;
-    records?: RecordItem[];
-    clients?: ClientProfile[];
-    history?: HistoryLog[];
-    documents?: DocumentAttachment[];
-    assets?: Array<Record<string, any>>;
-    backupStatus?: 'complete' | 'partial';
-  } {
-    const validated = validateBackupPackage(jsonStr);
-    if (!validated.success || !validated.data) {
-      return { success: false, message: validated.message, count: 0 };
-    }
-    const data = validated.data;
-    return {
-      success: true,
-      message: validated.message,
-      count: Array.isArray(data.records) ? data.records.length : 0,
-      records: Array.isArray(data.records) ? data.records : [],
-      clients: Array.isArray(data.clients) ? data.clients : [],
-      history: Array.isArray(data.history) ? data.history : [],
-      documents: Array.isArray(data.documents) ? data.documents : [],
-      assets: Array.isArray(data.assets) ? data.assets : [],
-      backupStatus: data.backupStatus === 'complete' ? 'complete' : 'partial'
-    };
   }
 
   public clearAllData(): void {
