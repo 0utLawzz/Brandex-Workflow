@@ -315,6 +315,15 @@ class SupabaseDBService {
     }
   }
 
+  public async getRecord(id: number): Promise<RecordItem | null> {
+    if (typeof window !== 'undefined') return requestDatabase('getRecord', { id });
+    const { data, error } = await withSupabaseTimeout(
+      getSupabaseClient().from('trademark_records').select(CASE_SELECT_WITH_PROOF).eq('id', id).maybeSingle()
+    );
+    if (error) throw new Error(`Could not load the saved case: ${error.message}`);
+    return data ? mapRowToRecord(data) : null;
+  }
+
   public async getCaseNumberRecords(): Promise<{ records: Array<{ clientCode: string; selectionMenu: string; caseNo: string }>; error?: string }> {
     if (typeof window !== 'undefined') return requestDatabase('getCaseNumberRecords');
     const { isConfigured } = getSupabaseCredentials();

@@ -53,6 +53,7 @@ test('transport preserves ordinary API errors and rejects unsupported targets', 
     await assert.rejects(requestWithTransfer('/api/auth/login',{}),/Invalid application request endpoint/);
     assert.throws(()=>applicationTarget('arbitrary-url'),/Invalid/);
     assert.equal(isReadOnlyDatabaseOperation('getRecords'),true);
+    assert.equal(isReadOnlyDatabaseOperation('getRecord'),true);
     assert.equal(isReadOnlyDatabaseOperation('getClients'),true);
     assert.equal(isReadOnlyDatabaseOperation('addRecord'),false);
     assert.equal(isReadOnlyDatabaseOperation(undefined),false);

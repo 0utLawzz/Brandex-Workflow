@@ -55,6 +55,10 @@ async function handlePost(request: Request) {
       case 'getRecords':
         result = await supabaseDB.getRecords({ includeImageData: body.includeImageData !== false });
         break;
+      case 'getRecord':
+        if (!Number.isSafeInteger(body.id) || body.id < 1) return invalidPayload('A valid case ID is required.');
+        result = await supabaseDB.getRecord(body.id);
+        break;
       case 'getCaseNumberRecords':
         result = await supabaseDB.getCaseNumberRecords();
         break;

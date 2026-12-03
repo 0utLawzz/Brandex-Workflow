@@ -10,7 +10,7 @@ import Navbar from '@/app/components/Navbar';
 import Footer from '@/app/components/Footer';
 import { CLASS_DATA, LAW_FIRM_DEFAULT, CATEGORIES, WORKFLOW_STATUSES } from '@/lib/data';
 import { supabaseDB, type CaseSeries } from '@/lib/supabase-db';
-import { buildGenerationRetryDraft, buildGenerationRetryUpdates, findGenerationRetryRecord } from '@/lib/generation-retry';
+import { buildGenerationRetryDraft, buildGenerationRetryUpdates, parseGenerationRetryId } from '@/lib/generation-retry';
 import type { RecordItem } from '@/lib/standalone-db';
 import { caseLogoSource } from '@/lib/asset-url';
 import { requestWithTransfer } from '@/lib/api-request-client';
@@ -89,6 +89,7 @@ export default function TrademarkApplicationPage() {
   const [lastSavedToSupabase, setLastSavedToSupabase] = useState(false);
   const [lastSavedToAppsScript, setLastSavedToAppsScript] = useState(false);
   const [generationPending, setGenerationPending] = useState(false);
+  const [retryForm, setRetryForm] = useState<'loading' | 'unavailable' | 'ready'>('loading');
   const [retryImageData, setRetryImageData] = useState('');
   const [logoRemoved, setLogoRemoved] = useState(false);
   const retryRecordRef = useRef<RecordItem | null>(null);
@@ -178,81 +179,69 @@ export default function TrademarkApplicationPage() {
   };
 
   useEffect(() => {
+    let active = true;
     const now = new Date();
     const pad = (n: number) => n.toString().padStart(2, '0');
     const localStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
     setIssueDate(localStr);
     updateExpiry(now);
 
-    // Auto-increment case number
-    async function fetchLatestCaseNo() {
-      const retryId = Number(new URLSearchParams(window.location.search).get('retryId'));
-      if (Number.isSafeInteger(retryId) && retryId > 0) {
-        try {
-          const result = await supabaseDB.getRecords();
-          const existing = !result.error && result.source === 'supabase' && Array.isArray(result.records)
-            ? findGenerationRetryRecord(result.records, retryId)
-            : null;
-          if (!existing) {
-            setStatusType('error');
-            setStatusMsg('This case could not be found in the connected records. No new case was created.');
-            return;
-          }
-          const draft = buildGenerationRetryDraft(existing);
-          retryRecordRef.current = existing;
-          setSelectedCategory(draft.category);
-          setSelectionMenu(draft.selectionMenu);
-          setClientCode(draft.clientCode);
-          setCaseNo(draft.caseNo);
-          setSelectedClientId(draft.clientId ? String(draft.clientId) : '');
-          if (draft.clientId) {
-            const retryClients = await supabaseDB.getClients();
-            const retryClient = requireClientProfiles(retryClients).find(client => String(client.id) === String(draft.clientId));
-            if (retryClient) {
-              setSelectedClientPrefix(retryClient.client_prefix || 'A');
-              setSelectedClientName(retryClient.client_name || '');
-              setSelectedClientCity(retryClient.city || '');
-              setSelectedClientFolderReference(retryClient.folder_reference || '');
-            }
-          }
-          setClassNo(draft.classNo);
-          setClassDesc(draft.classDesc);
-          setConName(draft.conName);
-          setConAdd(draft.conAddr);
-          setFolder(draft.folder);
-          setTm(draft.tm);
-          setAppType(draft.appType);
-          setAppName(draft.appName);
-          setAppSo(draft.appSo);
-          setAppCnic(draft.appCnic);
-          setIssueDate(draft.issueDate);
-          setExpiryDate(draft.expiryDate);
-          setFilingDate(draft.filingDate);
-          setAppTrade(draft.appTrade);
-          setAppAdd(draft.appAdd);
-          setYear(draft.year);
-          setNoImg(draft.noImg);
-          setStatus(draft.status);
-          setTrackingId(draft.trackingId);
-          setRetryImageData(draft.imageData);
-          setPreviewSrc(draft.imageData || caseLogoSource(existing.id, existing.img) || null);
-          setLastSavedCaseId(retryId);
-          setLastSavedSerialNo(draft.serialNo);
-          setLastSavedFolder(draft.folder);
-          setLastSavedToSupabase(true);
-          setLastSavedToAppsScript(false);
-          setGenerationPending(true);
-          setStatusType('info');
-          setStatusMsg('Existing case loaded for document retry. Missing applicant details must be completed below. Reattach any additional files because those are not stored in the case record.');
-        } catch (error) {
-          setStatusType('error');
-          setStatusMsg(error instanceof Error ? error.message : 'Could not load this case for retry. No new case was created. Please try again.');
+    async function loadSavedCase() {
+      try {
+        const retryId = parseGenerationRetryId(new URLSearchParams(window.location.search).get('retryId'));
+        if (retryId === null) {
+          setRetryForm('ready');
+          return;
         }
-        return;
+        const existing = await supabaseDB.getRecord(retryId);
+        if (!active) return;
+        if (!existing || existing.id !== retryId) throw new Error('This case could not be found. Open the case again from Records.');
+        const draft = buildGenerationRetryDraft(existing);
+        retryRecordRef.current = existing;
+        setSelectedCategory(draft.category);
+        setSelectionMenu(draft.selectionMenu);
+        setClientCode(draft.clientCode);
+        setCaseNo(draft.caseNo);
+        setSelectedClientId(draft.clientId ? String(draft.clientId) : '');
+        setClassNo(draft.classNo);
+        setClassDesc(draft.classDesc);
+        setConName(draft.conName);
+        setConAdd(draft.conAddr);
+        setFolder(draft.folder);
+        setTm(draft.tm);
+        setAppType(draft.appType);
+        setAppName(draft.appName);
+        setAppSo(draft.appSo);
+        setAppCnic(draft.appCnic);
+        setIssueDate(draft.issueDate);
+        setExpiryDate(draft.expiryDate);
+        setFilingDate(draft.filingDate);
+        setAppTrade(draft.appTrade);
+        setAppAdd(draft.appAdd);
+        setYear(draft.year);
+        setNoImg(draft.noImg);
+        setStatus(draft.status);
+        setTrackingId(draft.trackingId);
+        setRetryImageData(draft.imageData);
+        setPreviewSrc(draft.imageData || caseLogoSource(existing.id, existing.img) || null);
+        setLastSavedCaseId(retryId);
+        setLastSavedSerialNo(draft.serialNo);
+        setLastSavedFolder(draft.folder);
+        setLastSavedToSupabase(true);
+        setLastSavedToAppsScript(false);
+        setGenerationPending(true);
+        setRetryForm('ready');
+        setStatusType('info');
+        setStatusMsg('Existing case loaded for document retry. Missing applicant details must be completed below. Reattach any additional files because those are not stored in the case record.');
+      } catch (error) {
+        if (!active) return;
+        setRetryForm('unavailable');
+        setStatusType('error');
+        setStatusMsg(error instanceof Error ? error.message : 'Could not load this case for retry. Please try again.');
       }
-
     }
-    fetchLatestCaseNo();
+    void loadSavedCase();
+    return () => { active = false; };
   }, [updateExpiry]);
 
   useEffect(() => {
@@ -713,6 +702,10 @@ export default function TrademarkApplicationPage() {
   };
 
   const handleReset = () => {
+    if (new URLSearchParams(window.location.search).has('retryId')) {
+      window.location.assign('/trademark-application');
+      return;
+    }
     retryRecordRef.current = null;
     setRetryImageData('');
     setLogoRemoved(false);
@@ -779,7 +772,13 @@ export default function TrademarkApplicationPage() {
           ))}
         </div>
 
-        {selectedCategory !== 'INITIAL' ? (
+        {retryForm === 'loading' ? (
+          <p role="status">Loading case form…</p>
+        ) : retryForm === 'unavailable' ? (
+          <button type="button" onClick={() => window.location.reload()} className="rounded border-2 px-4 py-2 font-bold">
+            Reload saved case
+          </button>
+        ) : selectedCategory !== 'INITIAL' ? (
           <div className="bg-[#FAF6EE] border-[3px] border-[#0C0C0C] shadow-[5px_5px_0_#0C0C0C] p-8 text-center rounded-[6px]">
             <h2 className="font-['Bebas_Neue'] text-[1.8rem] mb-2">{CATEGORIES.find(c => c.id === selectedCategory)?.name} Module</h2>
             <p className="font-['DM_Mono',monospace] text-[0.85rem] text-[#666]">This module template is currently under development. Switch to Initial Trademark to use the active generator.</p>

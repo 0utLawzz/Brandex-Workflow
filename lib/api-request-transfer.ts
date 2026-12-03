@@ -6,6 +6,7 @@ export const INLINE_RESPONSE_BYTES = RECOVERY_CHUNK_BYTES;
 export const READ_ONLY_DATABASE_OPERATIONS = new Set([
   'checkConnection',
   'getRecords',
+  'getRecord',
   'getCaseNumberRecords',
   'getClients',
   'getSeries',

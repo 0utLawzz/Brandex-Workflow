@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildGenerationRetryDraft, buildGenerationRetryUpdates, findGenerationRetryRecord, toDateTimeLocalInput } from '../lib/generation-retry.ts';
+import { buildGenerationRetryDraft, buildGenerationRetryUpdates, parseGenerationRetryId, toDateTimeLocalInput } from '../lib/generation-retry.ts';
 
 test('converts Apps Script display dates into local datetime input values', () => {
   assert.equal(toDateTimeLocalInput('17-NOV-2026 11:59 AM'), '2026-11-17T11:59');
@@ -8,14 +8,18 @@ test('converts Apps Script display dates into local datetime input values', () =
   assert.equal(toDateTimeLocalInput('not a date'), '');
 });
 
-test('retry selects a unique saved ID even when names and trademark numbers are duplicated', () => {
-  const records = [{id:1,folder:'SAME',tm:'SAME'},{id:2,folder:'SAME',tm:'SAME'}];
-  assert.equal(findGenerationRetryRecord(records,2),records[1]);
-  assert.equal(findGenerationRetryRecord(records,3),null);
-  assert.equal(findGenerationRetryRecord([...records,{...records[1]}],2),null);
-  assert.equal(findGenerationRetryRecord(records,NaN),null);
+test('retry requires a valid saved ID and distinguishes invalid links from Create Case', () => {
+  assert.equal(parseGenerationRetryId(null), null);
+  assert.equal(parseGenerationRetryId('30'), 30);
+  for (const invalid of ['', '0', '-1', '30.5', '3e1', '9007199254740992']) {
+    assert.throws(() => parseGenerationRetryId(invalid), /valid case ID/);
+  }
   const draft=buildGenerationRetryDraft({id:2,date:'',createdAt:'2026-11-24T12:00:00Z'});
   assert.equal(draft.issueDate,'');
+  const legacy = { id: 3, category: 'INITIAL TRADEMARK' };
+  const legacyDraft = buildGenerationRetryDraft(legacy);
+  assert.equal(legacyDraft.category, 'INITIAL');
+  assert.deepEqual(buildGenerationRetryUpdates(legacy, legacyDraft, ''), {});
 });
 
 test('retry edits persist without resetting workflow/legal stage, dates or missing legacy fields', () => {

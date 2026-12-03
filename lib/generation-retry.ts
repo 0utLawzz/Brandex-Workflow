@@ -62,10 +62,11 @@ function formatLocalDateTime(date: Date): string {
 
 export function buildGenerationRetryDraft(record: RecordItem): GenerationRetryDraft {
   const issueDate = toDateTimeLocalInput(record.issueDate || record.date);
+  const category = record.category?.trim().toUpperCase();
   return {
     id: Number(record.id),
     serialNo: record.serialNo || '',
-    category: record.category || 'INITIAL',
+    category: !category || category === 'INITIAL TRADEMARK' ? 'INITIAL' : category,
     selectionMenu: record.selectionMenu || '',
     clientCode: record.clientCode || '',
     caseNo: record.caseNo || '',
@@ -93,10 +94,13 @@ export function buildGenerationRetryDraft(record: RecordItem): GenerationRetryDr
   };
 }
 
-export function findGenerationRetryRecord(records: RecordItem[], id: number): RecordItem | null {
-  if (!Number.isSafeInteger(id) || id < 1) return null;
-  const matches = records.filter(record => Number(record.id) === id);
-  return matches.length === 1 ? matches[0] : null;
+export function parseGenerationRetryId(value: string | null): number | null {
+  if (value === null) return null;
+  const id = Number(value);
+  if (!/^\d+$/.test(value) || !Number.isSafeInteger(id) || id < 1) {
+    throw new Error('The retry link does not contain a valid case ID. Open the case again from Records.');
+  }
+  return id;
 }
 
 /** Retry saves only deliberately edited fields; workflow, legal stage and missing values survive. */
