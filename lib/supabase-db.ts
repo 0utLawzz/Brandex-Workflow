@@ -5,15 +5,8 @@ import { normalizeCaseSeries } from './case-reference';
 import { normalizeSeriesCode, validateSeriesUpdate } from './case-series';
 import { validateWorkflowTransition } from './case-workflow';
 import { readAllRows } from './read-all-rows';
-import { preflightRestore } from './restore-preflight';
-import { assertRecoveryTarget } from './recovery-policy';
-import type { RecoveryOptions, RecoveryReport } from './recovery-policy';
-import { createBackupPackage } from './backup-package';
-import { copyBackupAssets } from './backup-assets';
 import { proxyAppsScript } from './apps-script-proxy';
 import { validateClientContact } from './client-contact';
-import { planAssetRestore, remapAssetUrls } from './restore-assets';
-import { downloadRecoveryBackup, uploadRecoveryBackup } from './recovery-transfer-client';
 import { safeAssetHref } from './asset-url';
 import { requestWithTransfer } from './api-request-client';
 import { issueDateForSave } from './issue-date';
@@ -625,42 +618,6 @@ class SupabaseDBService {
     }
   }
 
-  public async getBackupSnapshot(includeAssets = false): Promise<string> {
-    if (typeof window !== 'undefined') return downloadRecoveryBackup(includeAssets);
-    const { isConfigured } = getSupabaseCredentials();
-    if (!isConfigured) throw new Error('Supabase server credentials are not configured.');
-    const { data, error } = await withSupabaseTimeout(getSupabaseClient().rpc('get_recovery_snapshot'));
-    if (error) throw new Error(`Consistent backup snapshot unavailable: ${error.message}. Verify the reviewed recovery migration before retrying.`);
-    if (!data || ['records', 'clients', 'history', 'documents', 'series', 'workspaceSettings'].some(key => !Array.isArray(data[key]))) throw new Error('Backup snapshot returned incomplete collections. Verify the workspace recovery migration.');
-    const exported = JSON.parse(standaloneDB.exportBackupJSON({
-      records: data.records.map(mapRowToRecord),
-      clients: data.clients.map(mapRowToClient),
-      history: data.history.map((row: any) => ({ ...row, action: row.status })),
-      documents: data.documents,
-    }));
-    // Preserve original database values alongside the portable application map.
-    exported.databaseSnapshot = data;
-    exported.series = data.series;
-    exported.workspaceSettings = data.workspaceSettings;
-    exported.capturedAt = data.capturedAt;
-    if (includeAssets) {
-      exported.assetCopies = await copyBackupAssets(exported.assets, async fileId => {
-        const response = await proxyAppsScript({ action: 'exportBackupAsset', fileId });
-        const file = await response.json();
-        if (!response.ok || !file.ok) throw new Error(file.error || 'Drive export failed.');
-        return file;
-      });
-      const missing = exported.assetCopies.filter((copy: any) => !copy.dataUrl).length;
-      const verifiedIds = new Set(exported.assetCopies.filter((copy: any) => copy.dataUrl && copy.sha256 && !copy.error).map((copy: any) => copy.assetId));
-      exported.assets = exported.assets.map((asset: any) => ({ ...asset, bytesIncluded: verifiedIds.has(asset.assetId) }));
-      exported.backupStatus = missing ? 'partial' : 'complete';
-      exported.counts.assetsMissingBytes = missing;
-      exported.counts.assetsWithBytes = exported.assetCopies.length - missing;
-      exported.backupNotice = missing ? `${missing} assets could not be copied. See assetCopies for individual failures.` : 'Referenced asset copies have verified SHA-256 checksums. Native Google files are exported to Office formats; Google sharing, revisions and comments are not preserved.';
-    }
-    return JSON.stringify(exported, null, 2);
-  }
-
   public async addClient(client: Omit<ClientProfile, 'id'> & { id?: number }): Promise<ClientProfile> {
     if (typeof window !== 'undefined') return requestDatabase('addClient', { client });
     const { isConfigured } = getSupabaseCredentials();
@@ -694,38 +651,6 @@ class SupabaseDBService {
     if (error) throw new Error(`Atomic client import failed: ${error.message}`);
     if (data !== clients.length) throw new Error('Client import confirmation is incomplete. Reload before retrying.');
     return data;
-  }
-
-  public async restoreBackupJSON(json: string, options: RecoveryOptions = { confirmed: false, allowMissingAssets: false }): Promise<RecoveryReport> {
-    if (typeof window !== 'undefined') return uploadRecoveryBackup(json, options);
-    const { isConfigured, url } = getSupabaseCredentials();
-    if (!isConfigured) throw new Error('Supabase server credentials are not configured. Backup was not restored.');
-    const projectRef = assertRecoveryTarget(url, process.env.RECOVERY_RESTORE_ENABLED, process.env.RECOVERY_RESTORE_PROJECT_REF, options.confirmed === true);
-    const packageData = JSON.parse(json);
-    const raw = packageData.databaseSnapshot;
-    if (packageData.schemaVersion !== 3 || !raw || ['records', 'clients', 'history', 'documents'].some(key => !Array.isArray(raw[key]))) throw new Error('A version 3 backup with the original database snapshot is required. Legacy backups need reviewed conversion.');
-    // Inspect the actual rows that the RPC will receive, not a potentially different portable view.
-    const actualPackage = createBackupPackage({ records: raw.records.map(mapRowToRecord), clients: raw.clients.map(mapRowToClient), history: raw.history, documents: raw.documents });
-    Object.assign(actualPackage, { ...(raw.series !== undefined ? { series: raw.series } : {}), ...(raw.workspaceSettings !== undefined ? { workspaceSettings: raw.workspaceSettings } : {}) });
-    const destination = await this.getBackupSnapshot();
-    const preflight = preflightRestore(JSON.stringify(actualPackage), destination);
-    if (!preflight.valid) throw new Error(`Restore preflight failed: ${preflight.errors.join(' ')}`);
-    const assets = await planAssetRestore(actualPackage.assets, packageData.assetCopies || []);
-    if (assets.missing && options.allowMissingAssets !== true) throw new Error('File bytes are missing. Review the partial recovery warning before proceeding.');
-    const replacements = new Map<string, { url: string; mimeType: string }>();
-    const recoveryFolder = process.env.RECOVERY_DRIVE_FOLDER_ID;
-    if (assets.uploads.length && (!recoveryFolder || !/^[A-Za-z0-9_-]{10,200}$/.test(recoveryFolder))) throw new Error('An administrator-approved recovery Drive folder is required before copying files.');
-    for (const asset of assets.uploads) {
-      const response = await proxyAppsScript({ action: 'restoreBackupAsset', folderId: recoveryFolder, dataUrl: asset.dataUrl, sha256: asset.sha256, name: asset.name });
-      const restored = await response.json();
-      if (!response.ok || restored.ok !== true || restored.sha256 !== asset.sha256 || typeof restored.url !== 'string' || !restored.url.startsWith('https://drive.google.com/')) throw new Error(`Recovery file copy failed. ${replacements.size} previously copied files remain in the approved recovery folder; retrying reuses verified copies.`);
-      replacements.set(asset.sourceUrl, { url: restored.url, mimeType: asset.mimeType });
-    }
-    const snapshot = remapAssetUrls({ clients: raw.clients, records: raw.records, history: raw.history, documents: raw.documents, ...(raw.series !== undefined ? { series: raw.series } : {}), ...(raw.workspaceSettings !== undefined ? { workspaceSettings: raw.workspaceSettings } : {}) }, replacements);
-    const { data, error } = await withSupabaseTimeout(getSupabaseClient().rpc('restore_recovery_snapshot', { p_snapshot: snapshot }));
-    if (error) throw new Error(`Atomic restore failed: ${error.message}. No partial database restore was committed; retry the same file to check an uncertain response.`);
-    if (!data || !data.caseIdMap || !data.clientIdMap || ['records', 'clients', 'history', 'documents'].some(key => !Number.isSafeInteger(data[key]))) throw new Error('Restore response is incomplete. Retry the same file to retrieve the stored report.');
-    return { count: data.records, clients: data.clients, history: data.history, documents: data.documents, series: data.series || 0, workspaceSettings: data.workspaceSettings || 0, configurationIncluded: data.configurationIncluded === true, caseIdMap: data.caseIdMap, clientIdMap: data.clientIdMap, packageHash: data.packageHash, originalIdsPreserved: data.originalIdsPreserved === true, alreadyRestored: data.alreadyRestored === true, missingAssets: assets.missing, restoredAssets: replacements.size, projectRef };
   }
 
   public async updateClient(id: number, updates: Partial<ClientProfile>): Promise<ClientProfile | null> {
