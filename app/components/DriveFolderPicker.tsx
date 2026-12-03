@@ -52,14 +52,17 @@ export default function DriveFolderPicker({ clientId, recordId, onSaved, onError
       let pickerTimer: ReturnType<typeof setTimeout> | undefined;
       const picker = new google.picker.PickerBuilder().setAppId(appId).setDeveloperKey(apiKey).setOAuthToken(token).setOrigin(window.location.origin).addView(view).setCallback(async (result: any) => {
         if (pickerTimer) clearTimeout(pickerTimer);
-        if (result.action === google.picker.Action.CANCEL) { setBusy(false); return; }
-        if (result.action !== google.picker.Action.PICKED) { reportError('Google Picker did not return a folder. Retry the selection.'); setBusy(false); return; }
+        const action = typeof result?.action === 'string' ? result.action.toLowerCase() : '';
+        if (action === String(google.picker.Action.CANCEL).toLowerCase() || action === 'cancel') { setBusy(false); return; }
+        if (action !== String(google.picker.Action.PICKED).toLowerCase() && action !== 'picked') { reportError('Google Picker did not return a folder. Retry the selection.'); setBusy(false); return; }
+        const folderId = typeof result?.docs?.[0]?.id === 'string' ? result.docs[0].id : '';
+        if (!folderId) { reportError('Google Picker selected no folder. Choose a folder and retry.'); setBusy(false); return; }
         try {
           const controller = new AbortController();
           const requestTimer = setTimeout(() => controller.abort(), 20000);
           let response: Response;
           try {
-            response = await fetch('/api/drive/folder', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ clientId, recordId, folderId: result.docs[0].id, oauthToken: token }), signal: controller.signal });
+            response = await fetch('/api/drive/folder', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ clientId, recordId, folderId, oauthToken: token }), signal: controller.signal });
           } catch (error) {
             if (error instanceof Error && error.name === 'AbortError') throw new Error('Saving the Drive folder timed out. Retry the selection.');
             throw error;

@@ -19,3 +19,9 @@ test('Google Drive Picker stages time out and always leave a retry path', () => 
 test('Google Picker API timeout handler has its required timeout value', () => {
   assert.match(picker, /gapi\.load\('picker',\s*\{[^}]*timeout:\s*15000[^}]*ontimeout:/s);
 });
+
+test('Google Picker accepts normalized folder actions and rejects empty selections', () => {
+  assert.match(picker, /result\?\.action === 'string' \? result\.action\.toLowerCase\(\)/);
+  assert.match(picker, /action !== 'picked'/);
+  assert.match(picker, /Google Picker selected no folder/);
+});
