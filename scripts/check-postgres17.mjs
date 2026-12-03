@@ -8,6 +8,17 @@ if (!['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname) || url.pathname 
   throw new Error('Native migration checks require the named disposable database on localhost.');
 }
 const client = new Client({ connectionString: connection, connectionTimeoutMillis: 5000 });
+const untrustedGrantCount = async (database) => (await database.query(`
+  SELECT count(*)::int AS n FROM (
+    SELECT c.oid FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+    WHERE n.nspname='public' AND c.relkind='r' AND
+      (has_table_privilege('anon',c.oid,'SELECT') OR has_table_privilege('authenticated',c.oid,'INSERT'))
+    UNION ALL
+    SELECT c.oid FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+    WHERE n.nspname='public' AND c.relkind='S' AND
+      (has_sequence_privilege('anon',c.oid,'USAGE') OR has_sequence_privilege('authenticated',c.oid,'SELECT'))
+  ) grants
+`)).rows[0].n;
 await client.connect();
 try {
   const version = Number((await client.query('SHOW server_version_num')).rows[0].server_version_num);
@@ -57,8 +68,22 @@ try {
     await productionBaseline.connect();
     await productionBaseline.query(await readFile(new URL('../tests/sql/production-schema-baseline.sql', import.meta.url), 'utf8'));
     for (const name of migrations) {
-      try { await productionBaseline.query(await readFile(new URL(name, folder), 'utf8')); }
-      catch (error) { throw new Error(`Production-shaped PostgreSQL 17 migration ${name}: ${error.message}`, { cause: error }); }
+      const sql = await readFile(new URL(name, folder), 'utf8');
+      if (name === '20261203075120_server_only_public_data_access.sql') {
+        if (await untrustedGrantCount(productionBaseline) !== 8) throw new Error('Production-shaped fixture does not reproduce the expected legacy table/sequence grants.');
+        await productionBaseline.query('BEGIN');
+        try {
+          await productionBaseline.query(sql);
+          if (await untrustedGrantCount(productionBaseline) !== 0) throw new Error('ACL migration did not revoke direct public table/sequence access.');
+        } finally {
+          await productionBaseline.query('ROLLBACK');
+        }
+        if (await untrustedGrantCount(productionBaseline) !== 8) throw new Error('ACL migration rollback did not restore the captured baseline privileges.');
+        await productionBaseline.query(sql);
+      } else {
+        try { await productionBaseline.query(sql); }
+        catch (error) { throw new Error(`Production-shaped PostgreSQL 17 migration ${name}: ${error.message}`, { cause: error }); }
+      }
     }
 
     const legacy = (await productionBaseline.query(`

@@ -13,14 +13,40 @@ test('current migrations preserve a Production-shaped legacy baseline and close 
     const directory = new URL('../supabase/migrations/', import.meta.url);
     const names = (await readdir(directory)).filter(name => name.endsWith('.sql')).sort();
     for (const name of names) {
+      const sql = await readFile(new URL(name, directory), 'utf8');
       if (name === '20261203075120_server_only_public_data_access.sql') {
-        await db.exec(`
-          GRANT ALL PRIVILEGES ON TABLE public.case_series TO PUBLIC, anon, authenticated;
-          GRANT USAGE, SELECT, UPDATE ON SEQUENCE public.case_series_id_seq TO PUBLIC, anon, authenticated;
-        `);
+        await db.exec('BEGIN');
+        await db.exec(sql);
+        const revoked = (await db.query(`
+          SELECT count(*)::int AS n FROM (
+            SELECT c.oid FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+            WHERE n.nspname='public' AND c.relkind='r' AND
+              (has_table_privilege('anon',c.oid,'SELECT') OR has_table_privilege('authenticated',c.oid,'INSERT'))
+            UNION ALL
+            SELECT c.oid FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+            WHERE n.nspname='public' AND c.relkind='S' AND
+              (has_sequence_privilege('anon',c.oid,'USAGE') OR has_sequence_privilege('authenticated',c.oid,'SELECT'))
+          ) grants
+        `)).rows[0].n;
+        assert.equal(revoked, 0, 'ACL migration must revoke direct public access');
+        await db.exec('ROLLBACK');
+        const restored = (await db.query(`
+          SELECT count(*)::int AS n FROM (
+            SELECT c.oid FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+            WHERE n.nspname='public' AND c.relkind='r' AND
+              (has_table_privilege('anon',c.oid,'SELECT') OR has_table_privilege('authenticated',c.oid,'INSERT'))
+            UNION ALL
+            SELECT c.oid FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+            WHERE n.nspname='public' AND c.relkind='S' AND
+              (has_sequence_privilege('anon',c.oid,'USAGE') OR has_sequence_privilege('authenticated',c.oid,'SELECT'))
+          ) grants
+        `)).rows[0].n;
+        assert.equal(restored, 8, 'ACL rollback must restore the baseline grants');
+        await db.exec(sql);
+      } else {
+        try { await db.exec(sql); }
+        catch (error) { throw new Error(`Production-shaped baseline migration ${name}: ${error.message}`); }
       }
-      try { await db.exec(await readFile(new URL(name, directory), 'utf8')); }
-      catch (error) { throw new Error(`Production-shaped baseline migration ${name}: ${error.message}`); }
     }
 
     const legacy = (await db.query(`
