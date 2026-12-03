@@ -19,6 +19,7 @@ export async function readAllRows<T extends { id: number | string }>(fetchPage: 
       before = id;
       rows.push(row);
     }
+    if (rows.length === expected) break;
   }
   if (rows.length !== expected) throw new Error('Database read ended before all rows were returned.');
   return rows;
