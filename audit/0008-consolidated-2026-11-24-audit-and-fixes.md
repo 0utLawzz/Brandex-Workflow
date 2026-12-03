@@ -7,6 +7,10 @@
 
 ## Decision — Single current audit and task log
 
+### 2026-12-04 — Historical dispatch and delivery records
+
+- Production read-only preflight found no orphaned history or document references and no blank document URLs. It found 420 dispatched cases missing a dispatch date or tracking/note and 50 delivered cases missing a delivery date, receiver or receipt. Keep these historic values unchanged and do not infer their missing details. Add representative synthetic cases to the Production-shaped migration fixture and verify their statuses and missing metadata survive.
+
 ### 2026-12-04 — CSV row validation
 
 - Client CSV rows with a missing name and case CSV rows with no case name could be skipped silently, allowing other rows to import. Reject these nonempty rows before any writes and identify the row. Fully blank rows remain ignored.

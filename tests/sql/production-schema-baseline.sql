@@ -114,6 +114,10 @@ INSERT INTO public.trademark_records(id, serial_no, mark_name, selection_menu, c
   (491, 'SYNTHETIC-DUP-2', 'SYNTHETIC DUPLICATE CASE TWO', 'A', '010', '002', 'IN REVIEW'),
   (492, 'SYNTHETIC-DUP-3', 'SYNTHETIC DUPLICATE CASE THREE', 'A', '010', '003', 'IN REVIEW'),
   (493, 'SYNTHETIC-DUP-4', 'SYNTHETIC DUPLICATE CASE FOUR', 'A', '010', '004', 'IN REVIEW');
+INSERT INTO public.trademark_records(id, serial_no, mark_name, selection_menu, client_code, case_no, status)
+VALUES
+  (494, 'SYNTHETIC-LEGACY-DISPATCH', 'SYNTHETIC DISPATCHED CASE', 'A', '646', '010', 'DISPATCHED'),
+  (495, 'SYNTHETIC-LEGACY-DELIVERY', 'SYNTHETIC DELIVERED CASE', 'A', '646', '011', 'DELIVERED');
 INSERT INTO public.trademark_history(id, record_id, status, notes) VALUES (143, 489, 'PENDING', 'Synthetic baseline history');
 INSERT INTO public.trademark_documents(id, record_id, file_name, file_url) VALUES (54, 489, 'Synthetic baseline document', 'https://example.invalid/synthetic');
 

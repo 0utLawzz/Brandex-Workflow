@@ -64,7 +64,12 @@ test('current migrations preserve a Production-shaped legacy baseline and close 
     });
     const summaryRows = (await db.query('SELECT case_row,total_count FROM public.get_case_record_summaries(NULL,500)')).rows;
     const legacySummary = summaryRows.find(row => Number(row.case_row.id) === 489);
-    assert.equal(Number(legacySummary?.total_count), 5);
+    assert.equal(Number(legacySummary?.total_count), 7);
+    const historicDelivery = (await db.query("SELECT status, dispatched_date, tracking_id, delivered_date, receiver_name, receipt_image, dispatched_at, delivered_at FROM public.trademark_records WHERE id IN (494,495) ORDER BY id")).rows;
+    assert.deepEqual(historicDelivery, ['DISPATCHED', 'DELIVERED'].map(status => ({
+      status, dispatched_date: null, tracking_id: null, delivered_date: null,
+      receiver_name: null, receipt_image: null, dispatched_at: null, delivered_at: null,
+    })), 'Migration must preserve incomplete historic dispatch and delivery metadata');
     assert.equal(legacySummary.case_row.has_logo, true);
     assert.equal(Object.hasOwn(legacySummary.case_row, 'logo_url'), false);
     assert.equal(Number(legacySummary.case_row.id), 489);

@@ -173,10 +173,15 @@ try {
     }
     const summaryRows = (await productionBaseline.query('SELECT case_row,total_count FROM public.get_case_record_summaries(NULL,500)')).rows;
     const summary = summaryRows.find(row => Number(row.case_row.id) === 489);
-    if (Number(summary?.total_count) !== 5 || summary.case_row.has_logo !== true ||
+    if (Number(summary?.total_count) !== 7 || summary.case_row.has_logo !== true ||
       Object.hasOwn(summary.case_row, 'logo_url') || Number(summary.case_row.id) !== 489) {
       throw new Error('Production-shaped case summary leaked logo bytes or lost the logo-presence marker.');
     }
+    const historicDelivery = (await productionBaseline.query("SELECT status, dispatched_date, tracking_id, delivered_date, receiver_name, receipt_image, dispatched_at, delivered_at FROM public.trademark_records WHERE id IN (494,495) ORDER BY id")).rows;
+    assert.deepEqual(historicDelivery, ['DISPATCHED', 'DELIVERED'].map(status => ({
+      status, dispatched_date: null, tracking_id: null, delivered_date: null,
+      receiver_name: null, receipt_image: null, dispatched_at: null, delivered_at: null,
+    })), 'Migration must preserve incomplete historic dispatch and delivery metadata.');
 
     const duplicateClients = (await productionBaseline.query(`
       SELECT count(*)::int AS n FROM public.clients
