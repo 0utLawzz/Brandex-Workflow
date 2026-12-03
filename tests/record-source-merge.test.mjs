@@ -5,12 +5,22 @@ import { readFile } from 'node:fs/promises';
 const recordsApi = await readFile(new URL('../app/api/records/route.ts', import.meta.url), 'utf8');
 const clientsApi = await readFile(new URL('../app/api/clients/route.ts', import.meta.url), 'utf8');
 const clientsPage = await readFile(new URL('../app/clients/page.tsx', import.meta.url), 'utf8');
+const recordsPage = await readFile(new URL('../app/records/page.tsx', import.meta.url), 'utf8');
+const databaseApi = await readFile(new URL('../app/api/database/route.ts', import.meta.url), 'utf8');
+const database = await readFile(new URL('../lib/supabase-db.ts', import.meta.url), 'utf8');
 
 test('Records API reads cases from Supabase only and reports read failures', () => {
   assert.match(recordsApi, /supabaseDB\.getRecords\(\)/);
   assert.match(recordsApi, /source:\s*'supabase'/);
   assert.match(recordsApi, /status:\s*502/);
   assert.doesNotMatch(recordsApi, /proxyAppsScript|mergeRecordSources|NEXT_PUBLIC_SHEET_URL/);
+});
+
+test('Records list defers inline logo payloads to authenticated image requests', () => {
+  assert.match(recordsPage, /getRecords\(\{ includeImageData: false \}\)/);
+  assert.match(databaseApi, /includeImageData: body\.includeImageData !== false/);
+  assert.match(database, /decodeInlineRasterImage\(record\.img\)/);
+  assert.match(database, /record\.img = DEFERRED_CASE_IMAGE/);
 });
 
 test('Clients directory uses a bounded no-cache Supabase read and shows failures', () => {

@@ -51,7 +51,7 @@ export async function POST(request: Request) {
         result = await supabaseDB.checkConnection();
         break;
       case 'getRecords':
-        result = await supabaseDB.getRecords();
+        result = await supabaseDB.getRecords({ includeImageData: body.includeImageData !== false });
         break;
       case 'bulkGenerateDocuments': {
         if (!Array.isArray(body.ids) || body.ids.length < 1 || body.ids.length > 50 || !body.ids.every((id: unknown) => Number.isSafeInteger(Number(id)) && Number(id) > 0)) return invalidPayload('Select 1 to 50 valid Supabase cases.');

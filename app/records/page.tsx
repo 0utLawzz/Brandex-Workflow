@@ -259,7 +259,7 @@ export default function RecordsPage() {
     setErrorMsg('');
     try {
       const [recordsResult, clientsResult] = await Promise.all([
-        supabaseDB.getRecords(),
+        supabaseDB.getRecords({ includeImageData: false }),
         supabaseDB.getClients(),
       ]);
       if (recordsResult.error) throw new Error(`Supabase records could not be loaded: ${recordsResult.error}`);

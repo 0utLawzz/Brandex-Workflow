@@ -1,6 +1,7 @@
 import { getSupabaseClient, getSupabaseCredentials } from '@/lib/supabase';
 import { proxyAppsScript } from '@/lib/apps-script-proxy';
 import { driveFileId } from '@/lib/backup-assets';
+import { decodeInlineRasterImage } from '@/lib/asset-url';
 
 export const dynamic = 'force-dynamic';
 export async function GET(request: Request) {
@@ -11,8 +12,15 @@ export async function GET(request: Request) {
   if (!getSupabaseCredentials().isConfigured) return new Response('Database unavailable.', { status: 503, headers });
   try {
     const { data, error } = await getSupabaseClient().from('trademark_records').select('logo_url').eq('id', id).single();
-    const fileId = data && driveFileId(data.logo_url || '');
-    if (error || !fileId) return new Response('Logo unavailable.', { status: 404, headers });
+    if (error || !data?.logo_url) return new Response('Logo unavailable.', { status: 404, headers });
+    const inline = decodeInlineRasterImage(data.logo_url);
+    if (inline) {
+      const body = new ArrayBuffer(inline.bytes.length);
+      new Uint8Array(body).set(inline.bytes);
+      return new Response(body, { headers: { ...headers, 'Content-Type': inline.mimeType, 'Content-Length': String(inline.bytes.length) } });
+    }
+    const fileId = driveFileId(data.logo_url);
+    if (!fileId) return new Response('Logo unavailable.', { status: 404, headers });
     const response = await proxyAppsScript({ action: 'getImageThumbnail', fileId });
     const result = await response.json();
     const match = typeof result?.dataUrl === 'string' && /^data:(image\/(?:png|jpeg|gif|webp));base64,([A-Za-z0-9+/]+={0,2})$/.exec(result.dataUrl);

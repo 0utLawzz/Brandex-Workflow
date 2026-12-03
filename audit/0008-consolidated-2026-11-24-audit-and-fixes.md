@@ -16,6 +16,13 @@ Authenticated observations on the stable Preview confirm the initial loading sta
 - Create Case initially had no client or series choices. After a 10-second follow-up wait, its client picker showed 11 options and shared series choices A, X, N, and B were available. The case-number lookup still displayed `CHECKING THE NEXT CASE NUMBER…` on a further observation, then a later fresh snapshot showed the lookup resolved and the number populated. No controlled response-time measurement was captured. No submission or record mutation was performed.
 - The loading delay remains unresolved. CSV import, case/document creation, Drive routing/output, workflow-history UI, and cross-form Picker/dropdown acceptance remain unverified. No case, client, or document was created, edited, deleted, or advanced during this follow-up.
 
+### 2026-12-03 Preview Records payload follow-up
+
+- In one authenticated Preview tab, Records remained at `LOADING CASE RECORDS...` after 10 seconds and populated after a second 10-second interval; Refresh showed the same pattern. The page displayed 8 total cases and 7 visible rows. No case/client/document mutation was performed.
+- A PII-free aggregate on the isolated Preview database found 8 case rows totaling about 2.15 MB of JSON. All five non-empty `logo_url` values were inline raster data totaling 2,139,822 bytes. The Records read selects `*`, transferring these full images although the table only needs previews. Supabase edge logs showed successful case/client reads with ~0.6–1.4 second origin times; five transfer-chunk reads were logged. This identifies oversized inline image payloads as the confirmed bottleneck. Exact end-to-end time after the fix remains to be measured.
+- Implemented a list-only path that replaces validated inline image data with a marker and loads the preview through `/api/case-image`; other record reads retain full image data. Existing Drive-ID previews remain supported. The 30-second transfer-control timeout and bounded parallel chunk reads already on this PR head are preserved.
+- Local PR-head tests (115/115), lint, TypeScript, diff check, and production build pass. Preview deployment and browser after-check remain pending. Production, database rows, Drive, and Apps Script configuration were untouched.
+
 
 ### 2026-12-02 continuation evidence — current release state
 
@@ -34,7 +41,7 @@ This read-only revalidation supersedes the older “18 of 23” progress summary
 - [x] Recheck current PR head and CI results.
 - [x] Read-only Preview database counts, required RPC presence, and first-page query plan.
 - [x] Read-only Production schema/migration inventory and identity preflight.
-- [ ] Measure and fix cold/repeat Records loading; live UI is still stuck and no successful timing is available.
+- [ ] Deploy the inline-image payload fix to Preview and capture controlled cold/repeat Records timings; post-fix hosted behavior remains unverified.
 - [ ] Complete CSV import manual/E2E validation.
 - [ ] Complete Create Case through persisted case, generated document, and selected Drive folder.
 - [ ] Retest persisted Workflow History UI after the NULL-status migration.

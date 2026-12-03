@@ -7,7 +7,7 @@ import { validateWorkflowTransition } from './case-workflow';
 import { readAllRows } from './read-all-rows';
 import { proxyAppsScript } from './apps-script-proxy';
 import { validateClientContact } from './client-contact';
-import { safeAssetHref } from './asset-url';
+import { decodeInlineRasterImage, DEFERRED_CASE_IMAGE, safeAssetHref } from './asset-url';
 import { requestWithTransfer } from './api-request-client';
 import { issueDateForSave } from './issue-date';
 import { assertProofReference } from './proof-policy';
@@ -265,8 +265,8 @@ class SupabaseDBService {
   // -------------------------------------------------------------
   // RECORDS
   // -------------------------------------------------------------
-  public async getRecords(): Promise<{ records: RecordItem[]; source: 'supabase' | 'local'; error?: string }> {
-    if (typeof window !== 'undefined') return requestDatabase('getRecords');
+  public async getRecords(options: { includeImageData?: boolean } = {}): Promise<{ records: RecordItem[]; source: 'supabase' | 'local'; error?: string }> {
+    if (typeof window !== 'undefined') return requestDatabase('getRecords', options.includeImageData === false ? { includeImageData: false } : {});
     const { isConfigured } = getSupabaseCredentials();
 
     if (!isConfigured) {
@@ -284,6 +284,11 @@ class SupabaseDBService {
 
       if (Array.isArray(data)) {
         const mapped = data.map(mapRowToRecord);
+        if (options.includeImageData === false) {
+          for (const record of mapped) {
+            if (decodeInlineRasterImage(record.img)) record.img = DEFERRED_CASE_IMAGE;
+          }
+        }
 
         return { records: mapped, source: 'supabase' };
       }
