@@ -43,7 +43,7 @@ export async function POST(request: Request) {
 
   try {
     let result: unknown;
-    const readOnlyOperations = new Set(['checkConnection','getRecords','getClients','getSeries','getHistory','getDocumentReferences']);
+    const readOnlyOperations = new Set(['checkConnection','getRecords','getCaseNumberRecords','getClients','getSeries','getHistory','getDocumentReferences']);
     const isolationError = readOnlyOperations.has(body.operation) ? null : previewWriteError(process.env, getSupabaseCredentials().url);
     if (isolationError) return invalidPayload(isolationError, 503);
     switch (body.operation) {
@@ -52,6 +52,9 @@ export async function POST(request: Request) {
         break;
       case 'getRecords':
         result = await supabaseDB.getRecords({ includeImageData: body.includeImageData !== false });
+        break;
+      case 'getCaseNumberRecords':
+        result = await supabaseDB.getCaseNumberRecords();
         break;
       case 'bulkGenerateDocuments': {
         if (!Array.isArray(body.ids) || body.ids.length < 1 || body.ids.length > 50 || !body.ids.every((id: unknown) => Number.isSafeInteger(Number(id)) && Number(id) > 0)) return invalidPayload('Select 1 to 50 valid Supabase cases.');

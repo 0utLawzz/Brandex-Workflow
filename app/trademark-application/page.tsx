@@ -254,7 +254,7 @@ export default function TrademarkApplicationPage() {
     let active = true;
     setNumberingLoading(true);
     setNumberingError('');
-    supabaseDB.getRecords().then(result => {
+    supabaseDB.getCaseNumberRecords().then(result => {
       if (!active) return;
       if (result.error) throw new Error(result.error);
       setCaseNo(getNextCaseNumber(result.records, clientCode, selectionMenu));

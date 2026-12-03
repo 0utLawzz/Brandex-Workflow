@@ -300,6 +300,25 @@ class SupabaseDBService {
     }
   }
 
+  public async getCaseNumberRecords(): Promise<{ records: Array<{ clientCode: string; selectionMenu: string; caseNo: string }>; error?: string }> {
+    if (typeof window !== 'undefined') return requestDatabase('getCaseNumberRecords');
+    const { isConfigured } = getSupabaseCredentials();
+    if (!isConfigured) return { records: [], error: 'Supabase server credentials are not configured.' };
+
+    try {
+      const { data } = await readTable(getSupabaseClient(), 'trademark_records', 'id,selection_menu,client_code,case_no');
+      return {
+        records: data.map(row => ({
+          clientCode: String(row.client_code || ''),
+          selectionMenu: String(row.selection_menu || ''),
+          caseNo: String(row.case_no || ''),
+        })),
+      };
+    } catch (error) {
+      return { records: [], error: error instanceof Error ? error.message : 'Case numbering records could not be loaded.' };
+    }
+  }
+
   public async addRecord(record: Omit<RecordItem, 'id'> & { id?: number }): Promise<RecordItem> {
     if (typeof window !== 'undefined') return requestDatabase('addRecord', { record });
     const { isConfigured } = getSupabaseCredentials();
