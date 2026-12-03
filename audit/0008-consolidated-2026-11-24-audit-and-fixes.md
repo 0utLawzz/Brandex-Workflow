@@ -7,6 +7,12 @@
 
 ## Decision — Single current audit and task log
 
+### 2026-12-04 — Release rehearsal and Chrome acceptance
+
+- **Hosted Preview — verified on `656bcff`.** CI #327 passed. Chrome opened the saved QA retry in 5.58 s from Records and in 1.02 s on a same-tab reload. Invalid retry ID 0 showed an error without a Create or Retry button. An invalid case CSV with duplicate headings was rejected before import. The case editor opened at a 390 px viewport without page overflow. The generated-folder link opened `Brandex Workflow QA / Documents` with the latest TM-1 and TM-48 copies. The latest synthetic TM-1 shows Anyone with the link viewer access.
+- **Hosted workflow transaction — PASS.** Migration-Test accepted approval and rejection from legacy NULL status, blocked dispatch from rejection and dispatch without metadata, allowed dispatch without proof, required a receipt to deliver, and saved all workflow timestamps and history. A repeated delivery did not create another event. Rollback left the two synthetic cases at their original NULL statuses and removed all test history.
+- **Production rehearsal.** The dashboard reports that the Free plan has no scheduled backup. Native PostgreSQL 17 CI now rehearses the ordered migration SQL inside one transaction on the Production-shaped fixture and compares the data, columns, constraints, indexes, grants and RLS after rollback. The historical shared-series migration has its own `BEGIN` and `COMMIT`. The rehearsal removes that known wrapper only and verifies the outer transaction ID is unchanged. The original migration files also run normally in CI. PostgreSQL sequences can advance on rollback. The verified manual Production backup and restore against the actual Production schema remain separate release requirements.
+
 ### 2026-12-04 — Generated Drive folder tracking
 
 - **Confirmed routing defect on `32c4eeb`.** Saving a generated folder as a Picker override changes the next retry from configured-root routing to explicit case-folder routing. Apps Script writes directly in the former layout and uses `Documents` and `Logo` subfolders in the latter. Generated output will be stored separately from the configured destination. Existing Picker choices and retry routing keep their original behavior.

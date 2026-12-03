@@ -1,4 +1,5 @@
 import { Client } from 'pg';
+import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 
 const connection = process.env.PG17_TEST_DATABASE_URL;
@@ -23,6 +24,45 @@ const untrustedGrantCount = async (database) => (await database.query(`
     )
   ) grants
 `)).rows[0].n;
+
+async function productionFixtureSnapshot(database) {
+  return (await database.query(`
+    SELECT
+      (SELECT jsonb_agg(to_jsonb(c) ORDER BY table_name, ordinal_position)
+        FROM information_schema.columns c WHERE table_schema='public') AS columns,
+      (SELECT jsonb_agg(jsonb_build_array(relname, relkind, relrowsecurity, relacl::text) ORDER BY relname)
+        FROM pg_class WHERE relnamespace='public'::regnamespace) AS relations,
+      (SELECT jsonb_agg(jsonb_build_array(conrelid::regclass::text, conname, pg_get_constraintdef(oid)) ORDER BY conrelid, conname)
+        FROM pg_constraint WHERE connamespace='public'::regnamespace) AS constraints,
+      (SELECT jsonb_agg(indexdef ORDER BY indexname) FROM pg_indexes WHERE schemaname='public') AS indexes,
+      (SELECT jsonb_agg(jsonb_build_array(pg_get_functiondef(oid), proacl::text) ORDER BY oid)
+        FROM pg_proc WHERE pronamespace='public'::regnamespace AND prokind='f') AS functions,
+      (SELECT jsonb_agg(jsonb_build_array(tgname, pg_get_triggerdef(t.oid), tgenabled) ORDER BY tgname)
+        FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid
+        WHERE c.relnamespace='public'::regnamespace AND NOT t.tgisinternal) AS triggers,
+      (SELECT jsonb_agg(to_jsonb(e) ORDER BY evtname) FROM pg_event_trigger e) AS event_triggers,
+      (SELECT jsonb_agg(to_jsonb(p) ORDER BY tablename, policyname) FROM pg_policies p WHERE schemaname='public') AS policies,
+      (SELECT jsonb_agg(to_jsonb(r) ORDER BY id) FROM public.trademark_records r) AS cases,
+      (SELECT jsonb_agg(to_jsonb(c) ORDER BY id) FROM public.clients c) AS clients,
+      (SELECT jsonb_agg(to_jsonb(s) ORDER BY id) FROM public.case_series s) AS series,
+      (SELECT jsonb_agg(to_jsonb(h) ORDER BY id) FROM public.trademark_history h) AS history,
+      (SELECT jsonb_agg(to_jsonb(d) ORDER BY id) FROM public.trademark_documents d) AS documents
+  `)).rows[0];
+}
+
+function migrationInOuterTransaction(name, sql) {
+  if (name !== '20261123090000_shared_case_series.sql') return sql;
+  // This historical migration opens and commits its own transaction. Keep its
+  // statements, but let the outer rehearsal transaction own the boundary.
+  const match = sql.match(/^(--[^\r\n]+\r?\n)BEGIN;\r?\n([\s\S]*)\r?\nCOMMIT;\s*$/);
+  if (!match) throw new Error(`Unexpected transaction wrapper in ${name}`);
+  return match[1] + match[2];
+}
+
+async function transactionId(database) {
+  return (await database.query('SELECT pg_current_xact_id()::text AS id')).rows[0].id;
+}
+
 await client.connect();
 try {
   const version = Number((await client.query('SHOW server_version_num')).rows[0].server_version_num);
@@ -71,6 +111,28 @@ try {
   try {
     await productionBaseline.connect();
     await productionBaseline.query(await readFile(new URL('../tests/sql/production-schema-baseline.sql', import.meta.url), 'utf8'));
+    const originalFixture = await productionFixtureSnapshot(productionBaseline);
+    await productionBaseline.query('BEGIN');
+    try {
+      const originalTransaction = await transactionId(productionBaseline);
+      for (const name of migrations) {
+        try {
+          const sql = await readFile(new URL(name, folder), 'utf8');
+          await productionBaseline.query(migrationInOuterTransaction(name, sql));
+        }
+        catch (error) { throw new Error(`Production-shaped transactional migration ${name}: ${error.message}`, { cause: error }); }
+      }
+      assert.equal(await transactionId(productionBaseline), originalTransaction, 'A migration committed or replaced the rehearsal transaction.');
+      assert.equal(await untrustedGrantCount(productionBaseline), 0, 'The full staged migration set must revoke direct access before rollback.');
+      const migrated = (await productionBaseline.query("SELECT to_regprocedure('public.save_case_drive_folder(bigint,text)') IS NOT NULL AS folder_rpc, to_regclass('public.workspace_settings') IS NOT NULL AS settings")).rows[0];
+      assert.deepEqual(migrated, { folder_rpc: true, settings: true }, 'The staged application schema must be present inside the transaction.');
+    } finally {
+      await productionBaseline.query('ROLLBACK');
+    }
+    assert.deepEqual(await productionFixtureSnapshot(productionBaseline), originalFixture,
+      'Full migration rollback must restore the Production fixture schema, grants, RLS and rows.');
+    console.log(`PostgreSQL 17: rolled back all ${migrations.length} migrations and matched the original Production-shaped schema, grants, RLS and rows. Sequence gaps may remain after rollback.`);
+
     for (const name of migrations) {
       const sql = await readFile(new URL(name, folder), 'utf8');
       if (name === '20261203075120_server_only_public_data_access.sql') {
