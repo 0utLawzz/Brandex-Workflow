@@ -8,13 +8,14 @@ import { INLINE_REQUEST_BYTES, INLINE_RESPONSE_BYTES, applicationTarget, applica
 import type { ApplicationTarget, ApiTransferOutcome } from '@/lib/api-request-transfer';
 import type { TransferManifest } from '@/lib/recovery-transfer';
 import { previewWriteError } from '@/lib/preview-isolation';
+import { instrumentApiResponse } from '@/lib/api-timing';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
 const headers = { 'Cache-Control': 'no-store' };
 const reply = (result: unknown) => Response.json({ ok: true, result }, { headers });
 
-export async function POST(request: Request) {
+async function handlePost(request: Request) {
   if (!hasSameOrigin(request)) return Response.json({ ok: false, error: 'Cross-site request rejected.' }, { status: 403, headers });
   if (!getSupabaseCredentials().isConfigured) return Response.json({ ok: false, error: 'Database access is not configured.' }, { status: 503, headers });
   const isolationError = previewWriteError(process.env, getSupabaseCredentials().url);
@@ -134,4 +135,9 @@ export async function POST(request: Request) {
     const message = error instanceof Error ? error.message : 'Request transfer failed.';
     return Response.json({ ok: false, ...(executionStarted ? { code: 'REQUEST_OUTCOME_UNCONFIRMED' } : {}), error: executionStarted ? `The request may already have completed. Reload data before retrying. ${message}` : message }, { status: error instanceof RequestPayloadError ? error.status : 502, headers });
   }
+}
+
+export async function POST(request: Request) {
+  const startedAt = performance.now();
+  return instrumentApiResponse(await handlePost(request), '/api/request-transfer', startedAt);
 }
