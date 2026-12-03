@@ -4,8 +4,7 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import Navbar from '@/app/components/Navbar';
 import Footer from '@/app/components/Footer';
-import { Settings, Save, RotateCcw, CheckCircle2, Table2, Users, FilePlus2, ShieldCheck, Database } from 'lucide-react';
-import DataBackupModal from '@/app/components/DataBackupModal';
+import { Settings, Save, RotateCcw, CheckCircle2, Table2, Users, FilePlus2, ShieldCheck } from 'lucide-react';
 import ClientCsvTools from '@/app/components/ClientCsvTools';
 import CaseCsvTools from '@/app/components/CaseCsvTools';
 import SeriesManagement from '@/app/components/SeriesManagement';
@@ -18,7 +17,6 @@ export default function SettingsPage() {
   const [preferences, setPreferences] = useState<WorkspacePreferences>(DEFAULT_WORKSPACE_PREFERENCES);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState('');
-  const [showBackupModal, setShowBackupModal] = useState(false);
 
   useEffect(() => { setPreferences(readWorkspacePreferences()); }, []);
 
@@ -92,12 +90,6 @@ export default function SettingsPage() {
         <ClientCsvTools />
         <div className="mt-5"><CaseCsvTools /></div>
 
-        <section className="my-5 rounded-lg border-2 border-[#0C0C0C] bg-[#FAF6EE] p-4 shadow-[3px_3px_0_#0C0C0C] sm:p-5">
-          <h2 className="mb-2 flex items-center gap-2 text-lg font-bold"><Database className="h-5 w-5 text-[#C94A00]" /> Backup &amp; restore</h2>
-          <p className="mb-3 text-xs text-[#666]">Download or review the existing backup package. Keep your separate historical backup unchanged.</p>
-          <button type="button" onClick={() => setShowBackupModal(true)} className="inline-flex items-center gap-2 rounded border-2 border-[#0C0C0C] bg-[#C94A00] px-4 py-2.5 text-sm font-bold text-white"><ShieldCheck className="h-4 w-4" /> Open backup tools</button>
-        </section>
-
         <section className="mb-6 rounded-lg border border-[#0C0C0C]/20 bg-[#E8DFC7] p-4">
           <div className="flex items-start gap-2"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#0D9970]" /><div><strong className="text-sm">Access &amp; data protection</strong><p className="mt-1 text-xs text-[#555]">Login credentials are managed by secure deployment settings. They are intentionally not editable or stored on this page.</p></div></div>
         </section>
@@ -108,7 +100,6 @@ export default function SettingsPage() {
         </div>
       </main>
       <Footer />
-      <DataBackupModal isOpen={showBackupModal} onClose={() => setShowBackupModal(false)} />
     </div>
   );
 }
