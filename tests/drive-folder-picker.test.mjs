@@ -22,7 +22,9 @@ test('Google Picker API timeout handler has its required timeout value', () => {
 
 test('Google Picker accepts normalized folder actions and rejects empty selections', () => {
   assert.match(picker, /result\?\.action === 'string' \? result\.action\.toLowerCase\(\)/);
-  assert.match(picker, /action !== 'picked'/);
+  assert.match(picker, /action === 'error'/);
+  assert.match(picker, /Google Picker encountered a Drive error/);
+  assert.match(picker, /picker\.setVisible\(false\)/);
   assert.match(picker, /Google Picker selected no folder/);
 });
 

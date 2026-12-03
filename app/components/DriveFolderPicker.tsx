@@ -83,7 +83,18 @@ export default function DriveFolderPicker({ clientId, recordId, onSaved, onError
       setStatus('');
       const action = typeof result?.action === 'string' ? result.action.toLowerCase() : '';
       if (action === String(google.picker.Action.CANCEL).toLowerCase() || action === 'cancel') { setBusy(false); return; }
-      if (action !== String(google.picker.Action.PICKED).toLowerCase() && action !== 'picked') { reportError('Google Picker did not return a folder. Retry the selection.'); setBusy(false); return; }
+      if (action === String(google.picker.Action.ERROR).toLowerCase() || action === 'error') {
+        picker.setVisible(false);
+        reportError('Google Picker encountered a Drive error. Check folder access and retry.');
+        setBusy(false);
+        return;
+      }
+      if (action !== String(google.picker.Action.PICKED).toLowerCase() && action !== 'picked') {
+        picker.setVisible(false);
+        reportError('Google Picker returned an unsupported response. Retry the selection.');
+        setBusy(false);
+        return;
+      }
       const folderId = typeof result?.docs?.[0]?.id === 'string' ? result.docs[0].id : '';
       if (!folderId) { reportError('Google Picker selected no folder. Choose a folder and retry.'); setBusy(false); return; }
       setStatus('Saving selected folder…');
