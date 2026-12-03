@@ -62,7 +62,7 @@ export default function TrademarkApplicationPage() {
   const [appTrade, setAppTrade] = useState('');
   const [appAdd, setAppAdd] = useState('');
   const [year, setYear] = useState('');
-  const [noImg, setNoImg] = useState('[TEXT HERE]');
+  const [noImg, setNoImg] = useState('');
 
   const [status, setStatus] = useState('IN REVIEW');
   const [trackingId, setTrackingId] = useState('');
@@ -421,6 +421,12 @@ export default function TrademarkApplicationPage() {
 
   const submitApplication = async (retryGeneration: boolean) => {
     if (submitting) return;
+    const hasImage = !!selectedFile || (retryGeneration && !!retryImageData && !logoRemoved);
+    if (!hasImage && (!noImg.trim() || /^\[(TEXT HERE|NO IMAGE PROVIDED)\]$/i.test(noImg.trim()))) {
+      setStatusType('error');
+      setStatusMsg('Enter the trademark text in Fallback Text, or attach an image before generating documents.');
+      return;
+    }
     if (!retryGeneration && (numberingLoading || numberingError)) {
       setStatusType('error');
       setStatusMsg(numberingError || 'Wait for the next case number to finish loading.');
@@ -728,7 +734,7 @@ export default function TrademarkApplicationPage() {
     setAppAdd('');
     setStatus('IN REVIEW');
     setTrackingId('');
-    setNoImg('[TEXT HERE]');
+    setNoImg('');
     setPreviewSrc(null);
     setSelectedFile(null);
     setAdditionalFiles([]);
@@ -1234,7 +1240,7 @@ export default function TrademarkApplicationPage() {
                 )}
               </div>
 
-              {previewSrc && <button type="button" onClick={() => { setSelectedFile(null); setRetryImageData(''); setPreviewSrc(null); setLogoRemoved(true); setNoImg('[NO IMAGE PROVIDED]'); }} className="mb-3 text-xs font-bold underline">Remove logo from this case</button>}
+              {previewSrc && <button type="button" onClick={() => { setSelectedFile(null); setRetryImageData(''); setPreviewSrc(null); setLogoRemoved(true); setNoImg(''); }} className="mb-3 text-xs font-bold underline">Remove logo from this case</button>}
 
               {/* Multiple Document Upload */}
               <div className="p-4 border-2 border-[#0C0C0C] bg-white rounded-[4px] mb-4">
@@ -1264,9 +1270,10 @@ export default function TrademarkApplicationPage() {
                 </label>
                 <input
                   type="text"
-                  required
+                  required={!selectedFile && !(generationPending && retryImageData && !logoRemoved)}
                   value={noImg}
                   onChange={e => setNoImg(e.target.value.toUpperCase())}
+                  placeholder="Enter the trademark text if no image is attached"
                   className="w-full p-2.5 border-[2.5px] border-[#0C0C0C] bg-[#FAF6EE] font-['Space_Grotesk'] text-[0.9rem] uppercase rounded-[4px]"
                 />
               </div>
