@@ -8,6 +8,8 @@ test('Google Drive Picker stages time out and always leave a retry path', () => 
   assert.match(picker, /Google Drive libraries took too long to load/);
   assert.match(picker, /Google Picker did not finish loading/);
   assert.match(picker, /Google Drive authorization did not finish/);
+  assert.match(picker, /ask a developer to add this account as a test user/);
+  assert.match(picker, /Check OAuth test-user and authorized-origin settings/);
   assert.match(picker, /new AbortController\(\)/);
   assert.match(picker, /Saving the Drive folder timed out/);
   assert.match(picker, /Google Picker did not finish\. Retry or check/);

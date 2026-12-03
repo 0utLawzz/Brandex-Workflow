@@ -40,7 +40,14 @@ export default function DriveFolderPicker({ clientId, recordId, onSaved, onError
         timeout: 15000,
         ontimeout: () => reject(new Error('Google Picker API load timed out.')),
       })), 17000, 'Google Picker did not finish loading. Check its API configuration and retry.');
-      const token = await withTimeout(new Promise<string>((resolve, reject) => google.accounts.oauth2.initTokenClient({ client_id: clientIdConfig, scope: 'https://www.googleapis.com/auth/drive.file', callback: (response: any) => response.access_token ? resolve(response.access_token) : reject(new Error('Google authorization failed.')), error_callback: () => reject(new Error('Google authorization was cancelled.')) }).requestAccessToken({ prompt: '' })), 30000, 'Google Drive authorization did not finish. Allow the Google sign-in popup, then retry.');
+      const token = await withTimeout(new Promise<string>((resolve, reject) => google.accounts.oauth2.initTokenClient({ client_id: clientIdConfig, scope: 'https://www.googleapis.com/auth/drive.file', callback: (response: any) => response.access_token ? resolve(response.access_token) : reject(new Error('Google authorization failed.')), error_callback: (error: any) => {
+        const message = error?.type === 'popup_failed_to_open'
+          ? 'Google sign-in popup could not open. Allow popups for this site, then retry.'
+          : error?.type === 'popup_closed'
+            ? 'Google authorization did not complete. If this app is in Testing, ask a developer to add this account as a test user, then retry.'
+            : 'Google authorization did not complete. Check OAuth test-user and authorized-origin settings, then retry.';
+        reject(new Error(message));
+      } }).requestAccessToken({ prompt: '' })), 30000, 'Google Drive authorization did not finish. Allow the Google sign-in popup, then retry.');
       const view = new google.picker.DocsView(google.picker.ViewId.FOLDERS).setIncludeFolders(true).setSelectFolderEnabled(true);
       let pickerTimer: ReturnType<typeof setTimeout> | undefined;
       const picker = new google.picker.PickerBuilder().setAppId(appId).setDeveloperKey(apiKey).setOAuthToken(token).setOrigin(window.location.origin).addView(view).setCallback(async (result: any) => {
