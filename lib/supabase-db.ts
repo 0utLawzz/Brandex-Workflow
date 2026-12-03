@@ -7,7 +7,7 @@ import { validateWorkflowTransition } from './case-workflow';
 import { readAllRows } from './read-all-rows';
 import { proxyAppsScript } from './apps-script-proxy';
 import { validateClientContact } from './client-contact';
-import { decodeInlineRasterImage, DEFERRED_CASE_IMAGE, safeAssetHref } from './asset-url';
+import { DEFERRED_CASE_IMAGE, safeAssetHref } from './asset-url';
 import { requestWithTransfer } from './api-request-client';
 import { issueDateForSave } from './issue-date';
 import { assertProofReference } from './proof-policy';
@@ -21,6 +21,24 @@ async function readTable(client: ReturnType<typeof getSupabaseClient>, table: st
     return withSupabaseTimeout(query);
   });
   return { data, error: null };
+}
+
+async function readCaseSummaryRows(client: ReturnType<typeof getSupabaseClient>): Promise<any[]> {
+  return readAllRows<any>(before => withSupabaseTimeout(
+    client.rpc('get_case_record_summaries', { p_before_id: before, p_page_size: 500 }).then(({ data, error }) => {
+      if (error) return { data: null, count: null, error };
+      if (!Array.isArray(data)) return { data: null, count: null, error: { message: 'Case summary response was invalid.' } };
+      const count = Number(data[0]?.total_count ?? 0);
+      const rows = data.flatMap((item: any) => {
+        const record = item?.case_row;
+        if (!record || typeof record !== 'object' || Array.isArray(record)) return [];
+        const row = { ...record, logo_url: record.has_logo ? DEFERRED_CASE_IMAGE : '' };
+        delete row.has_logo;
+        return [row];
+      });
+      return { data: rows, count, error: null };
+    })
+  ));
 }
 
 async function requestDatabase<T>(operation: string, payload: Record<string, unknown> = {}): Promise<T> {
@@ -275,7 +293,9 @@ class SupabaseDBService {
 
     try {
       const client = getSupabaseClient();
-      const { data, error } = await readTable(client, 'trademark_records', CASE_SELECT_WITH_PROOF);
+      const { data, error } = options.includeImageData === false
+        ? { data: await readCaseSummaryRows(client), error: null }
+        : await readTable(client, 'trademark_records', CASE_SELECT_WITH_PROOF);
 
       if (error) {
         console.error('[SupabaseDB] Supabase records query failed:', error.message);
@@ -284,12 +304,6 @@ class SupabaseDBService {
 
       if (Array.isArray(data)) {
         const mapped = data.map(mapRowToRecord);
-        if (options.includeImageData === false) {
-          for (const record of mapped) {
-            if (decodeInlineRasterImage(record.img)) record.img = DEFERRED_CASE_IMAGE;
-          }
-        }
-
         return { records: mapped, source: 'supabase' };
       }
 

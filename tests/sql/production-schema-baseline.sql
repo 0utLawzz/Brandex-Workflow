@@ -103,8 +103,8 @@ GRANT USAGE, SELECT, UPDATE ON SEQUENCE public.case_series_id_seq TO service_rol
 
 INSERT INTO public.case_series(id, series_code, sort_order) VALUES (5, 'A', 1);
 INSERT INTO public.clients(id, client_code, name, company_name) VALUES (7, '646', 'SYNTHETIC LEGACY CLIENT', 'SYNTHETIC BUSINESS');
-INSERT INTO public.trademark_records(id, serial_no, mark_name, selection_menu, client_code, case_no, status)
-VALUES (489, 'SYNTHETIC-SERIAL', 'SYNTHETIC LEGACY MARK', 'A', '646', '009', NULL);
+INSERT INTO public.trademark_records(id, serial_no, mark_name, selection_menu, client_code, case_no, status, logo_url)
+VALUES (489, 'SYNTHETIC-SERIAL', 'SYNTHETIC LEGACY MARK', 'A', '646', '009', NULL, 'data:image/png;base64,dGVzdA==');
 INSERT INTO public.trademark_history(id, record_id, status, notes) VALUES (143, 489, 'PENDING', 'Synthetic baseline history');
 INSERT INTO public.trademark_documents(id, record_id, file_name, file_url) VALUES (54, 489, 'Synthetic baseline document', 'https://example.invalid/synthetic');
 

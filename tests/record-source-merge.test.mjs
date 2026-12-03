@@ -17,11 +17,12 @@ test('Records API reads cases from Supabase only and reports read failures', () 
   assert.doesNotMatch(recordsApi, /proxyAppsScript|mergeRecordSources|NEXT_PUBLIC_SHEET_URL/);
 });
 
-test('Records list defers inline logo payloads to authenticated image requests', () => {
+test('Records list reads logo-free summaries and defers visible logos to authenticated image requests', () => {
   assert.match(recordsPage, /getRecords\(\{ includeImageData: false \}\)/);
   assert.match(databaseApi, /includeImageData: body\.includeImageData !== false/);
-  assert.match(database, /decodeInlineRasterImage\(record\.img\)/);
-  assert.match(database, /record\.img = DEFERRED_CASE_IMAGE/);
+  assert.match(database, /readCaseSummaryRows\(client\)/);
+  assert.match(database, /client\.rpc\('get_case_record_summaries'/);
+  assert.match(database, /record\.has_logo \? DEFERRED_CASE_IMAGE/);
 });
 
 test('Case CSV export avoids fetching omitted inline logo payloads', () => {

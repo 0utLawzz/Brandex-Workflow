@@ -28,6 +28,54 @@ test('clean schema and every migration execute in disposable Postgres', async ()
   const result = await db.query("SELECT count(*)::int AS count FROM information_schema.tables WHERE table_schema='public'");
   assert.ok(result.rows[0].count >= 7);
 });
+test('case-list RPC omits logo bytes while preserving keyed pages and service-only access', async () => {
+  await db.exec('BEGIN');
+  try {
+    await db.query(`
+      INSERT INTO public.trademark_records(mark_name,selection_menu,client_code,case_no,logo_url)
+      VALUES ('SUMMARY LOGO','SUMMARY','913','001','data:image/png;base64,dGVzdA=='),
+        ('SUMMARY EMPTY','SUMMARY','913','002',NULL)
+    `);
+    const documentId = (await db.query(`
+      INSERT INTO public.trademark_documents(record_id,file_name,file_type,file_url)
+      SELECT id,'Dispatch proof.pdf','application/pdf','https://example.invalid/proof.pdf'
+      FROM public.trademark_records WHERE mark_name='SUMMARY LOGO'
+      RETURNING id
+    `)).rows[0].id;
+    await db.query(`
+      UPDATE public.trademark_records SET dispatch_document_id=$1
+      WHERE mark_name='SUMMARY LOGO'
+    `, [documentId]);
+    const first = (await db.query('SELECT case_row,total_count FROM public.get_case_record_summaries(NULL,1)')).rows[0];
+    assert.equal(Number(first.total_count), 2);
+    assert.equal(first.case_row.mark_name, 'SUMMARY EMPTY');
+    assert.equal(first.case_row.has_logo, false);
+    assert.equal(Object.hasOwn(first.case_row, 'logo_url'), false);
+
+    const second = (await db.query('SELECT case_row,total_count FROM public.get_case_record_summaries($1,1)', [first.case_row.id])).rows[0];
+    assert.equal(Number(second.total_count), 1);
+    assert.equal(second.case_row.mark_name, 'SUMMARY LOGO');
+    assert.equal(second.case_row.has_logo, true);
+    assert.equal(Object.hasOwn(second.case_row, 'logo_url'), false);
+    assert.deepEqual(second.case_row.dispatch_document, {
+      id: documentId,
+      file_name: 'Dispatch proof.pdf',
+      file_type: 'application/pdf',
+      file_url: 'https://example.invalid/proof.pdf',
+    });
+
+    const empty = (await db.query('SELECT case_row,total_count FROM public.get_case_record_summaries($1,1)', [second.case_row.id])).rows[0];
+    assert.equal(empty.case_row, null);
+    assert.equal(Number(empty.total_count), 0);
+
+    const acl = (await db.query(`
+      SELECT has_function_privilege('anon','public.get_case_record_summaries(bigint,integer)','EXECUTE') AS anon_exec,
+        has_function_privilege('authenticated','public.get_case_record_summaries(bigint,integer)','EXECUTE') AS auth_exec,
+        has_function_privilege('service_role','public.get_case_record_summaries(bigint,integer)','EXECUTE') AS service_exec
+    `)).rows[0];
+    assert.deepEqual(acl, { anon_exec: false, auth_exec: false, service_exec: true });
+  } finally { await db.exec('ROLLBACK'); }
+});
 test('public table and sequence ACLs stay server-only after hardening', async () => {
   const tables = ['clients', 'trademark_documents', 'trademark_history', 'trademark_records', 'case_series', 'workspace_settings', 'recovery_runs', 'recovery_transfers', 'recovery_transfer_chunks'];
   for (const table of tables) {

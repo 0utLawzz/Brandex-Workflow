@@ -51,7 +51,7 @@ test('current migrations preserve a Production-shaped legacy baseline and close 
 
     const legacy = (await db.query(`
       SELECT r.id, r.serial_no, r.mark_name, r.selection_menu, r.client_code, r.case_no, r.status,
-        r.client_id, r.drive_folder_id, r.in_review_at, r.approved_at, r.filing_date, r.dispatch_document_id,
+        r.client_id, r.drive_folder_id, r.in_review_at, r.approved_at, r.filing_date, r.dispatch_document_id, r.logo_url,
         c.name AS client_name, h.status AS history_status, d.file_name
       FROM public.trademark_records r
       JOIN public.clients c ON c.id=7
@@ -63,9 +63,15 @@ test('current migrations preserve a Production-shaped legacy baseline and close 
       id: 489, serial_no: 'SYNTHETIC-SERIAL', mark_name: 'SYNTHETIC LEGACY MARK',
       selection_menu: 'A', client_code: '646', case_no: '009', status: null,
       client_id: null, drive_folder_id: null, in_review_at: null, approved_at: null,
-      filing_date: null, dispatch_document_id: null, client_name: 'SYNTHETIC LEGACY CLIENT',
+      filing_date: null, dispatch_document_id: null, logo_url: 'data:image/png;base64,dGVzdA==',
+      client_name: 'SYNTHETIC LEGACY CLIENT',
       history_status: 'PENDING', file_name: 'Synthetic baseline document',
     });
+    const summary = (await db.query('SELECT case_row,total_count FROM public.get_case_record_summaries(NULL,500)')).rows[0];
+    assert.equal(Number(summary.total_count), 1);
+    assert.equal(summary.case_row.has_logo, true);
+    assert.equal(Object.hasOwn(summary.case_row, 'logo_url'), false);
+    assert.equal(Number(summary.case_row.id), 489);
 
     const tables = (await db.query(`
       SELECT count(*)::int AS n FROM information_schema.tables

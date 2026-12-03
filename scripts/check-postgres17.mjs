@@ -88,7 +88,7 @@ try {
 
     const legacy = (await productionBaseline.query(`
       SELECT r.serial_no,r.mark_name,r.selection_menu,r.client_code,r.case_no,r.status,r.client_id,
-        r.drive_folder_id,r.in_review_at,r.approved_at,r.filing_date,r.dispatch_document_id,
+        r.drive_folder_id,r.in_review_at,r.approved_at,r.filing_date,r.dispatch_document_id,r.logo_url,
         c.name AS client_name,h.status AS history_status,d.file_name
       FROM public.trademark_records r
       JOIN public.clients c ON c.id=7
@@ -101,8 +101,14 @@ try {
       legacy.status !== null || legacy.client_id !== null || legacy.drive_folder_id !== null ||
       legacy.in_review_at !== null || legacy.approved_at !== null || legacy.filing_date !== null ||
       legacy.dispatch_document_id !== null || legacy.client_name !== 'SYNTHETIC LEGACY CLIENT' ||
-      legacy.history_status !== 'PENDING' || legacy.file_name !== 'Synthetic baseline document') {
+      legacy.logo_url !== 'data:image/png;base64,dGVzdA==' || legacy.history_status !== 'PENDING' ||
+      legacy.file_name !== 'Synthetic baseline document') {
       throw new Error('Production-shaped migration changed legacy identity, status, relationship, history, or document values.');
+    }
+    const summary = (await productionBaseline.query('SELECT case_row,total_count FROM public.get_case_record_summaries(NULL,500)')).rows[0];
+    if (Number(summary.total_count) !== 1 || summary.case_row.has_logo !== true ||
+      Object.hasOwn(summary.case_row, 'logo_url') || Number(summary.case_row.id) !== 489) {
+      throw new Error('Production-shaped case summary leaked logo bytes or lost the logo-presence marker.');
     }
 
     const publicGrants = (await productionBaseline.query(`
