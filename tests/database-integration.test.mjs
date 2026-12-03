@@ -12,6 +12,12 @@ before(async () => {
   await db.exec(await readFile(new URL('../supabase_schema.sql', import.meta.url), 'utf8'));
   const directory = new URL('../supabase/migrations/', import.meta.url);
   for (const name of (await readdir(directory)).filter(name => name.endsWith('.sql')).sort()) {
+    if (name === '20261203080000_server_only_public_data_access.sql') {
+      await db.exec(`
+        GRANT ALL PRIVILEGES ON TABLE public.clients, public.trademark_documents, public.trademark_history, public.trademark_records TO PUBLIC, anon, authenticated;
+        GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public TO PUBLIC, anon, authenticated;
+      `);
+    }
     try { await db.exec(await readFile(new URL(name, directory), 'utf8')); }
     catch (error) { throw new Error(`Migration ${name}: ${error.message}${error.position ? ` at character ${error.position}` : ''}`); }
   }
@@ -21,6 +27,37 @@ after(async () => { await db?.close(); }, { timeout: 10000 });
 test('clean schema and every migration execute in disposable Postgres', async () => {
   const result = await db.query("SELECT count(*)::int AS count FROM information_schema.tables WHERE table_schema='public'");
   assert.ok(result.rows[0].count >= 7);
+});
+test('public table and sequence ACLs stay server-only after hardening', async () => {
+  const tables = ['clients', 'trademark_documents', 'trademark_history', 'trademark_records', 'case_series', 'workspace_settings', 'recovery_runs', 'recovery_transfers', 'recovery_transfer_chunks'];
+  for (const table of tables) {
+    const privileges = (await db.query(`
+      SELECT has_table_privilege('anon',$1,'SELECT') AS anon_select,
+        has_table_privilege('authenticated',$1,'INSERT') AS authenticated_insert,
+        has_table_privilege('service_role',$1,'SELECT') AS service_select,
+        has_table_privilege('service_role',$1,'INSERT') AS service_insert,
+        has_table_privilege('service_role',$1,'UPDATE') AS service_update,
+        has_table_privilege('service_role',$1,'DELETE') AS service_delete,
+        (SELECT relrowsecurity FROM pg_class WHERE oid=to_regclass($1)) AS rls_enabled
+    `, [`public.${table}`])).rows[0];
+    assert.equal(privileges.anon_select, false, `${table} remains selectable by anon`);
+    assert.equal(privileges.authenticated_insert, false, `${table} remains writable by authenticated`);
+    assert.equal(privileges.rls_enabled, true, `${table} must keep RLS enabled`);
+    for (const permission of ['service_select', 'service_insert', 'service_update', 'service_delete']) assert.equal(privileges[permission], true, `service_role lost ${permission} on ${table}`);
+  }
+
+  for (const sequence of ['clients_id_seq', 'trademark_documents_id_seq', 'trademark_history_id_seq', 'trademark_records_id_seq', 'case_series_id_seq']) {
+    const privileges = (await db.query(`
+      SELECT has_sequence_privilege('anon',$1,'USAGE') AS anon_usage,
+        has_sequence_privilege('authenticated',$1,'SELECT') AS authenticated_select,
+        has_sequence_privilege('service_role',$1,'USAGE') AS service_usage,
+        has_sequence_privilege('service_role',$1,'SELECT') AS service_select,
+        has_sequence_privilege('service_role',$1,'UPDATE') AS service_update
+    `, [`public.${sequence}`])).rows[0];
+    assert.equal(privileges.anon_usage, false, `${sequence} remains usable by anon`);
+    assert.equal(privileges.authenticated_select, false, `${sequence} remains readable by authenticated`);
+    for (const permission of ['service_usage', 'service_select', 'service_update']) assert.equal(privileges[permission], true, `service_role lost ${permission} on ${sequence}`);
+  }
 });
 test('client assignment updates relationships and audit rows atomically', async () => {
   await db.exec('BEGIN');
