@@ -2,16 +2,16 @@
 
 ## 1. Architecture Overview
 
-Brandex Workflow is a full-featured Legal Practice CMS for Brandex Law Associates built on Next.js 15 (App Router).
+Brandex Workflow is a Legal Practice CMS for Brandex Law Associates built on Next.js 15 (App Router).
 
-### Persistence & Storage Tiers
-1. **Primary Cloud Database (Supabase PostgreSQL):**
+### Persistence & Document Generation Tiers
+1. **Primary Cloud Database (Supabase PostgreSQL via Server API):**
    - Tables: `trademark_records`, `trademark_history`, `trademark_documents`, `clients`.
-   - Stores all trademark filings, case status transitions, courier dispatch tracking, and uploaded proof documents/receipts.
-2. **Local Sovereignty (Browser Engine):**
-   - Implemented via `lib/standalone-db.ts` to ensure 0ms latency and uninterrupted operation even during intermittent internet connectivity.
-3. **Document MailMerge Backend:**
-   - Google Apps Script (`Code.gs`) generates official Form TM-1 and TM-48 documents directly in Google Drive.
+   - All reads and mutations pass through authenticated Next.js routes (`/api/database`, `/api/records`) using `SUPABASE_SERVICE_ROLE_KEY` strictly on the server.
+2. **CSV & JSON Portable Backups:**
+   - Implemented via `lib/standalone-db.ts` (`PapaParse` CSV import/export and JSON backup/restore).
+3. **Document MailMerge Backend (Drive Only):**
+   - Google Apps Script (`Code.gs`) generates official Form TM-1 and TM-48 Google Docs and stores uploaded assets directly in Google Drive.
 
 ---
 
@@ -22,13 +22,13 @@ Brandex Workflow is a full-featured Legal Practice CMS for Brandex Law Associate
 1. **Commit and Push Code to GitHub:**
    ```bash
    git add .
-   git commit -m "feat: complete brandex cms with supabase persistence, dispatch receipts and clean UI"
+   git commit -m "chore: production readiness audit and cleanup"
    git push origin main
    ```
 
 2. **Import into Vercel:**
    - Go to [vercel.com](https://vercel.com) and log in.
-   - Click **Add New...** → **Project**.
+   - Click **Add New...** -> **Project**.
    - Select your GitHub repository (`0utLawzz/Brandex-Workflow`).
 
 3. **Configure Project Settings in Vercel:**
@@ -39,20 +39,19 @@ Brandex Workflow is a full-featured Legal Practice CMS for Brandex Law Associate
    - **Node.js Version:** `20.x` or `22.x`
 
 4. **Add Environment Variables:**
-   Under the **Environment Variables** section, add the following key-value pairs:
+   Under **Project Settings -> Environment Variables**, add the following key-value pairs (keep secrets server-only):
 
-   | Key | Description | Example / Location |
-   | --- | --- | --- |
-   | `NEXT_PUBLIC_SUPABASE_URL` | Your Supabase project URL | `https://your-project.supabase.co` |
-   | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase Anon public key | `eyJhbGciOi...` |
-   | `APP_ACCESS_USER` | Staff login username | `IT` or `admin` |
-   | `APP_ACCESS_PASSWORD` | Staff login password | `YourStrongPassword` |
-   | `APPS_SCRIPT_RECORDS_TOKEN` | Secret token matching Script Property | `your-secret-token` |
-   | `NEXT_PUBLIC_APPS_SCRIPT_URL` | Google Apps Script Web App URL | `https://script.google.com/macros/s/.../exec` |
-   | `NEXT_PUBLIC_SHEET_URL` | Google Sheet URL | `https://docs.google.com/spreadsheets/d/...` |
+   | Key | Scope | Description | Example |
+   | --- | --- | --- | --- |
+   | `APP_ACCESS_USER` | Server only | Staff login username | `admin` |
+   | `APP_ACCESS_PASSWORD` | Server only | Staff login password | `YourStrongPassword` |
+   | `NEXT_PUBLIC_SUPABASE_URL` | Public URL | Your Supabase project URL | `https://your-project.supabase.co` |
+   | `SUPABASE_SERVICE_ROLE_KEY` | Server only | Supabase Service Role key (never `NEXT_PUBLIC_`) | `eyJhbGciOi...` |
+   | `APPS_SCRIPT_RECORDS_TOKEN` | Server only | Secret token matching Script Property `RECORDS_ACCESS_TOKEN` | `your-secret-token` |
+   | `NEXT_PUBLIC_APPS_SCRIPT_URL` | Web App URL | Google Apps Script Web App `/exec` URL | `https://script.google.com/macros/s/.../exec` |
 
 5. **Deploy:**
-   - Click **Deploy**. Vercel will install dependencies, build the Next.js production bundle, and publish your site with automatic SSL and global CDN caching.
+   - Click **Deploy**. Vercel will install dependencies, build the Next.js production bundle, and publish the app over HTTPS.
 
 ---
 
@@ -62,7 +61,7 @@ Brandex Workflow is a full-featured Legal Practice CMS for Brandex Law Associate
    ```bash
    npm i -g vercel
    ```
-2. Log in and deploy from project directory:
+2. Log in and link/deploy from project directory:
    ```bash
    vercel
    ```
@@ -75,37 +74,47 @@ Brandex Workflow is a full-featured Legal Practice CMS for Brandex Law Associate
 
 ## 3. Database Schema Setup in Supabase
 
-1. Open your Supabase Dashboard: [https://supabase.com/dashboard](https://supabase.com/dashboard)
-2. Select your project → Navigate to **SQL Editor**.
+1. Open your [Supabase Dashboard](https://supabase.com/dashboard).
+2. Select your project -> Navigate to **SQL Editor**.
 3. Open `supabase_schema.sql` from this repository, copy its contents, paste them into the SQL Editor, and click **Run**.
-4. The script creates:
+4. The script configures:
    - `trademark_records` (including `dispatched_image`, `dispatched_doc_name`, `dispatched_doc_type`, `receipt_image`)
    - `trademark_history` (audit logs of stage transitions)
-   - `trademark_documents` (file attachments, airway bills, receipts)
+   - `trademark_documents` (Drive URLs, file attachments, receipts)
    - `clients` (client ledger profiles)
-   - Row Level Security (RLS) policies allowing secure authenticated access.
+   - Row Level Security (RLS) **enabled on all 4 tables with permissive public policies dropped**, ensuring direct unauthenticated anon/public Supabase API access is blocked while `/api/database` and `/api/records` operate securely via `SUPABASE_SERVICE_ROLE_KEY`.
 
 ---
 
-## 4. Google Apps Script Configuration
+## 4. Google Apps Script Configuration (`Code.gs`)
 
-1. Open your Google Spreadsheet for trademark records.
-2. Go to **Extensions** → **Apps Script**.
-3. Paste the contents of `Code.gs` from this repository.
-4. Under **Project Settings** (gear icon) → **Script Properties**, add:
+1. Open your bound Google Apps Script project (`script.google.com`).
+2. Ensure `Code.gs` and `appsscript.json` match the latest files in this repository.
+3. Under **Project Settings** -> **Script Properties**, add:
    - Property: `RECORDS_ACCESS_TOKEN`
    - Value: The exact same secret value as your `APPS_SCRIPT_RECORDS_TOKEN`.
-5. Click **Deploy** → **New Deployment** → Type: **Web App**:
+4. Run `authorizeScript()` once in the Apps Script editor if Google Drive/Docs permissions have not yet been granted.
+5. Click **Deploy** -> **Manage deployments** -> Edit active Web App deployment -> **New version**:
    - Execute as: **Me**
    - Who has access: **Anyone**
-6. Copy the Web App URL and set it as `NEXT_PUBLIC_APPS_SCRIPT_URL`.
+6. Verify the Web App `/exec` URL matches `NEXT_PUBLIC_APPS_SCRIPT_URL`.
 
 ---
 
-## 5. Security Checklist
+## 5. Troubleshooting
 
-- [x] All database mutations and sensitive operations run securely.
-- [x] Passwords and API tokens are never exposed in client bundles (`process.env.APP_ACCESS_PASSWORD`).
-- [x] Protected routes require authentication via `middleware.ts`.
-- [x] PapaParse parses CSV files safely with zero infinite-loop risks.
-- [x] Dispatch receipts and documents are stored as verified data URLs or Supabase records with size limits (up to 12MB).
+- **`401 Authentication required` on API routes:** Confirm the user signed in at `/login` (which issues an HMAC-signed `brandex_auth` cookie) or sent valid HTTP Basic Auth credentials.
+- **`503 Application access is not configured`:** Production requires both `APP_ACCESS_USER` and `APP_ACCESS_PASSWORD` to be defined.
+- **`503 Supabase server access is not configured`:** Add `NEXT_PUBLIC_SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` in Vercel Environment Variables and redeploy.
+- **Proof/receipt upload fails:** Files must be PNG, JPEG, WEBP, GIF, or PDF and at most 10 MB.
+
+---
+
+## 6. Security Checklist
+
+- [x] All database reads/writes execute strictly on the server via `SUPABASE_SERVICE_ROLE_KEY`.
+- [x] Supabase RLS is enabled on all 4 tables with no permissive public policies.
+- [x] Passwords and API tokens are kept in server-only `process.env` variables.
+- [x] Protected pages and API routes require authentication via `middleware.ts`.
+- [x] Same-origin verification protects cookie-authenticated mutation routes (`POST /api/database`, `POST /api/applications`).
+- [x] Uploaded proof receipts and delivery photos are validated by MIME type, URL scheme, and 10 MB size limits.

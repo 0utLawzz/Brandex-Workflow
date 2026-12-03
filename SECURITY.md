@@ -2,20 +2,25 @@
 
 ## Scope
 
-This project handles trademark client names, CNICs, addresses, case details, and unfiled logo images. Security issues may expose confidential client information.
+This application handles confidential trademark client names, CNICs, addresses, case details, courier receipts, and unfiled logo artwork.
 
-## Reporting a vulnerability
+## Reporting a Vulnerability
 
 Please report security issues privately to the repository owner rather than opening a public issue. Include what you found, why it is a security issue, steps to reproduce it, and any suggested fix.
 
-## Current design risks
+## Implemented Security Controls
 
-- Client profiles and most case edits are stored in browser `localStorage`. This is not shared across users or devices and has no server-side access controls.
-- Production must have `APP_ACCESS_USER`, `APP_ACCESS_PASSWORD`, and server-only `APPS_SCRIPT_RECORDS_TOKEN` configured. The Next.js middleware applies Basic Auth to app pages and API routes, and the Apps Script proxy attaches the token server-side.
-- Apps Script direct `getRecords` requests and all POST actions are rejected unless the request includes the token matching Script Property `RECORDS_ACCESS_TOKEN`. Deploy the updated `Code.gs` and configure that property before relying on this protection; old deployments continue using their old access behavior.
-- Use HTTPS for Basic Auth. The shared app login does not provide per-user identity, and browser-local records are not isolated between people sharing an authenticated browser.
-- Successful authenticated app responses use `Cache-Control: private, no-store`; static Next.js assets are intentionally public and must never contain server secrets or live client records.
-- Basic Auth has no per-user audit trail or application-level rate limiting. Use strong credentials and hosting-layer rate limits; do not treat it as a substitute for user accounts or tenant isolation.
-- The app's local source changes do not update a live Google Apps Script deployment. Until the script is redeployed and its property configured, its existing public `getRecords` endpoint may still expose Sheet data.
-- The Supabase schema file is a draft. It does not provide application authentication or persistence. RLS is enabled without public policies in this branch.
-- Trademark logo images are embedded into generated Google Docs; review Apps Script and Drive sharing settings for those documents.
+- **Server-Side Database Access**: All operational case, client, history, and document-reference reads and writes execute strictly inside server-side Next.js API routes (`/api/database`, `/api/records`, `/api/applications`) using `SUPABASE_SERVICE_ROLE_KEY`. No Supabase write/admin key is exposed to client bundles.
+- **Supabase Row Level Security (RLS)**: `supabase_schema.sql` enables RLS on `trademark_records`, `trademark_history`, `trademark_documents`, and `clients` and drops permissive public policies so direct unauthenticated anon API access is blocked.
+- **Session & Request Authentication**: `middleware.ts` enforces authentication across protected pages and `/api/*` routes via either an HMAC-SHA256 signed `brandex_auth` session cookie (`HttpOnly; Secure; SameSite=None; Partitioned` on HTTPS for iframe compatibility) or HTTP Basic Auth, failing closed (`503`) in production if `APP_ACCESS_USER` or `APP_ACCESS_PASSWORD` is unset.
+- **CSRF / Same-Origin Guard**: Cookie-authenticated `POST` routes (`/api/database`, `/api/applications`) reject missing or cross-site `Origin` headers (with proxy-aware `X-Forwarded-Host` / `X-Forwarded-Proto` comparison) returning `403`.
+- **Apps Script Server Proxy**: Document generation credentials (`APPS_SCRIPT_RECORDS_TOKEN`) are attached exclusively server-side in `lib/apps-script-proxy.ts` and verified in `Code.gs` against Script Property `RECORDS_ACCESS_TOKEN`.
+- **Attachment & Proof Validation**: Uploaded logos, dispatch proofs, and delivery receipts are validated for safe MIME types/schemes (PNG, JPEG, WEBP, GIF, PDF, or `https://`), payload size limits (10 MB proof uploads, 16 MB JSON body limit), and safe preview rendering in the Proof Viewer modal.
+- **No Sensitive Caching**: Authenticated responses return `Cache-Control: private, no-store, max-age=0`, `X-Content-Type-Options: nosniff`, and `Referrer-Policy: same-origin`.
+
+## Operational Recommendations
+
+- Serve the application exclusively over HTTPS in production and use a strong `APP_ACCESS_PASSWORD`.
+- Periodically rotate `APP_ACCESS_PASSWORD`, `APPS_SCRIPT_RECORDS_TOKEN` (`RECORDS_ACCESS_TOKEN`), and `SUPABASE_SERVICE_ROLE_KEY`.
+- If setting up a fresh Supabase project, run the latest `supabase_schema.sql` and confirm no permissive public policies remain under `pg_policies`.
+- Review Google Drive folder sharing permissions for generated TM-1 / TM-48 documents.

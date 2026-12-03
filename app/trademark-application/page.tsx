@@ -5,27 +5,19 @@ import Link from 'next/link';
 import Image from 'next/image';
 import Navbar from '@/app/components/Navbar';
 import Footer from '@/app/components/Footer';
-import { CLASS_DATA, LAW_FIRM_DEFAULT, CATEGORIES, WORKFLOW_STATUSES } from '@/lib/data';
-import { supabaseDB, type CaseSeries } from '@/lib/supabase-db';
+import { CLASS_DATA, CONSULTANT_DATA, LAW_FIRM_DEFAULT, CATEGORIES, WORKFLOW_STATUSES } from '@/lib/data';
+import { supabaseDB } from '@/lib/supabase-db';
 import { buildGenerationRetryDraft } from '@/lib/generation-retry';
-import { formatCaseReference, getNextCaseNumber, normalizeCaseSeries, formatPakistaniCnic, isValidPakistaniCnic } from '@/lib/case-reference';
-import { Copy, Check, ExternalLink, AlertTriangle, X, ShieldAlert, BookOpen, ArrowRight, CheckCircle2, Database } from 'lucide-react';
+import { Copy, Check, ExternalLink, AlertTriangle, X, ShieldAlert, ArrowRight } from 'lucide-react';
 
 export default function TrademarkApplicationPage() {
   const [selectedCategory, setSelectedCategory] = useState('INITIAL');
-  const [selectionMenu, setSelectionMenu] = useState('A');
-  const [seriesOptions, setSeriesOptions] = useState<CaseSeries[]>([]);
-  const [seriesLoading, setSeriesLoading] = useState(true);
-  const [seriesLoadError, setSeriesLoadError] = useState('');
+  const [selectionMenu, setSelectionMenu] = useState('A'); // X, A, N, B
   const [clientCode, setClientCode] = useState('646');
   const [caseNo, setCaseNo] = useState('001');
 
   const [savedClients, setSavedClients] = useState<any[]>([]);
   const [selectedClientId, setSelectedClientId] = useState('');
-  const [selectedClientName, setSelectedClientName] = useState('');
-  const [selectedClientPrefix, setSelectedClientPrefix] = useState('A');
-  const [selectedClientCity, setSelectedClientCity] = useState('');
-  const [selectedClientFolderReference, setSelectedClientFolderReference] = useState('');
 
   const [classNo, setClassNo] = useState('3');
   const [classList] = useState(CLASS_DATA);
@@ -49,7 +41,7 @@ export default function TrademarkApplicationPage() {
   const [year, setYear] = useState('2023');
   const [noImg, setNoImg] = useState('[TEXT HERE]');
 
-  const [status, setStatus] = useState('IN REVIEW');
+  const [status, setStatus] = useState('PENDING');
   const [trackingId, setTrackingId] = useState('');
 
   const [previewSrc, setPreviewSrc] = useState<string | null>(null);
@@ -81,36 +73,6 @@ export default function TrademarkApplicationPage() {
   const multiFileInputRef = useRef<HTMLInputElement>(null);
   const progressTimerRef = useRef<NodeJS.Timeout | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    const retryMode = new URLSearchParams(window.location.search).has('retryId');
-    supabaseDB.getSeries()
-      .then(rows => {
-        if (!active) return;
-        setSeriesOptions(rows);
-        const enabled = rows.filter(item => item.is_active);
-        if (!retryMode) {
-          if (enabled.length === 0) {
-            setSeriesLoadError('No active case series are configured. Ask an administrator to activate a series in Settings.');
-            return;
-          }
-          setSeriesLoadError('');
-          const nextSeries = enabled.some(item => item.series_code === selectionMenu) ? selectionMenu : enabled[0].series_code;
-          setSelectionMenu(nextSeries);
-          void refreshCaseNumber(clientCode, nextSeries);
-        }
-      })
-      .catch(error => {
-        if (!active) return;
-        const message = error instanceof Error ? error.message : 'Shared case series could not be loaded.';
-        setSeriesLoadError(message);
-        setStatusType('error');
-        setStatusMsg(message + ' Case creation is disabled until the shared series list is available.');
-      })
-      .finally(() => { if (active) setSeriesLoading(false); });
-    return () => { active = false; };
-  }, []);
 
   const formatDisplayDate = (d: Date) => {
     const MONTHS_SHORT = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
@@ -201,16 +163,6 @@ export default function TrademarkApplicationPage() {
           setClientCode(draft.clientCode);
           setCaseNo(draft.caseNo);
           setSelectedClientId(draft.clientId ? String(draft.clientId) : '');
-          if (draft.clientId) {
-            const retryClients = await supabaseDB.getClients();
-            const retryClient = retryClients.clients.find(client => String(client.id) === String(draft.clientId));
-            if (retryClient) {
-              setSelectedClientPrefix(retryClient.client_prefix || 'A');
-              setSelectedClientName(retryClient.client_name || '');
-              setSelectedClientCity(retryClient.city || '');
-              setSelectedClientFolderReference(retryClient.folder_reference || '');
-            }
-          }
           setClassNo(draft.classNo);
           setClassDesc(draft.classDesc);
           setConName(draft.conName);
@@ -248,7 +200,14 @@ export default function TrademarkApplicationPage() {
 
       try {
         const res = await supabaseDB.getRecords();
-        setCaseNo(getNextCaseNumber(res.records, clientCode, selectionMenu));
+        let maxCase = 0;
+        res.records.forEach(r => {
+          if (r.caseNo) {
+            const num = parseInt(r.caseNo, 10);
+            if (!isNaN(num) && num > maxCase) maxCase = num;
+          }
+        });
+        setCaseNo(String(maxCase + 1).padStart(3, '0'));
       } catch (error) {
         setStatusType('error');
         setStatusMsg(error instanceof Error ? error.message : 'Cases could not be loaded from Supabase.');
@@ -257,56 +216,35 @@ export default function TrademarkApplicationPage() {
     fetchLatestCaseNo();
   }, [updateExpiry]);
 
-  const refreshCaseNumber = async (code: string, series: string) => {
-    try {
-      const result = await supabaseDB.getRecords();
-      setCaseNo(getNextCaseNumber(result.records, code, series));
-    } catch (error) {
-      setStatusType('error');
-      setStatusMsg(error instanceof Error ? error.message : 'Could not calculate the next case number.');
-    }
-  };
-
-  const handleSeriesChange = (value: string) => {
-    const normalized = value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
-    setSelectionMenu(normalized);
-  };
-
   const handleClientSelect = (clientId: string) => {
     setSelectedClientId(clientId);
     const client = savedClients.find(c => String(c.id) === clientId);
-    if (!client) {
-      setSelectedClientName('');
-      setSelectedClientPrefix('A');
-      setSelectedClientCity('');
-      setSelectedClientFolderReference('');
-      return;
-    }
     if (client) {
-      const prefix = String(client.client_prefix || '').trim().toUpperCase();
-      if (!prefix) {
-        setStatusType('error');
-        setStatusMsg('This existing client has no saved category prefix. Please edit the client profile and set A, X, N or a custom prefix before creating a new case.');
-        return;
-      }
-      setSelectedClientPrefix(prefix);
-      setSelectedClientName(client.client_name || client.name || '');
-      setSelectedClientCity(client.city || '');
-      setSelectedClientFolderReference(client.folder_reference || '');
-      if (client.client_code) {
-        setClientCode(String(client.client_code).replace(/\D/g, '').padStart(3, '0'));
-        void refreshCaseNumber(String(client.client_code), selectionMenu);
-      }
+      if (client.client_code) setClientCode(client.client_code);
       if (client.client_name) setAppName(client.client_name);
       if (client.father_name) setAppSo(client.father_name);
       if (client.trading_as) setAppTrade(client.trading_as);
       if (client.cnic) setAppCnic(client.cnic);
       if (client.address) setAppAdd(client.address);
+      if (client.consultant_name) {
+        const consultantUpper = String(client.consultant_name).trim().toUpperCase();
+        setConName(consultantUpper);
+        const matchedConsultant = CONSULTANT_DATA.find(
+          c => c.name.toUpperCase() === consultantUpper
+        );
+        if (matchedConsultant) {
+          setConAdd(matchedConsultant.addr);
+        }
+      }
     }
   };
 
   const handleCnicInput = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setAppCnic(formatPakistaniCnic(e.target.value));
+    let digits = e.target.value.replace(/\D/g, '').slice(0, 13);
+    let formatted = digits;
+    if (digits.length > 5) formatted = digits.slice(0, 5) + '-' + digits.slice(5);
+    if (digits.length > 12) formatted = digits.slice(0, 5) + '-' + digits.slice(5, 12) + '-' + digits.slice(12);
+    setAppCnic(formatted);
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -398,32 +336,17 @@ export default function TrademarkApplicationPage() {
       setStatusMsg('❌ Error: Please fill in all required fields.');
       return;
     }
-    if (!isValidPakistaniCnic(appCnic)) {
-      setStatusType('error');
-      setStatusMsg('CNIC must contain exactly 13 digits in XXXXX-XXXXXXX-X format.');
-      return;
-    }
 
     await submitApplication(false);
   };
 
   const submitApplication = async (retryGeneration: boolean) => {
     if (submitting) return;
-    const selectedSeries = seriesOptions.find(item => item.series_code === selectionMenu);
-    const seriesAllowed = !!selectedSeries && !seriesLoadError &&
-      (selectedSeries.is_active || (retryGeneration && generationPending));
-    if (seriesLoading || !seriesAllowed) {
-      setStatusType('error');
-      setStatusMsg(seriesLoading
-        ? 'Shared case series are still loading. Please wait and try again.'
-        : (seriesLoadError || 'Select an active shared case series before creating a new case.'));
-      return;
-    }
     if (retryGeneration) {
       const missing = [
         !folder.trim() && 'case folder',
         !/^\d{1,3}$/.test(clientCode) && 'client code',
-        !/^[A-Z][A-Z0-9]{0,7}$/.test(selectionMenu.toUpperCase()) && 'case series (A, X, N, B or custom)',
+        !/^[XANB]$/.test(selectionMenu.toUpperCase()) && 'case series (X, A, N, or B)',
         !/^\d{1,3}$/.test(caseNo) && 'case number',
         !classNo.trim() && 'class',
         !appName.trim() && 'applicant name',
@@ -445,13 +368,9 @@ export default function TrademarkApplicationPage() {
     const payload: Record<string, any> = {
       action: 'generateFromForm',
       category: selectedCategory,
-      selectionMenu: normalizeCaseSeries(selectionMenu),
-      clientCode: String(clientCode).replace(/\D/g, '').padStart(3, '0'),
-      caseNo: String(caseNo).replace(/\D/g, '').padStart(3, '0'),
-      clientName: selectedClientName,
-      clientPrefix: selectedClientPrefix,
-      clientCity: selectedClientCity,
-      clientFolderReference: selectedClientFolderReference,
+      selectionMenu,
+      clientCode,
+      caseNo,
       folder: folder.trim().toUpperCase(),
       tm: tm.trim().toUpperCase(),
       classNo: classNo.trim().toUpperCase(),
@@ -528,9 +447,9 @@ export default function TrademarkApplicationPage() {
         const newRec = await supabaseDB.addRecord({
         clientId: selectedClientId ? Number(selectedClientId) : undefined,
         category: selectedCategory,
-        selectionMenu: normalizeCaseSeries(selectionMenu),
-        clientCode: String(clientCode).replace(/\D/g, '').padStart(3, '0'),
-        caseNo: String(caseNo).replace(/\D/g, '').padStart(3, '0'),
+        selectionMenu,
+        clientCode,
+        caseNo,
         tm: tm.trim().toUpperCase() || 'PENDING',
         folder: folder.trim().toUpperCase(),
         classNo: classNo.trim().toUpperCase(),
@@ -550,7 +469,7 @@ export default function TrademarkApplicationPage() {
         conAddr: conAdd.trim().toUpperCase(),
         img: payload.imageBase64 || '',
         noImg,
-        filingProcess: 'APPLICATION FILED',
+        filingProcess: 'PENDING',
         });
         if (!newRec?.id) throw new Error('Supabase did not confirm the new case ID.');
         recordSavedToSupabase = true;
@@ -591,16 +510,10 @@ export default function TrademarkApplicationPage() {
           setProgressLabel('Completed');
 
           setStatusType('success');
-          if (recordSavedToSupabase && insertedRecordId) {
-            // addRecord already saves new cases as IN REVIEW. Do not route this
-            // same-state confirmation through the forward-transition RPC.
-            setStatus('IN REVIEW');
-            payload.status = 'IN REVIEW';
-          }
           const savedLocation = 'Case saved to Supabase; documents saved in Google Drive.';
           setStatusMsg(
             `✅ Success! Documents generated. ${savedLocation}\n` +
-            `${payload.folder} (Case Ref: ${formatCaseReference(selectionMenu, clientCode, caseNo)})\n` +
+            `${payload.folder} (Client: ${clientCode} · Case #${caseNo})\n` +
             `Applicant: ${payload.appName} | Status: ${payload.status}\n` +
             (payload.trackingId ? `Tracking ID: ${payload.trackingId}` : '')
           );
@@ -622,34 +535,34 @@ export default function TrademarkApplicationPage() {
           setStatusType('info');
           setGenerationPending(true);
           const savedStatus = recordSavedToSupabase
-            ? `✅ CASE SAVED IN SUPABASE DATABASE!\nRecord "${payload.folder}" (#${formatCaseReference(selectionMenu, clientCode, caseNo)}) is stored in Supabase.`
+            ? `✅ CASE SAVED IN SUPABASE DATABASE!\nRecord "${payload.folder}" (#${clientCode}-${selectionMenu}-${caseNo}) is stored in Supabase.`
             : retryGeneration && lastSavedToAppsScript
-              ? `⚠ CASE NOT FOUND IN SUPABASE.\nRecord "${payload.folder}" (#${formatCaseReference(selectionMenu, clientCode, caseNo)}) cannot be retried as a Supabase case.`
-              : `⚠ CASE NOT SAVED IN SUPABASE.\nRecord "${payload.folder}" (#${formatCaseReference(selectionMenu, clientCode, caseNo)}) was not saved to the system of record.`;
+              ? `⚠ CASE NOT FOUND IN SUPABASE.\nRecord "${payload.folder}" (#${clientCode}-${selectionMenu}-${caseNo}) cannot be retried as a Supabase case.`
+              : `⚠ CASE NOT SAVED IN SUPABASE.\nRecord "${payload.folder}" (#${clientCode}-${selectionMenu}-${caseNo}) was not saved to the system of record.`;
           setStatusMsg(
             `${savedStatus}\n` +
             `Note on Document Generation: ${errMsg}.` +
-            (isBackendAuth ? '\nCheck the Apps Script property and Vercel backend token are identical.' : '')
+            (isBackendAuth ? '\nCheck that APPS_SCRIPT_RECORDS_TOKEN matches the Apps Script RECORDS_ACCESS_TOKEN property.' : '')
           );
           notifyResult(recordSavedToSupabase || (retryGeneration && lastSavedToAppsScript), recordSavedToSupabase || (retryGeneration && lastSavedToAppsScript)
-            ? 'Case saved in database. Apps Script doc generation pending.'
-            : 'Case is only in this browser. Apps Script doc generation pending.');
+            ? 'Case saved in Supabase. Apps Script doc generation pending.'
+            : 'Case could not be saved in Supabase. Apps Script doc generation pending.');
         }
       } catch (scriptErr: any) {
         setStatusType('info');
         setGenerationPending(true);
         const savedStatus = recordSavedToSupabase
-          ? `✅ CASE SAVED IN SUPABASE DATABASE!\nRecord "${payload.folder}" (#${formatCaseReference(selectionMenu, clientCode, caseNo)}) is safely saved.`
+          ? `✅ CASE SAVED IN SUPABASE DATABASE!\nRecord "${payload.folder}" (#${clientCode}-${selectionMenu}-${caseNo}) is safely saved.`
           : retryGeneration && lastSavedToAppsScript
-            ? `⚠ CASE NOT FOUND IN SUPABASE.\nRecord "${payload.folder}" (#${formatCaseReference(selectionMenu, clientCode, caseNo)}) cannot be retried as a Supabase case.`
-            : `⚠ CASE NOT SAVED IN SUPABASE.\nRecord "${payload.folder}" (#${formatCaseReference(selectionMenu, clientCode, caseNo)}) was not saved to the system of record.`;
+            ? `⚠ CASE NOT FOUND IN SUPABASE.\nRecord "${payload.folder}" (#${clientCode}-${selectionMenu}-${caseNo}) cannot be retried as a Supabase case.`
+            : `⚠ CASE NOT SAVED IN SUPABASE.\nRecord "${payload.folder}" (#${clientCode}-${selectionMenu}-${caseNo}) was not saved to the system of record.`;
         setStatusMsg(
           `${savedStatus}\n` +
           `Apps Script doc generation note: ${scriptErr.message || 'Service unavailable'}.`
         );
         notifyResult(recordSavedToSupabase || (retryGeneration && lastSavedToAppsScript), recordSavedToSupabase || (retryGeneration && lastSavedToAppsScript)
-          ? 'Case saved in database.'
-          : 'Case is only in this browser.');
+          ? 'Case saved in Supabase.'
+          : 'Case could not be saved in Supabase.');
       }
     } catch (err: any) {
       clearInterval(progressTimerRef.current as NodeJS.Timeout);
@@ -678,7 +591,7 @@ export default function TrademarkApplicationPage() {
     setYear('2023');
     setAppTrade('');
     setAppAdd('');
-    setStatus('GENERATING APPLICATION');
+    setStatus('PENDING');
     setTrackingId('');
     setNoImg('[TEXT HERE]');
     setPreviewSrc(null);
@@ -695,7 +608,7 @@ export default function TrademarkApplicationPage() {
 
       <div className="max-w-[880px] w-full mx-auto p-4 sm:p-7 pb-16 flex-1">
         <div className="flex items-center justify-between mb-5 flex-wrap gap-3">
-          <h1 className="font-['Bebas_Neue'] text-[1.9rem] tracking-[1px]">Case Generator</h1>
+          <h1 className="font-['Bebas_Neue'] text-[1.9rem] tracking-[1px]">Trademark Case Generator (MailMerge)</h1>
           <div className="flex gap-2.5 flex-wrap">
             <Link href="/clients" className="font-['DM_Mono',monospace] text-[0.72rem] tracking-[1px] py-2 px-3.5 bg-[#FAF6EE] border-[2.5px] border-[#0C0C0C] rounded-[6px] shadow-[3px_3px_0_#0C0C0C] no-underline text-[#0C0C0C]">
               Manage Clients
@@ -753,7 +666,7 @@ export default function TrademarkApplicationPage() {
                   <option value="">-- SELECT CLIENT TO AUTO-FETCH DETAILS --</option>
                   {savedClients.map(c => (
                     <option key={c.id} value={c.id}>
-                      [{c.client_prefix || 'PREFIX NEEDED'}-{String(c.client_code).padStart(3, '0')}] {c.client_name} — {c.trading_as || c.address}
+                      [{c.client_code}] {c.client_name} — {c.trading_as || c.address}
                     </option>
                   ))}
                 </select>
@@ -780,21 +693,15 @@ export default function TrademarkApplicationPage() {
                     Selection Menu <span className="text-[#C94A00]">*</span>
                   </label>
                   <select
-                    required
                     value={selectionMenu}
-                    disabled={seriesLoading || !!seriesLoadError || (seriesOptions.every(item => !item.is_active) && !generationPending)}
-                    onChange={e => {
-                      handleSeriesChange(e.target.value);
-                      void refreshCaseNumber(clientCode, e.target.value);
-                    }}
-                    className="w-full p-2.5 border-[2.5px] border-[#0C0C0C] bg-[#FAF6EE] font-['Space_Grotesk'] text-[0.9rem] uppercase rounded-[4px] font-bold disabled:opacity-60"
+                    onChange={e => setSelectionMenu(e.target.value)}
+                    className="w-full p-2.5 border-[2.5px] border-[#0C0C0C] bg-[#FAF6EE] font-['Space_Grotesk'] text-[0.9rem] uppercase rounded-[4px] cursor-pointer font-bold"
                   >
-                    {seriesLoading && <option value={selectionMenu}>Loading shared series…</option>}
-                    {!seriesLoading && seriesOptions.filter(item => item.is_active || (generationPending && item.series_code === selectionMenu)).map(item => (
-                      <option key={item.id} value={item.series_code}>{item.series_code}{item.is_active ? '' : ' (inactive — existing case)'}</option>
-                    ))}
+                    <option value="X">X — Option X</option>
+                    <option value="A">A — Option A</option>
+                    <option value="N">N — Option N</option>
+                    <option value="B">B — Option B</option>
                   </select>
-                  {seriesLoadError && <p role="alert" className="mt-1 text-xs font-semibold text-red-700">{seriesLoadError}</p>}
                 </div>
                 <div>
                   <label className="block font-['DM_Mono',monospace] text-[0.75rem] mb-1 font-bold">
@@ -806,11 +713,7 @@ export default function TrademarkApplicationPage() {
                     maxLength={3}
                     placeholder="646"
                     value={clientCode}
-                    onChange={e => {
-                      const code = e.target.value.replace(/\D/g, '').slice(0, 3);
-                      setClientCode(code);
-                      if (code.length === 3 && /^[A-Z][A-Z0-9]{0,7}$/.test(selectionMenu)) void refreshCaseNumber(code, selectionMenu);
-                    }}
+                    onChange={e => setClientCode(e.target.value.replace(/\D/g, '').slice(0, 3))}
                     className="w-full p-2.5 border-[2.5px] border-[#0C0C0C] bg-[#FAF6EE] font-['Space_Grotesk'] text-[0.9rem] uppercase rounded-[4px]"
                   />
                 </div>
@@ -828,9 +731,6 @@ export default function TrademarkApplicationPage() {
                     className="w-full p-2.5 border-[2.5px] border-[#0C0C0C] bg-[#E8DFC7] font-['Space_Grotesk'] text-[0.9rem] uppercase rounded-[4px] font-bold"
                   />
                 </div>
-              </div>
-              <div className="mt-3 text-sm font-['DM_Mono',monospace] text-[#0C0C0C]">
-                Case Reference Preview: <strong className="text-[#C94A00]">{formatCaseReference(selectionMenu, clientCode, caseNo) || '—'}</strong>
               </div>
             </div>
 
@@ -1135,7 +1035,6 @@ export default function TrademarkApplicationPage() {
                     height={128}
                     className="mt-3 max-h-32 mx-auto border-2 border-[#0C0C0C] bg-white object-contain"
                     referrerPolicy="no-referrer"
-                    unoptimized
                   />
                 )}
               </div>
@@ -1179,7 +1078,7 @@ export default function TrademarkApplicationPage() {
             <div className="flex gap-4">
               <button
                 type="submit"
-                disabled={submitting || seriesLoading || !!seriesLoadError || (!generationPending && seriesOptions.every(item => !item.is_active))}
+                disabled={submitting}
                 className="font-['DM_Mono',monospace] text-[0.9rem] font-bold tracking-[1px] uppercase py-3.5 px-6 bg-[#C94A00] text-white border-[2.5px] border-[#0C0C0C] rounded-[6px] shadow-[5px_5px_0_#0C0C0C] cursor-pointer hover:translate-x-[-2px] hover:translate-y-[-2px] hover:shadow-[7px_7px_0_#0C0C0C] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none disabled:opacity-50"
               >
                 {submitting ? 'Saving & Generating Case...' : '⚡ Generate & Save Case Documents'}
@@ -1302,7 +1201,7 @@ export default function TrademarkApplicationPage() {
 
               {/* Status Note */}
               <div className="bg-[#d1fae5] border-2 border-[#0C0C0C] p-3 rounded-[4px] mb-4 text-[0.85rem] font-['Space_Grotesk']">
-                <strong className="text-[#065f46] font-bold">Good news:</strong> Your case <strong>{lastSavedFolder || folder || 'Trademark Case'}</strong> (Client {clientCode} · Case #{caseNo}) has a copy saved in this browser. You can view it in this browser&apos;s Records Dashboard.
+                <strong className="text-[#065f46] font-bold">Good news:</strong> Your case <strong>{lastSavedFolder || folder || 'Trademark Case'}</strong> (Client {clientCode} · Case #{caseNo}) is safely stored in Supabase. You can view it anytime in the Records Dashboard.
               </div>
 
               <p className="text-[0.88rem] mb-4 font-['Space_Grotesk'] leading-relaxed">

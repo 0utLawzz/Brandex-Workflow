@@ -24,6 +24,31 @@ function hasSameOrigin(request: Request): boolean {
   }
 }
 
+const ALLOWED_WORKFLOW_STATUSES = new Set([
+  'PENDING',
+  'IN REVIEW',
+  'APPROVED',
+  'REJECTED',
+  'DISPATCHED',
+  'DELIVERED',
+]);
+
+function isValidSafeProofOrMediaUrl(value: unknown, allowDriveId = false): boolean {
+  if (value === undefined || value === null || value === '') return true;
+  if (typeof value !== 'string') return false;
+  const trimmed = value.trim();
+  if (!trimmed) return true;
+  if (/^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=\s]+$/i.test(trimmed)) return true;
+  if (/^data:application\/pdf;base64,[A-Za-z0-9+/=\s]+$/i.test(trimmed)) return true;
+  if (allowDriveId && /^[-A-Za-z0-9_]{10,128}$/.test(trimmed)) return true;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
 function invalidPayload(message: string, status = 400) {
   return Response.json({ ok: false, error: message }, { status, headers: { 'Cache-Control': 'no-store' } });
 }
@@ -39,7 +64,7 @@ export async function POST(request: Request) {
   let body: Record<string, any>;
   try {
     const length = Number(request.headers.get('content-length') || 0);
-    if (length > 12 * 1024 * 1024) return invalidPayload('Database request is too large.', 413);
+    if (length > 16 * 1024 * 1024) return invalidPayload('Database request is too large.', 413);
     const value: unknown = await request.json();
     if (!value || typeof value !== 'object' || Array.isArray(value)) return invalidPayload('Invalid database request.');
     body = value as Record<string, any>;
@@ -111,15 +136,29 @@ export async function POST(request: Request) {
         result = await supabaseDB.getClients();
         break;
       case 'addRecord':
-        if (!body.record || typeof body.record !== 'object') return invalidPayload('A case record is required.');
+        if (!body.record || typeof body.record !== 'object' || Array.isArray(body.record)) return invalidPayload('A case record is required.');
+        if (!isValidSafeProofOrMediaUrl(body.record.img, true) ||
+            !isValidSafeProofOrMediaUrl(body.record.dispatchedImage) ||
+            !isValidSafeProofOrMediaUrl(body.record.receiptImage)) {
+          return invalidPayload('Case attachments must use PNG, JPEG, WEBP, GIF, PDF, or HTTPS URLs.');
+        }
         result = await supabaseDB.addRecord(body.record);
         break;
       case 'importRecords':
-        if (!Array.isArray(body.records)) return invalidPayload('A case list is required.');
+        if (!Array.isArray(body.records) || body.records.length > 5000 || body.records.some((r: unknown) => !r || typeof r !== 'object' || Array.isArray(r))) {
+          return invalidPayload('Provide a valid list of up to 5,000 case records.');
+        }
         result = await supabaseDB.importRecords(body.records);
         break;
       case 'updateRecord':
-        if (!Number.isSafeInteger(Number(body.id)) || !body.updates || typeof body.updates !== 'object') return invalidPayload('A valid case ID and updates are required.');
+        if (!Number.isSafeInteger(Number(body.id)) || Number(body.id) < 1 || !body.updates || typeof body.updates !== 'object' || Array.isArray(body.updates)) {
+          return invalidPayload('A valid case ID and updates are required.');
+        }
+        if (!isValidSafeProofOrMediaUrl(body.updates.img, true) ||
+            !isValidSafeProofOrMediaUrl(body.updates.dispatchedImage) ||
+            !isValidSafeProofOrMediaUrl(body.updates.receiptImage)) {
+          return invalidPayload('Uploaded receipts and logos must be PNG, JPEG, WEBP, GIF, PDF, or HTTPS URLs.');
+        }
         result = await supabaseDB.updateRecord(Number(body.id), body.updates);
         break;
       case 'updateRecordWithHistory':
@@ -127,31 +166,54 @@ export async function POST(request: Request) {
         result = await supabaseDB.updateRecordWithHistory(Number(body.id), body.updates, body.auditNote);
         break;
       case 'deleteRecord':
-        if (!Number.isSafeInteger(Number(body.id))) return invalidPayload('A valid case ID is required.');
+        if (!Number.isSafeInteger(Number(body.id)) || Number(body.id) < 1) return invalidPayload('A valid case ID is required.');
         result = await supabaseDB.deleteRecord(Number(body.id));
         break;
-      case 'bulkUpdateStatus':
-        if (!Array.isArray(body.ids) || !body.ids.every((id: unknown) => Number.isSafeInteger(Number(id))) || typeof body.newStatus !== 'string') return invalidPayload('A valid case selection and workflow status are required.');
-        result = await supabaseDB.bulkUpdateStatus(body.ids.map(Number), body.newStatus, body.auditNote, body.meta);
+      case 'bulkUpdateStatus': {
+        if (!Array.isArray(body.ids) || body.ids.length < 1 || body.ids.length > 100 ||
+            !body.ids.every((id: unknown) => Number.isSafeInteger(Number(id)) && Number(id) > 0) ||
+            typeof body.newStatus !== 'string') {
+          return invalidPayload('Select 1 to 100 valid cases and a workflow status.');
+        }
+        const normalizedStatus = body.newStatus.trim().toUpperCase();
+        if (!ALLOWED_WORKFLOW_STATUSES.has(normalizedStatus)) {
+          return invalidPayload('Invalid workflow status.');
+        }
+        if (body.meta !== undefined && (typeof body.meta !== 'object' || body.meta === null || Array.isArray(body.meta))) {
+          return invalidPayload('Invalid status metadata.');
+        }
+        if (body.meta && (!isValidSafeProofOrMediaUrl(body.meta.dispatchedImage) || !isValidSafeProofOrMediaUrl(body.meta.receiptImage))) {
+          return invalidPayload('Proof attachments must be PNG, JPEG, WEBP, GIF, PDF, or HTTPS URLs.');
+        }
+        result = await supabaseDB.bulkUpdateStatus(body.ids.map(Number), normalizedStatus, body.auditNote, body.meta);
         break;
+      }
       case 'bulkAssignClient':
-        if (!Array.isArray(body.ids) || !body.ids.every((id: unknown) => Number.isSafeInteger(Number(id))) || !body.clientProfile || typeof body.clientProfile !== 'object') return invalidPayload('A valid case selection and client are required.');
+        if (!Array.isArray(body.ids) || body.ids.length < 1 || body.ids.length > 100 ||
+            !body.ids.every((id: unknown) => Number.isSafeInteger(Number(id)) && Number(id) > 0) ||
+            !body.clientProfile || typeof body.clientProfile !== 'object' || Array.isArray(body.clientProfile)) {
+          return invalidPayload('Select 1 to 100 valid cases and a valid client.');
+        }
         result = await supabaseDB.bulkAssignClient(body.ids.map(Number), body.clientProfile);
         break;
       case 'addClient':
-        if (!body.client || typeof body.client !== 'object') return invalidPayload('A client profile is required.');
+        if (!body.client || typeof body.client !== 'object' || Array.isArray(body.client)) return invalidPayload('A client profile is required.');
         result = await supabaseDB.addClient(body.client);
         break;
       case 'importClients':
-        if (!Array.isArray(body.clients)) return invalidPayload('A client list is required.');
+        if (!Array.isArray(body.clients) || body.clients.length > 5000 || body.clients.some((c: unknown) => !c || typeof c !== 'object' || Array.isArray(c))) {
+          return invalidPayload('Provide a valid list of up to 5,000 client profiles.');
+        }
         result = await supabaseDB.importClients(body.clients);
         break;
       case 'updateClient':
-        if (!Number.isSafeInteger(Number(body.id)) || !body.updates || typeof body.updates !== 'object') return invalidPayload('A valid client ID and updates are required.');
+        if (!Number.isSafeInteger(Number(body.id)) || Number(body.id) < 1 || !body.updates || typeof body.updates !== 'object' || Array.isArray(body.updates)) {
+          return invalidPayload('A valid client ID and updates are required.');
+        }
         result = await supabaseDB.updateClient(Number(body.id), body.updates);
         break;
       case 'deleteClient':
-        if (!Number.isSafeInteger(Number(body.id))) return invalidPayload('A valid client ID is required.');
+        if (!Number.isSafeInteger(Number(body.id)) || Number(body.id) < 1) return invalidPayload('A valid client ID is required.');
         result = await supabaseDB.deleteClient(Number(body.id));
         break;
       case 'getDocumentReferences':
@@ -159,15 +221,19 @@ export async function POST(request: Request) {
         result = await supabaseDB.getDocumentReferences(Number(body.recordId));
         break;
       case 'getHistory':
-        if (!Number.isSafeInteger(Number(body.recordId))) return invalidPayload('A valid case ID is required.');
+        if (!Number.isSafeInteger(Number(body.recordId)) || Number(body.recordId) < 1) return invalidPayload('A valid case ID is required.');
         result = await supabaseDB.getHistory(Number(body.recordId));
         break;
       case 'addHistory':
-        if (!Number.isSafeInteger(Number(body.recordId)) || typeof body.status !== 'string' || typeof body.notes !== 'string') return invalidPayload('A valid history entry is required.');
+        if (!Number.isSafeInteger(Number(body.recordId)) || Number(body.recordId) < 1 || typeof body.status !== 'string' || typeof body.notes !== 'string') {
+          return invalidPayload('A valid history entry is required.');
+        }
         result = await supabaseDB.addHistory(Number(body.recordId), body.status, body.notes);
         break;
       case 'saveDocumentReferences':
-        if (!Array.isArray(body.documents) || !body.documents.every((document: any) => document && typeof document === 'object' && Number.isSafeInteger(Number(document.record_id)))) return invalidPayload('Valid document references are required.');
+        if (!Array.isArray(body.documents) || !body.documents.every((document: any) => document && typeof document === 'object' && !Array.isArray(document) && Number.isSafeInteger(Number(document.record_id)) && Number(document.record_id) >= 1)) {
+          return invalidPayload('Valid document references are required.');
+        }
         result = await supabaseDB.saveDocumentReferences(body.documents);
         break;
       case 'getBackupSnapshot':

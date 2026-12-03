@@ -5,40 +5,29 @@ import Link from 'next/link';
 import Image from 'next/image';
 import Navbar from '@/app/components/Navbar';
 import Footer from '@/app/components/Footer';
-import { RecordItem, ClientProfile, DocumentAttachment } from '@/lib/standalone-db';
+import { standaloneDB, RecordItem, ClientProfile } from '@/lib/standalone-db';
 import { supabaseDB } from '@/lib/supabase-db';
-import { CASE_STAGE_OPTIONS } from '@/lib/data';
-import { formatCaseReference, toDateInputValue } from '@/lib/case-reference';
-import { validateWorkflowTransition } from '@/lib/case-workflow';
-import { buildCaseEditUpdates, getInlineAssetBytes, MAX_INLINE_ASSET_BYTES } from '@/lib/case-edit-payload';
-import { readWorkspacePreferences, saveWorkspacePreferences } from '@/lib/workspace-preferences';
 import {
   CheckSquare,
   Square,
   Download,
   Upload,
   Filter,
-  BarChart3,
   RefreshCw,
   X,
   Plus,
-  ArrowRight,
   HelpCircle,
   Settings,
   Check,
   Truck,
   PackageCheck,
   FileText,
-  UserCheck,
   Building2,
-  Calendar,
   Pencil,
   Trash2,
-  Database,
   Receipt,
   Eye,
-  Paperclip,
-  ExternalLink,
+  FileSpreadsheet
 } from 'lucide-react';
 
 // Highlight query matches in text
@@ -86,12 +75,28 @@ function formatClassPure(c?: string | number) {
   return digits || String(c);
 }
 
+const MAX_PROOF_BYTES = 10 * 1024 * 1024;
+const ALLOWED_IMAGE_MIME_TYPES = new Set(['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/gif']);
+const ALLOWED_PROOF_MIME_TYPES = new Set([...ALLOWED_IMAGE_MIME_TYPES, 'application/pdf']);
+
+function isSafeProofUrl(url?: string): boolean {
+  if (!url) return false;
+  const trimmed = url.trim();
+  if (/^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=\s]+$/i.test(trimmed)) return true;
+  if (/^data:application\/pdf;base64,[A-Za-z0-9+/=\s]+$/i.test(trimmed)) return true;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
 export default function RecordsPage() {
   const [allRecords, setAllRecords] = useState<RecordItem[]>([]);
   const [savedClients, setSavedClients] = useState<ClientProfile[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
-  const [dbSource, setDbSource] = useState<'supabase' | 'local'>('supabase');
 
   // 1. Default status is "PENDING & IN REVIEW"
   const [filterStatus, setFilterStatus] = useState<string>('PENDING_IN_REVIEW');
@@ -112,6 +117,7 @@ export default function RecordsPage() {
   // Floating Action Button & Modals
   const [fabOpen, setFabOpen] = useState(false);
   const [helpModalOpen, setHelpModalOpen] = useState(false);
+  const [settingsModalOpen, setSettingsModalOpen] = useState(false);
 
   // Workflow Stage Transition Modals
   // Approved/Rejected modal
@@ -178,45 +184,27 @@ export default function RecordsPage() {
 
   // Edit Single Record Modal
   const [editingRecord, setEditingRecord] = useState<RecordItem | null>(null);
-  const [originalEditingRecord, setOriginalEditingRecord] = useState<RecordItem | null>(null);
   const [savingRecord, setSavingRecord] = useState(false);
-  const [editingDocuments, setEditingDocuments] = useState<DocumentAttachment[]>([]);
-  const [loadingEditingDocuments, setLoadingEditingDocuments] = useState(false);
-  const [newDocumentName, setNewDocumentName] = useState('');
-  const [newDocumentUrl, setNewDocumentUrl] = useState('');
+
+  // Delete Record Confirmation Modal
+  const [deleteConfirm, setDeleteConfirm] = useState<{ id: number; name: string } | null>(null);
+  const [deletingRecord, setDeletingRecord] = useState(false);
 
   // File input refs
+  const csvFileInputRef = useRef<HTMLInputElement>(null);
   const receiptImgInputRef = useRef<HTMLInputElement>(null);
   const dispatchDocInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    setNewDocumentName('');
-    setNewDocumentUrl('');
-    if (!editingRecord?.id) { setEditingDocuments([]); return; }
-    let active = true;
-    setLoadingEditingDocuments(true);
-    supabaseDB.getDocumentReferences(editingRecord.id)
-      .then(documents => { if (active) setEditingDocuments(documents); })
-      .catch(error => { if (active) setErrorMsg(error instanceof Error ? error.message : 'Case attachments could not be loaded.'); })
-      .finally(() => { if (active) setLoadingEditingDocuments(false); });
-    return () => { active = false; };
-  }, [editingRecord?.id]);
-
-  useEffect(() => {
-    const preferences = readWorkspacePreferences();
-    setPageSize(preferences.pageSize);
-    setShowCharts(preferences.showLawFirmWidget);
     loadAllRecords();
   }, []);
 
   const loadAllRecords = async () => {
     setLoading(true);
-    setErrorMsg('');
     try {
       const recordsResult = await supabaseDB.getRecords();
       const clientsResult = await supabaseDB.getClients();
       setSavedClients(clientsResult.clients);
-      setDbSource(recordsResult.source);
 
       if (recordsResult.error) throw new Error(`Supabase records could not be loaded: ${recordsResult.error}`);
       setAllRecords(recordsResult.records);
@@ -274,8 +262,12 @@ export default function RecordsPage() {
 
       // Default Status Filter: PENDING & IN REVIEW
       if (st === 'PENDING_IN_REVIEW') {
-        const isPendingOrReview = recordStatus.includes('PENDING') || recordStatus.includes('REVIEW') || recordStatus.includes('GENERATING');
+        const isPendingOrReview = recordStatus.includes('PENDING') || recordStatus.includes('REVIEW');
         if (!isPendingOrReview) return false;
+      } else if (st === 'APPROVED_OR_REJECTED') {
+        if (!recordStatus.includes('APPROVED') && !recordStatus.includes('REJECT')) return false;
+      } else if (st === 'DISPATCHED_OR_DELIVERED') {
+        if (!recordStatus.includes('DISPATCHED') && !recordStatus.includes('DELIVERED')) return false;
       } else if (st && st !== 'ALL') {
         if (!recordStatus.includes(st)) return false;
       }
@@ -362,10 +354,11 @@ export default function RecordsPage() {
 
   // Pagination
   const totalPages = Math.max(1, Math.ceil(filteredAndSortedRecords.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
   const pageRecords = useMemo(() => {
-    const start = (currentPage - 1) * pageSize;
+    const start = (safePage - 1) * pageSize;
     return filteredAndSortedRecords.slice(start, start + pageSize);
-  }, [filteredAndSortedRecords, currentPage, pageSize]);
+  }, [filteredAndSortedRecords, safePage, pageSize]);
 
   // Bulk Selection Helpers
   const isAllCurrentSelected = pageRecords.length > 0 && pageRecords.every(r => selectedIds.includes(r.id));
@@ -382,6 +375,74 @@ export default function RecordsPage() {
 
   const toggleSelectRow = (id: number) => {
     setSelectedIds(prev => prev.includes(id) ? prev.filter(i => i !== id) : [...prev, id]);
+  };
+
+  // CSV Export & Import Handlers
+  const handleExportCSV = async () => {
+    const recordsResult = await supabaseDB.getRecords();
+    if (recordsResult.error) {
+      setErrorMsg(`CSV export stopped because the records could not be read: ${recordsResult.error}`);
+      return;
+    }
+    const csvContent = standaloneDB.exportRecordsCSV(recordsResult.records);
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', `Brandex_Records_${new Date().toISOString().slice(0, 10)}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    setBulkNotice('✓ Exported all records to CSV successfully.');
+    setTimeout(() => setBulkNotice(null), 4000);
+  };
+
+  const handleDownloadSampleCSV = () => {
+    const csvContent = standaloneDB.generateSampleRecordsCSV();
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', 'sample_brandex_records.csv');
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    setBulkNotice('✓ Downloaded sample demo CSV template with realistic cases.');
+    setTimeout(() => setBulkNotice(null), 4000);
+  };
+
+  const handleImportCSVClick = () => {
+    csvFileInputRef.current?.click();
+  };
+
+  const handleCSVFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = async (event) => {
+      const content = event.target?.result as string;
+      if (content) {
+        const result = standaloneDB.importRecordsCSV(content, false);
+        if (result.success) {
+          try {
+            const importedCount = await supabaseDB.importRecords((result.records || []).map(({ id: _id, ...record }) => record));
+            await loadAllRecords();
+            setBulkNotice(`✓ Successfully imported ${importedCount} cases from CSV`);
+          } catch (err: any) {
+            await loadAllRecords();
+            setErrorMsg(err.message || 'Failed to save imported cases');
+          }
+        } else {
+          setErrorMsg(result.message);
+        }
+        setTimeout(() => setBulkNotice(null), 5000);
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
   };
 
   // Bulk Reassign to Saved Client
@@ -427,12 +488,7 @@ export default function RecordsPage() {
   // Stage Transition Triggers:
   // Rules are: Pending / In Review > Approved / Rejected > Dispatched > Delivered
   const handleOpenStageTransition = (record: RecordItem, targetStage: string) => {
-    const current = (record.status || '').toUpperCase();
-
     if (targetStage === 'APPROVED_OR_REJECTED') {
-      const approved = validateWorkflowTransition(current, 'APPROVED');
-      const rejected = validateWorkflowTransition(current, 'REJECTED');
-      if (!approved.valid && !rejected.valid) { setErrorMsg(approved.error || rejected.error || 'This case cannot be advanced from its current status.'); return; }
       setApproveRejectModal({
         open: true,
         record,
@@ -440,7 +496,6 @@ export default function RecordsPage() {
         notes: ''
       });
     } else if (targetStage === 'DISPATCHED') {
-      if (current !== 'APPROVED') { setErrorMsg('Only APPROVED cases can be dispatched.'); return; }
       setDispatchModal({
         open: true,
         record,
@@ -452,7 +507,6 @@ export default function RecordsPage() {
         dispatchedDocType: record.dispatchedDocType || ''
       });
     } else if (targetStage === 'DELIVERED') {
-      if (current !== 'DISPATCHED') { setErrorMsg('Only DISPATCHED cases can be marked delivered.'); return; }
       setDeliveredModal({
         open: true,
         record,
@@ -470,8 +524,10 @@ export default function RecordsPage() {
       const r = approveRejectModal.record;
       await supabaseDB.updateRecord(r.id, {
         status: approveRejectModal.decision,
+        filingProcess: approveRejectModal.decision,
         notes: approveRejectModal.notes ? `${r.notes || ''} [Decision: ${approveRejectModal.notes}]` : r.notes
       });
+      await supabaseDB.addHistory(r.id, approveRejectModal.decision, approveRejectModal.notes || `Case marked as ${approveRejectModal.decision}`);
       setBulkNotice(`✓ Case ${r.folder} marked as ${approveRejectModal.decision}`);
     } else if (approveRejectModal.isBulk && selectedIds.length > 0) {
       await supabaseDB.bulkUpdateStatus(selectedIds, approveRejectModal.decision, approveRejectModal.notes || `Bulk marked as ${approveRejectModal.decision}`);
@@ -488,11 +544,17 @@ export default function RecordsPage() {
 
   // Submit Dispatch Details (Including courier tracking and proof of sending)
   const handleSaveDispatch = async () => {
+    if (!dispatchModal.date.trim()) {
+      setErrorMsg('Please enter the dispatched date before saving.');
+      return;
+    }
+    setErrorMsg('');
     try {
     if (dispatchModal.record) {
       const r = dispatchModal.record;
       await supabaseDB.updateRecord(r.id, {
         status: 'DISPATCHED',
+        filingProcess: 'DISPATCHED',
         dispatchedDate: dispatchModal.date,
         dispatchedNote: dispatchModal.note,
         trackingId: dispatchModal.trackingId || r.trackingId,
@@ -500,12 +562,16 @@ export default function RecordsPage() {
         dispatchedDocName: dispatchModal.dispatchedDocName,
         dispatchedDocType: dispatchModal.dispatchedDocType
       });
+      await supabaseDB.addHistory(
+        r.id,
+        'DISPATCHED',
+        `Dispatched on ${dispatchModal.date}. Trk: ${dispatchModal.trackingId || 'N/A'}. ${dispatchModal.note || ''}${dispatchModal.dispatchedImage ? ' [Receipt / Proof of Sending Attached]' : ''}`
+      );
       setBulkNotice(`✓ Case ${r.folder} marked as DISPATCHED.`);
     } else if (dispatchModal.isBulk && selectedIds.length > 0) {
       await supabaseDB.bulkUpdateStatus(selectedIds, 'DISPATCHED', `Bulk dispatched on ${dispatchModal.date}. ${dispatchModal.note}`, {
         dispatchedDate: dispatchModal.date,
         dispatchedNote: dispatchModal.note,
-        trackingId: dispatchModal.trackingId,
         dispatchedImage: dispatchModal.dispatchedImage,
         dispatchedDocName: dispatchModal.dispatchedDocName,
         dispatchedDocType: dispatchModal.dispatchedDocType
@@ -531,15 +597,22 @@ export default function RecordsPage() {
 
   // Submit Delivered Details
   const handleSaveDelivered = async () => {
+    if (!deliveredModal.date.trim() || !deliveredModal.receiverName.trim()) {
+      setErrorMsg('Please enter both delivered date and receiver name.');
+      return;
+    }
+    setErrorMsg('');
     try {
     if (deliveredModal.record) {
       const r = deliveredModal.record;
       await supabaseDB.updateRecord(r.id, {
         status: 'DELIVERED',
+        filingProcess: 'DELIVERED',
         deliveredDate: deliveredModal.date,
         receiverName: deliveredModal.receiverName,
         receiptImage: deliveredModal.receiptImage
       });
+      await supabaseDB.addHistory(r.id, 'DELIVERED', `Delivered on ${deliveredModal.date} to receiver: ${deliveredModal.receiverName}`);
       setBulkNotice(`✓ Case ${r.folder} marked as DELIVERED to ${deliveredModal.receiverName}`);
     } else if (deliveredModal.isBulk && selectedIds.length > 0) {
       await supabaseDB.bulkUpdateStatus(selectedIds, 'DELIVERED', `Bulk delivered on ${deliveredModal.date}. Receiver: ${deliveredModal.receiverName}`, {
@@ -562,7 +635,16 @@ export default function RecordsPage() {
   const handleReceiptImgUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (!file.type.startsWith('image/') || file.size > MAX_INLINE_ASSET_BYTES) { setErrorMsg('Delivery receipt must be an image no larger than 8 MB.'); e.target.value = ''; return; }
+    if (!ALLOWED_IMAGE_MIME_TYPES.has(file.type)) {
+      setErrorMsg('Delivery receipt must be a PNG, JPEG, WEBP, or GIF image.');
+      e.target.value = '';
+      return;
+    }
+    if (file.size > MAX_PROOF_BYTES) {
+      setErrorMsg('Delivery receipt image must be 10 MB or smaller.');
+      e.target.value = '';
+      return;
+    }
     const reader = new FileReader();
     reader.onload = (ev) => {
       setDeliveredModal(prev => ({ ...prev, receiptImage: ev.target?.result as string }));
@@ -576,8 +658,15 @@ export default function RecordsPage() {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (file.size > MAX_INLINE_ASSET_BYTES) {
-      alert('Proof file size exceeds 8 MB limit.');
+    const isPdf = file.type === 'application/pdf' || (!file.type && file.name.toLowerCase().endsWith('.pdf'));
+    if (!ALLOWED_PROOF_MIME_TYPES.has(file.type) && !isPdf) {
+      setErrorMsg('Dispatch proof must be a PNG, JPEG, WEBP, GIF, or PDF file.');
+      e.target.value = '';
+      return;
+    }
+    if (file.size > MAX_PROOF_BYTES) {
+      setErrorMsg('Dispatch proof file must be 10 MB or smaller.');
+      e.target.value = '';
       return;
     }
 
@@ -595,45 +684,17 @@ export default function RecordsPage() {
     e.target.value = '';
   };
 
-  const handleAddDocumentReference = async () => {
-    if (!editingRecord) return;
-    const name = newDocumentName.trim();
-    const rawUrl = newDocumentUrl.trim();
-    if (!name || !rawUrl) { setErrorMsg('Enter both an attachment name and a secure document URL.'); return; }
-    let parsed: URL;
-    try { parsed = new URL(rawUrl); } catch { setErrorMsg('Enter a valid HTTPS document URL.'); return; }
-    if (parsed.protocol !== 'https:') { setErrorMsg('Only secure HTTPS document links are accepted.'); return; }
-    try {
-      await supabaseDB.saveDocumentReferences([{ record_id: editingRecord.id, file_name: name, file_type: 'application/octet-stream', file_url: parsed.toString() }]);
-      setEditingDocuments(await supabaseDB.getDocumentReferences(editingRecord.id));
-      setNewDocumentName('');
-      setNewDocumentUrl('');
-      setBulkNotice('Attachment link saved. Existing documents were preserved.');
-      setTimeout(() => setBulkNotice(null), 4000);
-    } catch (error) { setErrorMsg(error instanceof Error ? error.message : 'Attachment link could not be saved.'); }
-  };
-
   // Handle single record edit save
   const handleSaveRecord = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingRecord) return;
-    const cnicDigits = String(editingRecord.cnic || '').replace(/\D/g, '');
-    if (cnicDigits && !/^\d{13}$/.test(cnicDigits)) { setErrorMsg('CNIC must contain exactly 13 digits (for example, 35201-1234567-1).'); return; }
     setSavingRecord(true);
     try {
-      const updates = originalEditingRecord
-        ? buildCaseEditUpdates(editingRecord, originalEditingRecord)
-        : editingRecord;
-      if (getInlineAssetBytes(updates) > MAX_INLINE_ASSET_BYTES) {
-        throw new Error('Combined inline images must be 8 MB or smaller.');
-      }
-      if (Object.keys(updates).length > 0) {
-        await supabaseDB.updateRecordWithHistory(editingRecord.id, updates, 'Case metadata edited directly in CMS');
-      }
+      await supabaseDB.updateRecord(editingRecord.id, editingRecord);
+      await supabaseDB.addHistory(editingRecord.id, 'RECORD UPDATED', 'Case metadata edited directly in CMS');
       setBulkNotice(`✓ Updated details for case ${editingRecord.folder}`);
       setEditingRecord(null);
-      setOriginalEditingRecord(null);
-      await loadAllRecords();
+      loadAllRecords();
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to update record');
     } finally {
@@ -642,16 +703,22 @@ export default function RecordsPage() {
     }
   };
 
-  const handleDeleteRecord = async (id: number, name: string) => {
-    if (confirm(`Are you sure you want to delete case "${name}"?`)) {
-      try {
-        await supabaseDB.deleteRecord(id);
-        await loadAllRecords();
-        setBulkNotice(`Case "${name}" removed.`);
-        setTimeout(() => setBulkNotice(null), 4000);
-      } catch (err: any) {
-        setErrorMsg(err.message || 'Failed to delete case');
-      }
+  const handleConfirmDeleteRecord = async () => {
+    if (!deleteConfirm || deletingRecord) return;
+    setDeletingRecord(true);
+    setErrorMsg('');
+    try {
+      await supabaseDB.deleteRecord(deleteConfirm.id);
+      setSelectedIds(prev => prev.filter(id => id !== deleteConfirm.id));
+      const deletedName = deleteConfirm.name;
+      setDeleteConfirm(null);
+      await loadAllRecords();
+      setBulkNotice(`Case "${deletedName}" removed.`);
+      setTimeout(() => setBulkNotice(null), 4000);
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Failed to delete case');
+    } finally {
+      setDeletingRecord(false);
     }
   };
 
@@ -661,7 +728,6 @@ export default function RecordsPage() {
     if (s.includes('DISPATCHED')) return 'bg-[#0284c7] text-white';
     if (s.includes('APPROVED')) return 'bg-[#15803d] text-white';
     if (s.includes('REJECT')) return 'bg-[#dc2626] text-white';
-    if (s.includes('GENERATING')) return 'bg-[#7c3aed] text-white';
     if (s.includes('REVIEW')) return 'bg-[#d97706] text-white';
     return 'bg-[#FAF6EE] text-[#0C0C0C]';
   };
@@ -669,6 +735,15 @@ export default function RecordsPage() {
   return (
     <div className="min-h-screen flex flex-col bg-[#F0E8D0] text-[#0C0C0C] relative">
       <Navbar />
+
+      {/* Hidden CSV File Input */}
+      <input
+        type="file"
+        ref={csvFileInputRef}
+        accept=".csv,text/csv"
+        onChange={handleCSVFileChange}
+        className="hidden"
+      />
 
       {/* Hidden Receipt Image File Input */}
       <input
@@ -706,6 +781,41 @@ export default function RecordsPage() {
           </div>
 
           <div className="flex gap-2.5 flex-wrap items-center">
+            {/* CSV Import, Export & Sample Template */}
+            <button
+              type="button"
+              onClick={handleDownloadSampleCSV}
+              className="flex items-center gap-1.5 font-['DM_Mono',monospace] text-[0.72rem] tracking-[1px] py-2 px-3.5 bg-[#FAF6EE] text-[#0C0C0C] border-[2px] border-[#0C0C0C] rounded-[4px] shadow-[2px_2px_0_#0C0C0C] hover:bg-white cursor-pointer font-bold"
+              title="Download sample CSV template with demo trademark data"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5 text-[#0284c7]" /> Sample CSV
+            </button>
+
+            <button
+              type="button"
+              onClick={handleImportCSVClick}
+              className="flex items-center gap-1.5 font-['DM_Mono',monospace] text-[0.72rem] tracking-[1px] py-2 px-3.5 bg-[#FAF6EE] text-[#0C0C0C] border-[2px] border-[#0C0C0C] rounded-[4px] shadow-[2px_2px_0_#0C0C0C] hover:bg-white cursor-pointer font-bold"
+              title="Import cases from CSV file"
+            >
+              <Upload className="w-3.5 h-3.5 text-[#C94A00]" /> Import CSV
+            </button>
+
+            <button
+              type="button"
+              onClick={handleExportCSV}
+              className="flex items-center gap-1.5 font-['DM_Mono',monospace] text-[0.72rem] tracking-[1px] py-2 px-3.5 bg-[#FAF6EE] text-[#0C0C0C] border-[2px] border-[#0C0C0C] rounded-[4px] shadow-[2px_2px_0_#0C0C0C] hover:bg-white cursor-pointer font-bold"
+              title="Export all cases to CSV"
+            >
+              <Download className="w-3.5 h-3.5 text-[#0D9970]" /> Export CSV
+            </button>
+
+            <Link
+              href="/trademark-application"
+              className="font-['DM_Mono',monospace] text-[0.72rem] tracking-[1px] py-2 px-3.5 bg-[#C94A00] text-white border-[2px] border-[#0C0C0C] rounded-[4px] shadow-[2px_2px_0_#0C0C0C] no-underline font-bold flex items-center gap-1"
+            >
+              <Plus className="w-3.5 h-3.5" /> + New Case
+            </Link>
+
             <button
               onClick={loadAllRecords}
               className="p-2 border-[2px] border-[#0C0C0C] bg-[#FAF6EE] hover:bg-white rounded-[4px] shadow-[2px_2px_0_#0C0C0C] cursor-pointer"
@@ -724,9 +834,8 @@ export default function RecordsPage() {
         )}
 
         {errorMsg && (
-          <div role="alert" className="mb-4 flex flex-col gap-2 rounded-[4px] border-2 border-[#ef4444] bg-[#fee2e2] p-3 text-sm font-semibold text-[#991b1b] sm:flex-row sm:items-center sm:justify-between">
-            <span className="min-w-0 break-words">{errorMsg}</span>
-            <button type="button" onClick={loadAllRecords} disabled={loading} className="shrink-0 rounded border border-[#991b1b] px-3 py-1.5 text-xs font-bold disabled:opacity-50">{loading ? 'Retrying…' : 'Retry'}</button>
+          <div className="p-3 bg-[#fee2e2] border-2 border-[#ef4444] text-[#991b1b] font-['DM_Mono',monospace] text-[0.8rem] rounded-[4px] font-bold mb-4">
+            {errorMsg}
           </div>
         )}
 
@@ -735,7 +844,13 @@ export default function RecordsPage() {
            ========================================================================= */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
           {/* Box 1: Total */}
-          <div className="bg-[#FAF6EE] border-[3px] border-[#0C0C0C] p-4 rounded-[6px] shadow-[4px_4px_0_#0C0C0C]">
+          <div
+            onClick={() => {
+              setFilterStatus('ALL');
+              setCurrentPage(1);
+            }}
+            className={`border-[3px] border-[#0C0C0C] p-4 rounded-[6px] shadow-[4px_4px_0_#0C0C0C] cursor-pointer transition-all ${filterStatus === 'ALL' ? 'bg-[#FFE066]/45' : 'bg-[#FAF6EE] hover:bg-white'}`}
+          >
             <div className="font-['DM_Mono',monospace] text-[0.7rem] font-bold tracking-[1px] text-[#666] uppercase mb-1">
               BOX 01 · TOTAL CASES
             </div>
@@ -743,13 +858,16 @@ export default function RecordsPage() {
               {stats.total}
             </div>
             <div className="font-['DM_Mono',monospace] text-[0.7rem] text-[#0D9970] mt-1 font-bold">
-              ✓ Full Case Sovereignty
+              ✓ Supabase Cloud Database
             </div>
           </div>
 
           {/* Box 2: Pending & In Review (Default) */}
           <div
-            onClick={() => setFilterStatus('PENDING_IN_REVIEW')}
+            onClick={() => {
+              setFilterStatus('PENDING_IN_REVIEW');
+              setCurrentPage(1);
+            }}
             className={`border-[3px] border-[#0C0C0C] p-4 rounded-[6px] shadow-[4px_4px_0_#0C0C0C] cursor-pointer transition-all ${filterStatus === 'PENDING_IN_REVIEW' ? 'bg-[#FFE066]' : 'bg-[#FAF6EE] hover:bg-[#fff9db]'
               }`}
           >
@@ -771,8 +889,11 @@ export default function RecordsPage() {
 
           {/* Box 3: Approved / Rejected */}
           <div
-            onClick={() => setFilterStatus('APPROVED')}
-            className={`border-[3px] border-[#0C0C0C] p-4 rounded-[6px] shadow-[4px_4px_0_#0C0C0C] cursor-pointer transition-all ${filterStatus === 'APPROVED' ? 'bg-[#EBF7F2]' : 'bg-[#FAF6EE] hover:bg-[#f0fbf6]'
+            onClick={() => {
+              setFilterStatus('APPROVED_OR_REJECTED');
+              setCurrentPage(1);
+            }}
+            className={`border-[3px] border-[#0C0C0C] p-4 rounded-[6px] shadow-[4px_4px_0_#0C0C0C] cursor-pointer transition-all ${filterStatus === 'APPROVED_OR_REJECTED' ? 'bg-[#EBF7F2]' : 'bg-[#FAF6EE] hover:bg-[#f0fbf6]'
               }`}
           >
             <div className="font-['DM_Mono',monospace] text-[0.7rem] font-bold tracking-[1px] text-[#666] uppercase mb-1">
@@ -789,8 +910,11 @@ export default function RecordsPage() {
 
           {/* Box 4: Dispatched / Delivered */}
           <div
-            onClick={() => setFilterStatus('DISPATCHED')}
-            className={`border-[3px] border-[#0C0C0C] p-4 rounded-[6px] shadow-[4px_4px_0_#0C0C0C] cursor-pointer transition-all ${filterStatus === 'DISPATCHED' ? 'bg-[#e0f2fe]' : 'bg-[#FAF6EE] hover:bg-[#f0f9ff]'
+            onClick={() => {
+              setFilterStatus('DISPATCHED_OR_DELIVERED');
+              setCurrentPage(1);
+            }}
+            className={`border-[3px] border-[#0C0C0C] p-4 rounded-[6px] shadow-[4px_4px_0_#0C0C0C] cursor-pointer transition-all ${filterStatus === 'DISPATCHED_OR_DELIVERED' ? 'bg-[#e0f2fe]' : 'bg-[#FAF6EE] hover:bg-[#f0f9ff]'
               }`}
           >
             <div className="font-['DM_Mono',monospace] text-[0.7rem] font-bold tracking-[1px] text-[#666] uppercase mb-1">
@@ -835,6 +959,7 @@ export default function RecordsPage() {
                       } else {
                         setSelectedConsultants(prev => [...prev, firmName]);
                       }
+                      setCurrentPage(1);
                     }}
                     className={`p-3 border-2 border-[#0C0C0C] rounded-[4px] cursor-pointer transition-all ${selectedConsultants.includes(firmName)
                         ? 'bg-[#C94A00] text-white shadow-[2px_2px_0_#0C0C0C]'
@@ -875,7 +1000,6 @@ export default function RecordsPage() {
 
               {[
                 { label: 'PENDING & IN REVIEW (Default)', value: 'PENDING_IN_REVIEW' },
-                { label: 'GENERATING APPLICATION', value: 'GENERATING APPLICATION' },
                 { label: 'ALL', value: 'ALL' },
                 { label: 'APPROVED', value: 'APPROVED' },
                 { label: 'REJECTED', value: 'REJECT' },
@@ -927,7 +1051,10 @@ export default function RecordsPage() {
               {selectedConsultants.length > 0 && (
                 <button
                   type="button"
-                  onClick={() => setSelectedConsultants([])}
+                  onClick={() => {
+                    setSelectedConsultants([]);
+                    setCurrentPage(1);
+                  }}
                   className="font-['DM_Mono',monospace] text-[0.65rem] text-[#dc2626] underline cursor-pointer"
                 >
                   Clear Filters
@@ -979,11 +1106,7 @@ export default function RecordsPage() {
 
               <button
                 type="button"
-                onClick={() => {
-                  const nextValue = !showCharts;
-                  setShowCharts(nextValue);
-                  saveWorkspacePreferences({ ...readWorkspacePreferences(), showLawFirmWidget: nextValue });
-                }}
+                onClick={() => setShowCharts(!showCharts)}
                 className="font-['DM_Mono',monospace] text-[0.72rem] font-bold py-2.5 px-3 border-2 border-[#0C0C0C] bg-[#E8DFC7] hover:bg-white rounded-[4px] cursor-pointer"
               >
                 {showCharts ? 'Hide Firm Widget' : 'Show Firm Widget'}
@@ -1089,7 +1212,7 @@ export default function RecordsPage() {
            ========================================================================= */}
         <div className="bg-[#FAF6EE] border-[3px] border-[#0C0C0C] shadow-[5px_5px_0_#0C0C0C] rounded-[6px] overflow-hidden mb-6">
           <div className="overflow-x-auto">
-            <table className="min-w-[760px] w-full border-collapse text-[0.78rem]">
+            <table className="w-full border-collapse text-[0.82rem]">
               <thead>
                 <tr className="bg-[#0C0C0C] text-[#FAF6EE] border-b-2 border-[#0C0C0C]">
                   {/* Col 1: Tickmark Col */}
@@ -1115,7 +1238,12 @@ export default function RecordsPage() {
 
                   {/* Col 3: Case Ref in box of 3 col */}
                   <th className="p-3 text-center font-['DM_Mono',monospace] text-[0.68rem] tracking-[1px] uppercase whitespace-nowrap">
-                    Case Reference
+                    Case Ref [Code | Menu | #]
+                  </th>
+
+                  {/* Col 4: Image Thumbnail */}
+                  <th className="p-3 text-center font-['DM_Mono',monospace] text-[0.68rem] tracking-[1px] uppercase w-14">
+                    Logo
                   </th>
 
                   {/* Col 5: Case Name */}
@@ -1138,6 +1266,21 @@ export default function RecordsPage() {
                     Applicant
                   </th>
 
+                  {/* Col 9: Law Firm Name * */}
+                  <th className="p-3 text-left font-['DM_Mono',monospace] text-[0.68rem] tracking-[1px] uppercase">
+                    Law Firm Name *
+                  </th>
+
+                  {/* Col 10: Dispatched Date (ddd DD-MMM-YYYY) */}
+                  <th className="p-3 text-left font-['DM_Mono',monospace] text-[0.68rem] tracking-[1px] uppercase whitespace-nowrap">
+                    Dispatched Date
+                  </th>
+
+                  {/* Col 11: Delivered Date (DD-MMM-YY + Receiver name) */}
+                  <th className="p-3 text-left font-['DM_Mono',monospace] text-[0.68rem] tracking-[1px] uppercase whitespace-nowrap">
+                    Delivered Date
+                  </th>
+
                   {/* Actions */}
                   <th className="p-3 text-center font-['DM_Mono',monospace] text-[0.68rem] tracking-[1px] uppercase">
                     Actions
@@ -1148,14 +1291,14 @@ export default function RecordsPage() {
               <tbody>
                 {loading ? (
                   <tr>
-                    <td colSpan={8} className="p-12 text-center font-['DM_Mono',monospace]">
+                    <td colSpan={12} className="p-12 text-center font-['DM_Mono',monospace]">
                       <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-[#C94A00]" />
-                      Loading standalone cases...
+                      Loading cases from Supabase...
                     </td>
                   </tr>
                 ) : pageRecords.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="p-12 text-center font-['DM_Mono',monospace] text-[#666]">
+                    <td colSpan={12} className="p-12 text-center font-['DM_Mono',monospace] text-[#666]">
                       No cases match current filter.
                       <div className="mt-2">
                         <button
@@ -1163,7 +1306,9 @@ export default function RecordsPage() {
                           onClick={() => {
                             setFilterStatus('ALL');
                             setSearchQuery('');
+                            setFilterYear('');
                             setSelectedConsultants([]);
+                            setCurrentPage(1);
                           }}
                           className="font-bold underline text-[#C94A00] cursor-pointer"
                         >
@@ -1177,6 +1322,7 @@ export default function RecordsPage() {
                     const isSelected = selectedIds.includes(r.id);
                     const classPure = formatClassPure(r.classNo);
                     const shortDate = formatShortDate(r.date);
+                    const lawFirm = r.lawFirm || r.conName || 'BRANDEX LAW ASSOCIATES';
 
                     return (
                       <tr
@@ -1205,10 +1351,38 @@ export default function RecordsPage() {
                         </td>
 
                         {/* Col 3: Case Ref in box of 3 col */}
-                        <td className="p-2.5 text-center whitespace-nowrap">
-                          <span className="inline-flex px-2 py-1 border border-[#0C0C0C] rounded bg-white font-['DM_Mono',monospace] text-[0.72rem] font-bold text-[#C94A00]">
-                            {formatCaseReference(r.selectionMenu || 'A', r.clientCode || '', r.caseNo || String(idx + 1).padStart(3, '0'))}
-                          </span>
+                        <td className="p-2.5 text-center">
+                          <div className="inline-flex items-center border-[1.5px] border-[#0C0C0C] rounded-[3px] overflow-hidden bg-white shadow-[1px_1px_0_#0C0C0C] font-['DM_Mono',monospace] text-[0.68rem] font-bold">
+                            <span className="px-1.5 py-0.5 bg-[#FAF6EE] text-[#C94A00] border-r border-[#0C0C0C]">
+                              {r.clientCode || '646'}
+                            </span>
+                            <span className="px-1.5 py-0.5 bg-white text-[#0C0C0C] border-r border-[#0C0C0C]">
+                              {r.selectionMenu || 'A'}
+                            </span>
+                            <span className="px-1.5 py-0.5 bg-[#E8DFC7] text-[#0C0C0C]">
+                              {r.caseNo || String(idx + 1).padStart(3, '0')}
+                            </span>
+                          </div>
+                        </td>
+
+                        {/* Col 4: Image Thumbnail */}
+                        <td className="p-2.5 text-center">
+                          {r.img && r.img.startsWith('data:image') ? (
+                            <div className="w-9 h-9 border border-[#0C0C0C] rounded bg-white p-0.5 overflow-hidden mx-auto shadow-[1px_1px_0_#0C0C0C]">
+                              <Image
+                                src={r.img}
+                                alt="Logo"
+                                width={36}
+                                height={36}
+                                className="object-contain w-full h-full"
+                                referrerPolicy="no-referrer"
+                              />
+                            </div>
+                          ) : (
+                            <div className="w-9 h-9 border border-[#0C0C0C] rounded bg-[#E8DFC7] flex items-center justify-center font-['DM_Mono',monospace] text-[0.6rem] font-bold text-[#666] mx-auto shadow-[1px_1px_0_#0C0C0C]">
+                              TM
+                            </div>
+                          )}
                         </td>
 
                         {/* Col 5: Case Name */}
@@ -1228,12 +1402,9 @@ export default function RecordsPage() {
 
                         {/* Col 7: Workflow Stage */}
                         <td className="p-2.5 text-center whitespace-nowrap">
-                          <div className="flex flex-col items-center gap-1">
-                            <span className={`inline-block font-['DM_Mono',monospace] text-[0.68rem] font-bold py-1 px-2.5 rounded-[3px] border border-[#0C0C0C] shadow-[1px_1px_0_#0C0C0C] uppercase ${statusBadge(r.status)}`}>
-                              {r.status || 'PENDING'}
-                            </span>
-                            {r.filingProcess && <span className="text-[0.58rem] leading-tight text-[#666] max-w-[130px] text-center">{r.filingProcess}</span>}
-                          </div>
+                          <span className={`inline-block font-['DM_Mono',monospace] text-[0.68rem] font-bold py-1 px-2.5 rounded-[3px] border border-[#0C0C0C] shadow-[1px_1px_0_#0C0C0C] uppercase ${statusBadge(r.status)}`}>
+                            {r.status || 'PENDING'}
+                          </span>
                         </td>
 
                         {/* Col 8: Applicant */}
@@ -1248,11 +1419,78 @@ export default function RecordsPage() {
                           )}
                         </td>
 
+                        {/* Col 9: Law Firm Name * */}
+                        <td className="p-2.5 text-[0.76rem] font-medium font-['DM_Mono',monospace] max-w-[180px] truncate" title={lawFirm}>
+                          <HighlightText text={lawFirm} query={searchQuery} />
+                        </td>
+
+                        {/* Col 10: Dispatched Date (ddd DD-MMM-YYYY) & Proof of Sending */}
+                        <td className="p-2.5 font-['DM_Mono',monospace] text-[0.72rem] text-[#0C0C0C] whitespace-nowrap">
+                          {r.dispatchedDate ? (
+                            <div>
+                              <div className="font-bold text-[#0284c7]">{r.dispatchedDate}</div>
+                              {r.trackingId && (
+                                <div className="text-[0.65rem] text-[#666]">Trk: {r.trackingId}</div>
+                              )}
+                              {r.dispatchedImage && (
+                                <button
+                                  type="button"
+                                  onClick={() => setProofModal({
+                                    open: true,
+                                    title: `Dispatch Proof / Receipt - Case ${r.folder} (${r.tm || 'No TM'})`,
+                                    url: r.dispatchedImage!,
+                                    docName: r.dispatchedDocName || `dispatch_receipt_${r.folder}`,
+                                    docType: r.dispatchedDocType || (r.dispatchedImage?.startsWith('data:application/pdf') ? 'application/pdf' : 'image/jpeg')
+                                  })}
+                                  className="mt-1 inline-flex items-center gap-1 px-1.5 py-0.5 text-[0.65rem] font-bold bg-[#e0f2fe] text-[#0369a1] border border-[#0284c7] rounded hover:bg-[#bae6fd] cursor-pointer"
+                                  title="View Dispatch Receipt / Proof of Sending"
+                                >
+                                  <Receipt className="w-3 h-3 text-[#0284c7]" />
+                                  <span>Receipt Proof ✓</span>
+                                </button>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-[#999]">—</span>
+                          )}
+                        </td>
+
+                        {/* Col 11: Delivered Date (DD-MMM-YY + Receiver name) */}
+                        <td className="p-2.5 font-['DM_Mono',monospace] text-[0.72rem] whitespace-nowrap">
+                          {r.deliveredDate ? (
+                            <div>
+                              <span className="font-bold text-[#0D9970]">{r.deliveredDate}</span>
+                              {r.receiverName && (
+                                <span className="text-[0.65rem] text-[#333] ml-1 font-normal">
+                                  ({r.receiverName})
+                                </span>
+                              )}
+                              {r.receiptImage && (
+                                <button
+                                  type="button"
+                                  onClick={() => setProofModal({
+                                    open: true,
+                                    title: `Delivery Receipt - Case ${r.folder}`,
+                                    url: r.receiptImage!,
+                                    docName: `delivery_receipt_${r.folder}`,
+                                    docType: 'image/jpeg'
+                                  })}
+                                  className="ml-1 inline-flex items-center gap-0.5 text-[0.65rem] text-[#15803d] font-bold bg-[#dcfce7] border border-[#16a34a] px-1 py-0.5 rounded hover:bg-[#bbf7d0] cursor-pointer"
+                                  title="View Delivery Receipt"
+                                >
+                                  <FileText className="w-2.5 h-2.5" />
+                                  <span>Receipt ✓</span>
+                                </button>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-[#999]">—</span>
+                          )}
+                        </td>
+
                         {/* Col 12: Actions */}
                         <td className="p-2.5 text-center whitespace-nowrap">
                           <div className="flex items-center justify-center gap-1">
-                            {r.dispatchedImage && <button type="button" onClick={() => setProofModal({ open: true, title: `Dispatch Proof - ${r.folder}`, url: r.dispatchedImage!, docName: r.dispatchedDocName || `dispatch_receipt_${r.folder}`, docType: r.dispatchedDocType || (r.dispatchedImage?.startsWith('data:application/pdf') ? 'application/pdf' : 'image/jpeg') })} className="rounded border border-[#0C0C0C] bg-[#e0f2fe] p-1.5 hover:bg-[#bae6fd]" title="View dispatch proof" aria-label="View dispatch proof"><Receipt className="h-3.5 w-3.5 text-[#0284c7]" /></button>}
-                            {r.receiptImage && <button type="button" onClick={() => setProofModal({ open: true, title: `Delivery Receipt - ${r.folder}`, url: r.receiptImage!, docName: `delivery_receipt_${r.folder}`, docType: 'image/jpeg' })} className="rounded border border-[#0C0C0C] bg-[#dcfce7] p-1.5 hover:bg-[#bbf7d0]" title="View delivery receipt" aria-label="View delivery receipt"><FileText className="h-3.5 w-3.5 text-[#15803d]" /></button>}
                             {((r.status || 'PENDING').toUpperCase().includes('PENDING') || (r.status || '').toUpperCase().includes('REVIEW')) && (
                               <Link
                                 href={`/trademark-application?retryId=${encodeURIComponent(String(r.id))}&retryFolder=${encodeURIComponent(r.folder || '')}&retryTm=${encodeURIComponent(r.tm || '')}`}
@@ -1266,7 +1504,6 @@ export default function RecordsPage() {
                             {/* Workflow Stage Advancers */}
                             <button
                               type="button"
-                              disabled={!['PENDING', 'IN REVIEW', 'IN_REVIEW', 'PENDING / IN REVIEW', 'PENDING IN REVIEW', 'PENDING_IN_REVIEW'].includes(String(r.status || '').toUpperCase())}
                               onClick={() => handleOpenStageTransition(r, 'APPROVED_OR_REJECTED')}
                               className="p-1.5 border border-[#0C0C0C] bg-[#FAF6EE] hover:bg-[#FFE066] rounded shadow-[1px_1px_0_#0C0C0C] cursor-pointer"
                               title="Advance: Approve or Reject"
@@ -1276,7 +1513,6 @@ export default function RecordsPage() {
 
                             <button
                               type="button"
-                              disabled={String(r.status || '').toUpperCase() !== 'APPROVED'}
                               onClick={() => handleOpenStageTransition(r, 'DISPATCHED')}
                               className="p-1.5 border border-[#0C0C0C] bg-[#FAF6EE] hover:bg-[#e0f2fe] rounded shadow-[1px_1px_0_#0C0C0C] cursor-pointer"
                               title="Advance: Mark Dispatched"
@@ -1286,7 +1522,6 @@ export default function RecordsPage() {
 
                             <button
                               type="button"
-                              disabled={String(r.status || '').toUpperCase() !== 'DISPATCHED'}
                               onClick={() => handleOpenStageTransition(r, 'DELIVERED')}
                               className="p-1.5 border border-[#0C0C0C] bg-[#FAF6EE] hover:bg-[#EBF7F2] rounded shadow-[1px_1px_0_#0C0C0C] cursor-pointer"
                               title="Advance: Mark Delivered"
@@ -1297,7 +1532,7 @@ export default function RecordsPage() {
                             {/* Edit Case details */}
                             <button
                               type="button"
-                              onClick={() => { setEditingRecord({ ...r }); setOriginalEditingRecord({ ...r }); }}
+                              onClick={() => setEditingRecord({ ...r })}
                               className="p-1.5 border border-[#0C0C0C] bg-[#FAF6EE] hover:bg-white rounded shadow-[1px_1px_0_#0C0C0C] cursor-pointer"
                               title="Edit Case Details"
                             >
@@ -1307,7 +1542,7 @@ export default function RecordsPage() {
                             {/* Delete Case */}
                             <button
                               type="button"
-                              onClick={() => handleDeleteRecord(r.id, r.folder)}
+                              onClick={() => setDeleteConfirm({ id: r.id, name: r.folder })}
                               className="p-1.5 border border-[#0C0C0C] bg-[#FAF6EE] hover:bg-[#fee2e2] rounded shadow-[1px_1px_0_#0C0C0C] cursor-pointer"
                               title="Delete Case"
                             >
@@ -1326,26 +1561,26 @@ export default function RecordsPage() {
           {/* Pagination */}
           <div className="bg-[#E8DFC7] border-t-2 border-[#0C0C0C] p-3 flex items-center justify-between flex-wrap gap-2">
             <div className="font-['DM_Mono',monospace] text-[0.72rem] text-[#333]">
-              Showing {filteredAndSortedRecords.length > 0 ? (currentPage - 1) * pageSize + 1 : 0} to{' '}
-              {Math.min(currentPage * pageSize, filteredAndSortedRecords.length)} of {filteredAndSortedRecords.length} filtered cases
+              Showing {filteredAndSortedRecords.length > 0 ? (safePage - 1) * pageSize + 1 : 0} to{' '}
+              {Math.min(safePage * pageSize, filteredAndSortedRecords.length)} of {filteredAndSortedRecords.length} filtered cases
             </div>
 
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
-                disabled={currentPage === 1}
-                onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
+                disabled={safePage === 1}
+                onClick={() => setCurrentPage(Math.max(1, safePage - 1))}
                 className="font-['DM_Mono',monospace] text-[0.7rem] font-bold px-2.5 py-1 border border-[#0C0C0C] bg-[#FAF6EE] hover:bg-white rounded disabled:opacity-40 cursor-pointer"
               >
                 Prev
               </button>
               <span className="font-['DM_Mono',monospace] text-[0.7rem] font-bold px-2">
-                Page {currentPage} of {totalPages}
+                Page {safePage} of {totalPages}
               </span>
               <button
                 type="button"
-                disabled={currentPage >= totalPages}
-                onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
+                disabled={safePage >= totalPages}
+                onClick={() => setCurrentPage(Math.min(totalPages, safePage + 1))}
                 className="font-['DM_Mono',monospace] text-[0.7rem] font-bold px-2.5 py-1 border border-[#0C0C0C] bg-[#FAF6EE] hover:bg-white rounded disabled:opacity-40 cursor-pointer"
               >
                 Next
@@ -1357,7 +1592,7 @@ export default function RecordsPage() {
 
       {/* =========================================================================
           FLOATING ACTION BUTTON (FAB)
-          Quick access to Open Help and Workspace Settings
+          Quick access to Import CSV, Open Help, and Toggle Settings
          ========================================================================= */}
       <div className="fixed bottom-6 right-6 z-50 flex flex-col items-end">
         {fabOpen && (
@@ -1365,6 +1600,30 @@ export default function RecordsPage() {
             <div className="font-['DM_Mono',monospace] text-[0.68rem] font-bold tracking-[1px] uppercase text-[#666] pb-1 border-b border-[#ddd] w-full text-left">
               Quick Actions
             </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setFabOpen(false);
+                handleImportCSVClick();
+              }}
+              className="flex items-center gap-2 w-full text-left font-['DM_Mono',monospace] text-[0.75rem] font-bold p-1.5 hover:bg-[#E8DFC7] rounded cursor-pointer"
+            >
+              <Upload className="w-4 h-4 text-[#C94A00]" />
+              <span>Import CSV</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setFabOpen(false);
+                handleExportCSV();
+              }}
+              className="flex items-center gap-2 w-full text-left font-['DM_Mono',monospace] text-[0.75rem] font-bold p-1.5 hover:bg-[#E8DFC7] rounded cursor-pointer"
+            >
+              <Download className="w-4 h-4 text-[#0D9970]" />
+              <span>Export CSV</span>
+            </button>
 
             <button
               type="button"
@@ -1378,10 +1637,17 @@ export default function RecordsPage() {
               <span>Open Help &amp; Rules</span>
             </button>
 
-            <Link href="/settings" onClick={() => setFabOpen(false)} className="flex items-center gap-2 w-full text-left font-['DM_Mono',monospace] text-[0.75rem] font-bold p-1.5 hover:bg-[#E8DFC7] rounded">
+            <button
+              type="button"
+              onClick={() => {
+                setFabOpen(false);
+                setSettingsModalOpen(true);
+              }}
+              className="flex items-center gap-2 w-full text-left font-['DM_Mono',monospace] text-[0.75rem] font-bold p-1.5 hover:bg-[#E8DFC7] rounded cursor-pointer"
+            >
               <Settings className="w-4 h-4 text-[#666]" />
-              <span>Workspace Settings</span>
-            </Link>
+              <span>Toggle Settings</span>
+            </button>
           </div>
         )}
 
@@ -1598,7 +1864,7 @@ export default function RecordsPage() {
                         Click to upload Courier Booking Receipt or Airway Bill
                       </p>
                       <p className="font-['Space_Grotesk'] text-[0.65rem] text-[#666] mt-0.5">
-                        Accepts TCS, Leopard, Post booking receipts (Images or PDF documents up to 8 MB)
+                        Accepts TCS, Leopard, Post booking receipts (Images or PDF documents up to 10MB)
                       </p>
                     </div>
                   )}
@@ -1617,7 +1883,6 @@ export default function RecordsPage() {
               <button
                 type="button"
                 onClick={handleSaveDispatch}
-                disabled={!dispatchModal.date.trim() || !(dispatchModal.trackingId.trim() || dispatchModal.note.trim()) || !dispatchModal.dispatchedImage}
                 className="font-['DM_Mono',monospace] text-[0.75rem] font-bold py-2 px-5 border-2 border-[#0C0C0C] bg-[#0284c7] text-white rounded shadow-[2px_2px_0_#0C0C0C] cursor-pointer"
               >
                 Save Dispatch
@@ -1722,7 +1987,6 @@ export default function RecordsPage() {
               <button
                 type="button"
                 onClick={handleSaveDelivered}
-                disabled={!deliveredModal.date.trim() || !deliveredModal.receiverName.trim() || !deliveredModal.receiptImage}
                 className="font-['DM_Mono',monospace] text-[0.75rem] font-bold py-2 px-5 border-2 border-[#0C0C0C] bg-[#15803d] text-white rounded shadow-[2px_2px_0_#0C0C0C] cursor-pointer"
               >
                 Confirm Delivery
@@ -1737,7 +2001,7 @@ export default function RecordsPage() {
          ========================================================================= */}
       {editingRecord && (
         <div className="fixed inset-0 z-[1200] bg-black/60 flex items-center justify-center p-4">
-          <div className="bg-[#FAF6EE] border-[3.5px] border-[#0C0C0C] shadow-[8px_8px_0_#0C0C0C] rounded-[6px] max-w-2xl w-full p-6 relative max-h-[90vh] overflow-y-auto">
+          <div className="bg-[#FAF6EE] border-[3.5px] border-[#0C0C0C] shadow-[8px_8px_0_#0C0C0C] rounded-[6px] max-w-lg w-full p-6 relative max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b-2 border-[#0C0C0C] mb-4">
               <h3 className="font-['Bebas_Neue'] text-[1.4rem] tracking-[1px] flex items-center gap-2">
                 <Pencil className="w-4 h-4 text-[#C94A00]" />
@@ -1745,7 +2009,7 @@ export default function RecordsPage() {
               </h3>
               <button
                 type="button"
-                onClick={() => { setEditingRecord(null); setOriginalEditingRecord(null); }}
+                onClick={() => setEditingRecord(null)}
                 className="p-1 border border-[#0C0C0C] bg-[#E8DFC7] hover:bg-white rounded cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -1753,30 +2017,6 @@ export default function RecordsPage() {
             </div>
 
             <form onSubmit={handleSaveRecord} className="flex flex-col gap-3 font-['Space_Grotesk'] text-[0.85rem]">
-              <div className="grid grid-cols-3 gap-3">
-                <div>
-                  <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">Case Series</label>
-                  <input type="text" list="brandex-edit-series" required maxLength={8} value={editingRecord.selectionMenu || 'A'}
-                    onChange={e => setEditingRecord({ ...editingRecord, selectionMenu: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8) })}
-                    className="w-full p-2 border-2 border-[#0C0C0C] bg-white rounded uppercase font-bold" />
-                  <datalist id="brandex-edit-series"><option value="A" /><option value="X" /><option value="N" /><option value="B" /></datalist>
-                </div>
-                <div>
-                  <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">Client Code</label>
-                  <input type="text" required maxLength={3} value={editingRecord.clientCode || ''}
-                    onChange={e => setEditingRecord({ ...editingRecord, clientCode: e.target.value.replace(/\D/g, '').slice(0, 3) })}
-                    className="w-full p-2 border-2 border-[#0C0C0C] bg-white rounded font-bold" />
-                </div>
-                <div>
-                  <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">Case No</label>
-                  <input type="text" required maxLength={3} value={editingRecord.caseNo || ''}
-                    onChange={e => setEditingRecord({ ...editingRecord, caseNo: e.target.value.replace(/\D/g, '').slice(0, 3) })}
-                    className="w-full p-2 border-2 border-[#0C0C0C] bg-white rounded font-bold" />
-                </div>
-              </div>
-              <div className="text-xs font-['DM_Mono',monospace] text-[#C94A00]">
-                Reference: {formatCaseReference(editingRecord.selectionMenu || 'A', editingRecord.clientCode || '', editingRecord.caseNo || '') || '—'}
-              </div>
               <div>
                 <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">Case Name *</label>
                 <input
@@ -1820,15 +2060,6 @@ export default function RecordsPage() {
               </div>
 
               <div>
-                <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">Legal Case Stage</label>
-                <select value={editingRecord.filingProcess || 'APPLICATION FILED'}
-                  onChange={e => setEditingRecord({ ...editingRecord, filingProcess: e.target.value })}
-                  className="w-full p-2 border-2 border-[#0C0C0C] bg-white rounded font-bold">
-                  {!CASE_STAGE_OPTIONS.includes(editingRecord.filingProcess || '') && editingRecord.filingProcess && <option value={editingRecord.filingProcess}>{editingRecord.filingProcess} (Legacy)</option>}
-                  {CASE_STAGE_OPTIONS.map(stage => <option key={stage} value={stage}>{stage}</option>)}
-                </select>
-              </div>
-              <div>
                 <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">Applicant Name</label>
                 <input
                   type="text"
@@ -1836,54 +2067,6 @@ export default function RecordsPage() {
                   onChange={e => setEditingRecord({ ...editingRecord, appName: e.target.value.toUpperCase() })}
                   className="w-full p-2 border-2 border-[#0C0C0C] bg-white rounded uppercase font-bold"
                 />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">Father / Representative Name</label>
-                  <input type="text" value={editingRecord.fatherName || ''} onChange={e => setEditingRecord({ ...editingRecord, fatherName: e.target.value.toUpperCase() })} className="w-full p-2 border-2 border-[#0C0C0C] bg-white rounded uppercase" />
-                </div>
-                <div>
-                  <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">CNIC</label>
-                  <input type="text" maxLength={15} placeholder="35201-1234567-1" value={editingRecord.cnic || ''} onChange={e => setEditingRecord({ ...editingRecord, cnic: e.target.value })} className="w-full p-2 border-2 border-[#0C0C0C] bg-white rounded font-bold" />
-                </div>
-              </div>
-              <div>
-                <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">Applicant Address</label>
-                <textarea rows={2} value={editingRecord.address || ''} onChange={e => setEditingRecord({ ...editingRecord, address: e.target.value })} className="w-full p-2 border-2 border-[#0C0C0C] bg-white rounded" />
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div>
-                  <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">Filing Date</label>
-                  <input type="date" value={toDateInputValue(editingRecord.date || editingRecord.issueDate)} onChange={e => setEditingRecord({ ...editingRecord, date: e.target.value, issueDate: e.target.value })} className="w-full p-2 border-2 border-[#0C0C0C] bg-white rounded" />
-                </div>
-                <div>
-                  <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">Expiry Date</label>
-                  <input type="date" value={toDateInputValue(editingRecord.expiryDate || '')} onChange={e => setEditingRecord({ ...editingRecord, expiryDate: e.target.value })} className="w-full p-2 border-2 border-[#0C0C0C] bg-white rounded" />
-                </div>
-                <div>
-                  <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">Year</label>
-                  <input type="text" value={editingRecord.year || ''} onChange={e => setEditingRecord({ ...editingRecord, year: e.target.value.replace(/[^0-9]/g, '').slice(0, 4) })} className="w-full p-2 border-2 border-[#0C0C0C] bg-white rounded" />
-                </div>
-                <div>
-                  <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">Application Type</label>
-                  <input type="text" value={editingRecord.appType || ''} onChange={e => setEditingRecord({ ...editingRecord, appType: e.target.value })} className="w-full p-2 border-2 border-[#0C0C0C] bg-white rounded" />
-                </div>
-              </div>
-              <div>
-                <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">Class Description</label>
-                <textarea rows={2} value={editingRecord.classDesc || ''} onChange={e => setEditingRecord({ ...editingRecord, classDesc: e.target.value })} className="w-full p-2 border-2 border-[#0C0C0C] bg-white rounded" />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">Consultant / Law Firm Address</label>
-                  <textarea rows={2} value={editingRecord.conAddr || ''} onChange={e => setEditingRecord({ ...editingRecord, conAddr: e.target.value })} className="w-full p-2 border-2 border-[#0C0C0C] bg-white rounded" />
-                </div>
-                <div className="rounded border-2 border-[#0C0C0C] bg-white p-2">
-                  <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-2">Applicant / Mark Image</label>
-                  {editingRecord.img ? <div className="mb-2 flex items-center gap-2"><Image src={editingRecord.img} alt="Applicant mark" width={56} height={56} className="h-14 w-14 rounded border object-contain" unoptimized /><button type="button" onClick={() => setEditingRecord({ ...editingRecord, img: '' })} className="text-xs font-bold text-red-700 underline">Remove image</button></div> : <p className="mb-2 text-xs text-[#666]">No image attached.</p>}
-                  <input type="file" accept="image/*" className="block w-full text-xs" onChange={e => { const file=e.target.files?.[0]; if(!file)return; if(!file.type.startsWith('image/') || file.size>MAX_INLINE_ASSET_BYTES){setErrorMsg('Applicant image must be an image no larger than 8 MB.');e.target.value='';return;} const reader=new FileReader(); reader.onload=ev=>setEditingRecord(prev=>prev?({...prev,img:ev.target?.result as string}):null); reader.readAsDataURL(file); e.target.value=''; }} />
-                </div>
               </div>
 
               <div>
@@ -1900,8 +2083,9 @@ export default function RecordsPage() {
                 <div>
                   <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">Dispatched Date</label>
                   <input
-                    type="date"
-                    value={toDateInputValue(editingRecord.dispatchedDate)}
+                    type="text"
+                    placeholder="ddd DD-MMM-YYYY"
+                    value={editingRecord.dispatchedDate || ''}
                     onChange={e => setEditingRecord({ ...editingRecord, dispatchedDate: e.target.value })}
                     className="w-full p-2 border-2 border-[#0C0C0C] bg-white rounded"
                   />
@@ -1981,7 +2165,17 @@ export default function RecordsPage() {
                       onChange={(e) => {
                         const file = e.target.files?.[0];
                         if (!file) return;
-                        if (file.size > MAX_INLINE_ASSET_BYTES || !(file.type.startsWith('image/') || file.type === 'application/pdf')) { setErrorMsg('Dispatch proof must be an image or PDF no larger than 8 MB.'); e.target.value = ''; return; }
+                        const isPdf = file.type === 'application/pdf' || (!file.type && file.name.toLowerCase().endsWith('.pdf'));
+                        if (!ALLOWED_PROOF_MIME_TYPES.has(file.type) && !isPdf) {
+                          setErrorMsg('Dispatch proof must be a PNG, JPEG, WEBP, GIF, or PDF file.');
+                          e.target.value = '';
+                          return;
+                        }
+                        if (file.size > MAX_PROOF_BYTES) {
+                          setErrorMsg('Dispatch proof file must be 10 MB or smaller.');
+                          e.target.value = '';
+                          return;
+                        }
                         const reader = new FileReader();
                         reader.onload = (ev) => {
                           setEditingRecord(prev => prev ? ({
@@ -1992,6 +2186,7 @@ export default function RecordsPage() {
                           }) : null);
                         };
                         reader.readAsDataURL(file);
+                        e.target.value = '';
                       }}
                     />
                   </label>
@@ -2002,8 +2197,9 @@ export default function RecordsPage() {
                 <div>
                   <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">Delivered Date</label>
                   <input
-                    type="date"
-                    value={toDateInputValue(editingRecord.deliveredDate)}
+                    type="text"
+                    placeholder="DD-MMM-YY"
+                    value={editingRecord.deliveredDate || ''}
                     onChange={e => setEditingRecord({ ...editingRecord, deliveredDate: e.target.value })}
                     className="w-full p-2 border-2 border-[#0C0C0C] bg-white rounded"
                   />
@@ -2019,23 +2215,6 @@ export default function RecordsPage() {
                 </div>
               </div>
 
-              <div className="rounded border-2 border-[#0C0C0C] bg-white p-3">
-                <div className="mb-2 flex items-center gap-2 font-['DM_Mono',monospace] text-[0.7rem] font-bold"><Paperclip className="h-4 w-4" /> LINKED CASE ATTACHMENTS</div>
-                {loadingEditingDocuments ? <p className="text-xs text-[#666]">Loading attachments…</p> : editingDocuments.length ? (
-                  <ul className="mb-3 space-y-1">{editingDocuments.map(document => <li key={document.id} className="flex items-center justify-between gap-2 text-xs"><span className="min-w-0 truncate">{document.file_name}</span><a href={document.file_url} target="_blank" rel="noreferrer" className="shrink-0 font-bold text-[#C94A00] underline">Open</a></li>)}</ul>
-                ) : <p className="mb-3 text-xs text-[#666]">No linked attachments recorded.</p>}
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_2fr_auto]">
-                  <input value={newDocumentName} onChange={e=>setNewDocumentName(e.target.value)} placeholder="Attachment name" className="min-w-0 rounded border-2 border-[#0C0C0C] p-2 text-xs" />
-                  <input value={newDocumentUrl} onChange={e=>setNewDocumentUrl(e.target.value)} placeholder="https://drive.google.com/…" className="min-w-0 rounded border-2 border-[#0C0C0C] p-2 text-xs" />
-                  <button type="button" onClick={handleAddDocumentReference} className="rounded border-2 border-[#0C0C0C] bg-[#E8DFC7] px-3 py-2 text-xs font-bold">Add link</button>
-                </div>
-                <p className="mt-1 text-[0.65rem] text-[#666]">Adds a secure link only; existing files and links are never deleted or moved.</p>
-              </div>
-              <div className="rounded border-2 border-[#0C0C0C] bg-white p-3">
-                <div className="mb-2 font-['DM_Mono',monospace] text-[0.7rem] font-bold">DELIVERY RECEIPT</div>
-                {editingRecord.receiptImage ? <div className="flex items-center gap-2"><button type="button" onClick={()=>setProofModal({open:true,title:`Delivery Receipt - ${editingRecord.folder}`,url:editingRecord.receiptImage!,docName:`Delivery_Receipt_${editingRecord.folder}`,docType:'image/jpeg'})} className="rounded border border-[#0C0C0C] bg-[#dcfce7] px-2 py-1 text-xs font-bold">View receipt</button><button type="button" onClick={()=>setEditingRecord({...editingRecord,receiptImage:''})} className="text-xs font-bold text-red-700 underline">Remove</button></div> : <p className="mb-2 text-xs text-[#666]">No delivery receipt attached.</p>}
-                <input type="file" accept="image/*" className="mt-2 block w-full text-xs" onChange={e=>{const file=e.target.files?.[0];if(!file)return;if(!file.type.startsWith('image/')||file.size>MAX_INLINE_ASSET_BYTES){setErrorMsg('Delivery receipt must be an image no larger than 8 MB.');e.target.value='';return;}const reader=new FileReader();reader.onload=ev=>setEditingRecord(prev=>prev?({...prev,receiptImage:ev.target?.result as string}):null);reader.readAsDataURL(file);e.target.value='';}} />
-              </div>
               <div>
                 <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">Internal Notes</label>
                 <textarea
@@ -2099,7 +2278,7 @@ export default function RecordsPage() {
                 <div className="font-['DM_Mono',monospace] text-[0.72rem] font-bold text-[#0D9970] mb-1">
                   2. CSV IMPORT &amp; EXPORT
                 </div>
-                <div>You can download all cases at any time as CSV or import cases directly with zero network latency.</div>
+                <div>You can download all cases at any time as CSV or import cases directly into Supabase Cloud.</div>
               </div>
 
               <div className="p-3 bg-white border-2 border-[#0C0C0C] rounded">
@@ -2117,6 +2296,68 @@ export default function RecordsPage() {
                 className="font-['DM_Mono',monospace] text-[0.75rem] font-bold py-2 px-5 border-2 border-[#0C0C0C] bg-[#0C0C0C] text-[#FAF6EE] rounded cursor-pointer"
               >
                 Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* =========================================================================
+          DIALOG 6: SETTINGS MODAL
+         ========================================================================= */}
+      {settingsModalOpen && (
+        <div className="fixed inset-0 z-[1200] bg-black/60 flex items-center justify-center p-4">
+          <div className="bg-[#FAF6EE] border-[3.5px] border-[#0C0C0C] shadow-[8px_8px_0_#0C0C0C] rounded-[6px] max-w-sm w-full p-6 relative">
+            <div className="flex items-center justify-between pb-3 border-b-2 border-[#0C0C0C] mb-4">
+              <h3 className="font-['Bebas_Neue'] text-[1.4rem] tracking-[1px] flex items-center gap-2">
+                <Settings className="w-5 h-5 text-[#666]" />
+                CMS Preferences
+              </h3>
+              <button
+                type="button"
+                onClick={() => setSettingsModalOpen(false)}
+                className="p-1 border border-[#0C0C0C] bg-[#E8DFC7] hover:bg-white rounded cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-4 font-['Space_Grotesk'] text-[0.85rem]">
+              <div className="flex items-center justify-between">
+                <span>Show Law Firm Widget:</span>
+                <input
+                  type="checkbox"
+                  checked={showCharts}
+                  onChange={e => setShowCharts(e.target.checked)}
+                  className="w-4 h-4 cursor-pointer"
+                />
+              </div>
+
+              <div className="flex items-center justify-between">
+                <span>Page Size:</span>
+                <select
+                  value={pageSize}
+                  onChange={e => {
+                    setPageSize(Number(e.target.value));
+                    setCurrentPage(1);
+                  }}
+                  className="p-1 border border-[#0C0C0C] bg-white rounded font-bold font-['DM_Mono',monospace] text-[0.75rem]"
+                >
+                  <option value={10}>10 rows</option>
+                  <option value={25}>25 rows</option>
+                  <option value={50}>50 rows</option>
+                  <option value={100}>100 rows</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="flex justify-end pt-4 border-t-2 border-[#0C0C0C] mt-5">
+              <button
+                type="button"
+                onClick={() => setSettingsModalOpen(false)}
+                className="font-['DM_Mono',monospace] text-[0.75rem] font-bold py-2 px-5 border-2 border-[#0C0C0C] bg-[#0C0C0C] text-[#FAF6EE] rounded cursor-pointer"
+              >
+                Save
               </button>
             </div>
           </div>
@@ -2146,7 +2387,11 @@ export default function RecordsPage() {
             </div>
 
             <div className="p-4 flex-1 overflow-y-auto bg-[#F0E8D0] flex flex-col items-center justify-center min-h-[300px]">
-              {proofModal.url.startsWith('data:application/pdf') || proofModal.docType?.includes('pdf') || proofModal.docName?.toLowerCase().endsWith('.pdf') ? (
+              {!isSafeProofUrl(proofModal.url) ? (
+                <div className="p-6 bg-[#fee2e2] border-2 border-[#ef4444] text-[#991b1b] rounded max-w-md text-center font-['DM_Mono',monospace] text-[0.78rem] font-bold">
+                  This attachment uses an unsupported or unsafe file format and cannot be previewed or downloaded.
+                </div>
+              ) : proofModal.url.startsWith('data:application/pdf') || proofModal.docType?.includes('pdf') || proofModal.docName?.toLowerCase().endsWith('.pdf') ? (
                 <div className="w-full h-[500px] flex flex-col bg-white border-2 border-[#0C0C0C] rounded overflow-hidden">
                   <div className="p-2 bg-[#E8DFC7] border-b border-[#0C0C0C] flex items-center justify-between text-xs font-['DM_Mono',monospace]">
                     <span className="font-bold truncate flex items-center gap-1.5 text-[#b91c1c]">
@@ -2167,6 +2412,7 @@ export default function RecordsPage() {
                   <img
                     src={proofModal.url}
                     alt={proofModal.title}
+                    referrerPolicy="no-referrer"
                     className="max-h-[500px] max-w-full object-contain rounded"
                   />
                 </div>
@@ -2178,14 +2424,17 @@ export default function RecordsPage() {
                 {proofModal.docName || 'Receipt_Verification_Proof'}
               </span>
               <div className="flex items-center gap-2">
-                <a
-                  href={proofModal.url}
-                  download={proofModal.docName || 'Brandex_Dispatch_Proof'}
-                  className="font-['DM_Mono',monospace] text-[0.72rem] font-bold py-2 px-4 border-2 border-[#0C0C0C] bg-[#0284c7] text-white rounded shadow-[2px_2px_0_#0C0C0C] flex items-center gap-1.5 hover:bg-[#0369a1] cursor-pointer"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  Download File
-                </a>
+                {isSafeProofUrl(proofModal.url) && (
+                  <a
+                    href={proofModal.url}
+                    download={proofModal.docName || 'Brandex_Dispatch_Proof'}
+                    rel="noopener noreferrer"
+                    className="font-['DM_Mono',monospace] text-[0.72rem] font-bold py-2 px-4 border-2 border-[#0C0C0C] bg-[#0284c7] text-white rounded shadow-[2px_2px_0_#0C0C0C] flex items-center gap-1.5 hover:bg-[#0369a1] cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    Download File
+                  </a>
+                )}
                 <button
                   type="button"
                   onClick={() => setProofModal({ open: false, title: '', url: '' })}
@@ -2194,6 +2443,50 @@ export default function RecordsPage() {
                   Close
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* =========================================================================
+          DIALOG 7: DELETE RECORD CONFIRMATION MODAL
+         ========================================================================= */}
+      {deleteConfirm && (
+        <div className="fixed inset-0 z-[1300] bg-black/60 flex items-center justify-center p-4">
+          <div className="bg-[#FAF6EE] border-[3.5px] border-[#0C0C0C] shadow-[8px_8px_0_#0C0C0C] rounded-[6px] max-w-sm w-full p-6">
+            <div className="flex items-center justify-between pb-3 border-b-2 border-[#0C0C0C] mb-4">
+              <h3 className="font-['Bebas_Neue'] text-[1.4rem] tracking-[1px] flex items-center gap-2 text-[#dc2626]">
+                <Trash2 className="w-5 h-5" />
+                Delete Case Record
+              </h3>
+              <button
+                type="button"
+                onClick={() => setDeleteConfirm(null)}
+                className="p-1 border border-[#0C0C0C] bg-[#E8DFC7] hover:bg-white rounded cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="font-['Space_Grotesk'] text-[0.88rem] text-[#333] mb-5">
+              Permanently delete case <strong className="text-[#0C0C0C]">{deleteConfirm.name}</strong> from Supabase? This action cannot be undone.
+            </p>
+            <div className="flex justify-end gap-2 pt-3 border-t-2 border-[#0C0C0C]">
+              <button
+                type="button"
+                onClick={() => setDeleteConfirm(null)}
+                disabled={deletingRecord}
+                className="font-['DM_Mono',monospace] text-[0.75rem] py-2 px-4 border-2 border-[#0C0C0C] bg-[#E8DFC7] hover:bg-white rounded cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDeleteRecord}
+                disabled={deletingRecord}
+                className="font-['DM_Mono',monospace] text-[0.75rem] font-bold py-2 px-5 border-2 border-[#0C0C0C] bg-[#dc2626] text-white rounded shadow-[2px_2px_0_#0C0C0C] cursor-pointer disabled:opacity-50"
+              >
+                {deletingRecord ? 'Deleting...' : 'Delete Case'}
+              </button>
             </div>
           </div>
         </div>

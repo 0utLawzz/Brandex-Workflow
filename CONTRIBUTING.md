@@ -1,46 +1,43 @@
 # Contributing to Brandex Workflow
 
-Brandex Workflow is a Next.js application with a separate Google Apps Script backend. Keep the two deployment paths and their data boundaries clear when making changes.
+Brandex Workflow is a Next.js 15 (App Router) CMS backed by Supabase PostgreSQL for operational data and Google Apps Script (`Code.gs`) solely for Google Drive TM-1 / TM-48 document generation.
 
-## Data and deployment boundaries
+## Data and Deployment Boundaries
 
-- Client profiles and case edits use browser `localStorage`; they are not shared across browsers.
-- Application submissions and Records sync go through authenticated Next.js API routes to Google Apps Script, Google Sheets, and Drive.
-- `Code.gs` is deployed separately from the Next.js app. A Git push does not update the live Apps Script deployment.
-- Supabase is not connected to app persistence. Do not apply `supabase_schema.sql` to production.
+- **Supabase is the canonical database:** Client profiles, trademark cases, workflow history, and document references live in Supabase and are accessed through authenticated server-only routes (`/api/database`, `/api/records`) using `SUPABASE_SERVICE_ROLE_KEY`.
+- **Google Drive is document-output only:** `Code.gs` receives validated case payloads via `/api/applications` or `/api/database` (`bulkGenerateDocuments`) to generate TM-1 / TM-48 docs in Google Drive and returns Drive URLs to save in Supabase.
+- **Independent deployment paths:** `Code.gs` is deployed separately in Google Apps Script. A Git push updates Next.js on Vercel only.
 
-## Local setup
+## Local Setup
 
 Use Node.js 20 or 22 and npm:
 
 ```bash
-npm ci
+npm install
 npm run dev
 ```
 
-Copy `.env.example` to `.env` only when local integration credentials are needed. Never commit `.env` or paste secrets into source files. A normal local UI run does not need production Apps Script credentials; the proxy will report that integration is not configured.
+Copy `.env.example` to `.env.local` when connecting local integrations. Never commit `.env` or `.env.local`, and never add a `NEXT_PUBLIC_` prefix to `SUPABASE_SERVICE_ROLE_KEY`, `APPS_SCRIPT_RECORDS_TOKEN`, or `APP_ACCESS_PASSWORD`.
 
-## Make changes
+## Making Changes
 
-- Next.js pages and API routes live under `app/`; shared browser storage and server helpers live under `lib/`.
-- Keep Apps Script access tokens server-only. Never use a `NEXT_PUBLIC_` prefix for `APPS_SCRIPT_RECORDS_TOKEN`.
-- When changing `Code.gs`, update the Apps Script project, set Script Property `RECORDS_ACCESS_TOKEN`, authorize required Google scopes, and deploy a new web-app version. Verify the deployment URL remains the one configured for the app.
-- When changing Sheet columns or dropdowns, update `STATUS_AND_COLUMNS.md` and keep `setupSpreadsheet()`, `setupDropdowns()`, and `getRecordsForView()` aligned.
-- Avoid testing submissions against production Sheets or Drive. Use a staging Apps Script project and Sheet for integration checks.
+- Pages and API routes live under `app/`; shared mappers, CSV utilities, and server proxies live under `lib/`.
+- Automated tests live under `tests/` and run with Node's built-in test runner (`npm test`).
+- When modifying `Code.gs` or `appsscript.json`, deploy a new Web App version in Apps Script and verify `RECORDS_ACCESS_TOKEN` matches `APPS_SCRIPT_RECORDS_TOKEN`.
+- Keep `STATUS_AND_COLUMNS.md` and `supabase_schema.sql` aligned with any schema or status changes.
 
 ## Checks
 
-Run these before requesting review:
+Run these before requesting review (these match `.github/workflows/ci.yml`):
 
 ```bash
+npm test
 npm run lint
 npx tsc --noEmit
 npm run build
-npm audit
+node --check < Code.gs
 ```
 
-GitHub Actions runs lint and a production build on pushes and pull requests to `main`. There is no automated Apps Script runtime test suite; inspect backend changes carefully and verify them in staging before deploying.
-
-## Security reports
+## Security Reports
 
 Report suspected vulnerabilities privately to the repository owner. Do not include production credentials, client records, CNICs, or private documents in issues or pull requests.

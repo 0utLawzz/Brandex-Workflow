@@ -3,7 +3,7 @@
 import React, { useState, Suspense } from 'react';
 import Image from 'next/image';
 import { useSearchParams } from 'next/navigation';
-import { Lock, User, ShieldCheck, ArrowRight, AlertCircle, Database } from 'lucide-react';
+import { Lock, User, ShieldCheck, ArrowRight, AlertCircle } from 'lucide-react';
 
 function LoginForm() {
   const searchParams = useSearchParams();
@@ -111,7 +111,7 @@ function LoginForm() {
       <form onSubmit={handleSubmit} className="flex flex-col gap-4 font-['Space_Grotesk']">
         <div>
           <label className="block text-[0.78rem] font-bold font-['DM_Mono',monospace] mb-1">
-            USERNAME (APP_ACCESS_USER):
+            USERNAME:
           </label>
           <div className="relative">
             <User className="w-4 h-4 text-[#666] absolute left-3 top-1/2 -translate-y-1/2" />
@@ -129,7 +129,7 @@ function LoginForm() {
 
         <div>
           <label className="block text-[0.78rem] font-bold font-['DM_Mono',monospace] mb-1">
-            PASSWORD (APP_ACCESS_PASSWORD):
+            PASSWORD:
           </label>
           <div className="relative">
             <Lock className="w-4 h-4 text-[#666] absolute left-3 top-1/2 -translate-y-1/2" />
@@ -163,7 +163,7 @@ function LoginForm() {
 
       <div className="mt-6 pt-4 border-t-2 border-[#0C0C0C]/10 text-center">
         <p className="font-['DM_Mono',monospace] text-[0.7rem] text-[#666] flex items-center justify-center gap-1">
-          <ShieldCheck className="w-3.5 h-3.5 text-[#0D9970]" /> Secured with AI Studio Environment Credentials
+          <ShieldCheck className="w-3.5 h-3.5 text-[#0D9970]" /> Protected Staff Session · Encrypted Cookie Auth
         </p>
       </div>
     </div>

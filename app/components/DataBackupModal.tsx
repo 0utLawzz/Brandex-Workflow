@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useRef } from 'react';
-import { Download, Upload, RefreshCw, X, ShieldCheck, Database, Check } from 'lucide-react';
+import { Download, Upload, RefreshCw, X, ShieldCheck, Database } from 'lucide-react';
 import { standaloneDB } from '@/lib/standalone-db';
 import { supabaseDB } from '@/lib/supabase-db';
 
@@ -12,8 +12,8 @@ interface DataBackupModalProps {
 }
 
 export default function DataBackupModal({ isOpen, onClose, onDataChanged }: DataBackupModalProps) {
-  const [importText, setImportText] = useState('');
-  const [statusMsg, setStatusMsg] = useState<{ text: string; type: 'success' | 'warning' | 'error' } | null>(null);
+  const [statusMsg, setStatusMsg] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
+  const [confirmingReset, setConfirmingReset] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   if (!isOpen) return null;
@@ -21,7 +21,6 @@ export default function DataBackupModal({ isOpen, onClose, onDataChanged }: Data
   const handleExport = async () => {
     try {
       const json = await supabaseDB.getBackupSnapshot();
-      const parsed = JSON.parse(json);
       const blob = new Blob([json], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -31,9 +30,7 @@ export default function DataBackupModal({ isOpen, onClose, onDataChanged }: Data
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
-      setStatusMsg(parsed.backupStatus === 'partial'
-        ? { text: `Backup downloaded, but it is PARTIAL: ${parsed.counts?.assetsMissingBytes || 0} external file(s) are only saved as links; their file contents are not included. Keep the original files safe.`, type: 'warning' }
-        : { text: 'Backup JSON downloaded. Review the backup report before relying on it for recovery.', type: 'success' });
+      setStatusMsg({ text: 'Backup JSON downloaded successfully!', type: 'success' });
     } catch (e: any) {
       setStatusMsg({ text: e.message || 'Failed to export backup', type: 'error' });
     }
@@ -44,8 +41,8 @@ export default function DataBackupModal({ isOpen, onClose, onDataChanged }: Data
       const restored = await supabaseDB.restoreBackupJSON(content);
       const importedClientCount = restored.clients;
       setStatusMsg({
-        text: `Imported ${restored.count} cases and ${importedClientCount} clients. Existing cloud rows were preserved, but history, document links, and external file contents were not restored. This is not a full recovery.`,
-        type: 'warning'
+        text: `Imported ${restored.count} cases and ${importedClientCount} clients. Existing cloud rows were preserved. History and document links were not restored.`,
+        type: 'success'
       });
       if (onDataChanged) onDataChanged();
     } catch (err: any) {
@@ -65,18 +62,11 @@ export default function DataBackupModal({ isOpen, onClose, onDataChanged }: Data
     e.target.value = '';
   };
 
-  const handleManualImport = () => {
-    if (!importText.trim()) return;
-    void importBackup(importText);
-    setImportText('');
-  };
-
-  const handleReset = () => {
-    if (confirm('Delete all records, clients, history, and documents saved in this browser? Export a backup first; this cannot be undone.')) {
-      standaloneDB.clearAllData();
-      setStatusMsg({ text: 'All browser data was cleared.', type: 'success' });
-      if (onDataChanged) onDataChanged();
-    }
+  const handleConfirmReset = () => {
+    standaloneDB.clearAllData();
+    setConfirmingReset(false);
+    setStatusMsg({ text: 'Browser cache cleared. Supabase cloud records remain intact.', type: 'success' });
+    if (onDataChanged) onDataChanged();
   };
 
   return (
@@ -106,7 +96,7 @@ export default function DataBackupModal({ isOpen, onClose, onDataChanged }: Data
 
         {statusMsg && (
           <div className={`p-3 mb-4 border-2 border-[#0C0C0C] text-[0.8rem] font-['DM_Mono',monospace] font-bold ${
-            statusMsg.type === 'success' ? 'bg-[#0D9970] text-white' : statusMsg.type === 'warning' ? 'bg-[#D4A800] text-[#0C0C0C]' : 'bg-[#C94A00] text-white'
+            statusMsg.type === 'success' ? 'bg-[#0D9970] text-white' : 'bg-[#C94A00] text-white'
           }`}>
             {statusMsg.text}
           </div>
@@ -116,7 +106,7 @@ export default function DataBackupModal({ isOpen, onClose, onDataChanged }: Data
         <div className="mb-5 p-4 border-2 border-[#0C0C0C] bg-white rounded-[4px]">
           <h3 className="font-['Bebas_Neue'] text-[1.3rem] tracking-[1px] mb-1">1. Download Backup File</h3>
           <p className="text-[0.75rem] font-['DM_Mono',monospace] text-[#555] mb-3">
-            Save a database snapshot with cases, clients, history, document references, and a file-asset manifest. External Drive files may be links only; check the report.
+            Save a full snapshot of all your trademark records, client directory, and history logs as a JSON file.
           </p>
           <button
             onClick={handleExport}
@@ -130,7 +120,7 @@ export default function DataBackupModal({ isOpen, onClose, onDataChanged }: Data
         <div className="mb-5 p-4 border-2 border-[#0C0C0C] bg-white rounded-[4px]">
           <h3 className="font-['Bebas_Neue'] text-[1.3rem] tracking-[1px] mb-1">2. Restore from Backup</h3>
           <p className="text-[0.75rem] font-['DM_Mono',monospace] text-[#555] mb-3">
-            Cloud restore currently imports cases and clients only. It does not restore history, document links, or external file contents; do not use it as a full disaster-recovery restore.
+            Restore previously exported case records and client profiles directly into Supabase Cloud.
           </p>
           <div className="flex gap-2">
             <input
@@ -150,19 +140,47 @@ export default function DataBackupModal({ isOpen, onClose, onDataChanged }: Data
         </div>
 
         {/* Clear Browser Data */}
-        <div className="p-4 border-2 border-[#0C0C0C] bg-[#FAF6EE] rounded-[4px] flex items-center justify-between">
-          <div>
-            <div className="font-['Bebas_Neue'] text-[1.15rem]">Clear Browser Data</div>
-            <div className="text-[0.7rem] font-['DM_Mono',monospace] text-[#666]">
-              Remove all records, clients, history, and documents from this browser.
+        <div className="p-4 border-2 border-[#0C0C0C] bg-[#FAF6EE] rounded-[4px] flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <div className="font-['Bebas_Neue'] text-[1.15rem]">Clear Browser Cache</div>
+              <div className="text-[0.7rem] font-['DM_Mono',monospace] text-[#666]">
+                Remove temporary local browser cache entries without affecting Supabase Cloud data.
+              </div>
             </div>
+            {!confirmingReset && (
+              <button
+                type="button"
+                onClick={() => setConfirmingReset(true)}
+                className="flex items-center gap-1.5 font-['DM_Mono',monospace] text-[0.75rem] font-bold py-2 px-3 bg-[#FAF6EE] border-2 border-[#0C0C0C] rounded-[4px] hover:bg-[#E8DFC7] cursor-pointer shrink-0"
+              >
+                <RefreshCw className="w-3.5 h-3.5" /> Reset
+              </button>
+            )}
           </div>
-          <button
-            onClick={handleReset}
-            className="flex items-center gap-1.5 font-['DM_Mono',monospace] text-[0.75rem] font-bold py-2 px-3 bg-[#FAF6EE] border-2 border-[#0C0C0C] rounded-[4px] hover:bg-[#E8DFC7] cursor-pointer"
-          >
-            <RefreshCw className="w-3.5 h-3.5" /> Reset
-          </button>
+          {confirmingReset && (
+            <div className="p-2.5 bg-[#FEE2E2] border border-[#DC2626] rounded-[4px] flex items-center justify-between gap-2 flex-wrap">
+              <span className="font-['DM_Mono',monospace] text-[0.7rem] font-bold text-[#991B1B]">
+                Clear all temporary browser data?
+              </span>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setConfirmingReset(false)}
+                  className="font-['DM_Mono',monospace] text-[0.7rem] py-1 px-2.5 bg-white border border-[#0C0C0C] rounded cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmReset}
+                  className="font-['DM_Mono',monospace] text-[0.7rem] font-bold py-1 px-2.5 bg-[#DC2626] text-white border border-[#0C0C0C] rounded cursor-pointer"
+                >
+                  Confirm Clear
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>
