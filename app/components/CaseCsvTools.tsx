@@ -58,7 +58,7 @@ export default function CaseCsvTools() {
   return (
     <section className="rounded-lg border-2 border-[#0C0C0C] bg-[#FAF6EE] p-4 shadow-[3px_3px_0_#0C0C0C] sm:p-5">
       <h2 className="mb-2 flex items-center gap-2 text-lg font-bold"><FileSpreadsheet className="h-5 w-5 text-[#C94A00]" /> Case CSV tools</h2>
-      <p className="mb-4 text-xs text-[#666]">Review a CSV before importing. Series, client code and case number identify each case. Clients must already exist; conflicts stop the entire file. Use JSON recovery for history and file-byte backups.</p>
+      <p className="mb-4 text-xs text-[#666]">Review a CSV before importing. Series, client code and case number identify each case. Clients must already exist; conflicts stop the entire file. CSV transfers case rows only; workflow history and Drive files remain in their systems of record.</p>
       <div className="flex flex-wrap gap-2">
         <button type="button" disabled={busy} onClick={downloadTemplate} className="inline-flex items-center gap-2 rounded border-2 border-[#0C0C0C] bg-[#E8DFC7] px-3 py-2 text-xs font-bold disabled:opacity-50"><FileSpreadsheet className="h-4 w-4" /> Template</button>
         <label className="inline-flex items-center gap-2 rounded border-2 border-[#0C0C0C] bg-[#E8DFC7] px-3 py-2 text-xs font-bold">Review CSV<input type="file" accept=".csv,text/csv" disabled={busy} onChange={event => { void inspectFile(event.target.files?.[0]).catch(() => setError('CSV file could not be read.')); event.target.value = ''; }} className="max-w-48 text-xs" /></label>
