@@ -3,6 +3,20 @@ import type { TransferManifest } from './recovery-transfer';
 export type ApplicationTarget = 'applications' | 'database';
 export const INLINE_REQUEST_BYTES = 256 * 1024;
 export const INLINE_RESPONSE_BYTES = RECOVERY_CHUNK_BYTES;
+export const READ_ONLY_DATABASE_OPERATIONS = new Set([
+  'checkConnection',
+  'getRecords',
+  'getCaseNumberRecords',
+  'getClients',
+  'getSeries',
+  'getHistory',
+  'getDocumentReferences',
+]);
+
+export function isReadOnlyDatabaseOperation(operation: unknown): operation is string {
+  return typeof operation === 'string' && READ_ONLY_DATABASE_OPERATIONS.has(operation);
+}
+
 export type ApiTransferOutcome = { status: number; text?: string; manifest?: TransferManifest; state?: 'uploading' | 'executing' };
 export function applicationTarget(value: unknown): ApplicationTarget {
   if (value !== 'applications' && value !== 'database') throw new Error('Invalid application request target.');

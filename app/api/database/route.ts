@@ -5,6 +5,7 @@ import { proxyAppsScript } from '@/lib/apps-script-proxy';
 import { resolveGenerationDestination } from '@/lib/generation-destination';
 import { readBoundedJson, RequestPayloadError } from '@/lib/request-json';
 import { previewWriteError } from '@/lib/preview-isolation';
+import { READ_ONLY_DATABASE_OPERATIONS } from '@/lib/api-request-transfer';
 import { uploadDispatchProof } from '@/lib/dispatch-upload';
 
 export const dynamic = 'force-dynamic';
@@ -43,8 +44,7 @@ export async function POST(request: Request) {
 
   try {
     let result: unknown;
-    const readOnlyOperations = new Set(['checkConnection','getRecords','getCaseNumberRecords','getClients','getSeries','getHistory','getDocumentReferences']);
-    const isolationError = readOnlyOperations.has(body.operation) ? null : previewWriteError(process.env, getSupabaseCredentials().url);
+    const isolationError = READ_ONLY_DATABASE_OPERATIONS.has(body.operation) ? null : previewWriteError(process.env, getSupabaseCredentials().url);
     if (isolationError) return invalidPayload(isolationError, 503);
     switch (body.operation) {
       case 'checkConnection':

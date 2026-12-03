@@ -4,7 +4,7 @@ import { getSupabaseClient, getSupabaseCredentials } from '@/lib/supabase';
 import { hasSameOrigin } from '@/lib/request-origin';
 import { readBoundedJson, RequestPayloadError } from '@/lib/request-json';
 import { RECOVERY_CHUNK_BYTES, MAX_RECOVERY_BYTES, assembleRecovery, decodeRecoveryChunk, encodeRecoveryChunk, recoveryDigest, validateTransferManifest } from '@/lib/recovery-transfer';
-import { INLINE_REQUEST_BYTES, INLINE_RESPONSE_BYTES, applicationTarget, applicationByteLimit } from '@/lib/api-request-transfer';
+import { INLINE_REQUEST_BYTES, INLINE_RESPONSE_BYTES, applicationTarget, applicationByteLimit, isReadOnlyDatabaseOperation } from '@/lib/api-request-transfer';
 import type { ApplicationTarget, ApiTransferOutcome } from '@/lib/api-request-transfer';
 import type { TransferManifest } from '@/lib/recovery-transfer';
 import { previewWriteError } from '@/lib/preview-isolation';
@@ -41,24 +41,29 @@ export async function POST(request: Request) {
       if (manifest.byteLength <= INLINE_RESPONSE_BYTES) return { status: meta.response_status, text: await loadChunks(manifest) };
       return { status: meta.response_status, manifest };
     };
-    const execute = async (id: string, target: ApplicationTarget, json: string) => {
-      const payload = JSON.parse(json);
-      if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new RequestPayloadError('Invalid application payload.', 400);
+    const invokeInner = async (target: ApplicationTarget, json: string) => {
       const innerHeaders = new Headers(request.headers);
       innerHeaders.delete('content-length');
       innerHeaders.set('content-type', 'application/json');
       const inner = new Request(new URL(target === 'applications' ? '/api/applications' : '/api/database', request.url), { method: 'POST', headers: innerHeaders, body: json });
       executionStarted = true;
-      const response = await (target === 'applications' ? generateApplication(inner) : databaseRequest(inner));
-      const text = await response.text();
+      return target === 'applications' ? generateApplication(inner) : databaseRequest(inner);
+    };
+    const captureResponse = async (id: string, status: number, text: string) => {
       const bytes = new TextEncoder().encode(text || 'null');
       if (bytes.length > MAX_RECOVERY_BYTES) throw new Error('Application response exceeds the 64 MiB transfer limit.');
       const manifest = await manifestFor(id, bytes);
-      await call('complete_application_transfer', { p_id: id, p_bytes: bytes.length, p_chunks: manifest.chunkCount, p_sha256: manifest.sha256, p_status: response.status, p_content: manifest.chunkCount === 1 ? encodeRecoveryChunk(bytes) : null });
+      await call('complete_application_transfer', { p_id: id, p_bytes: bytes.length, p_chunks: manifest.chunkCount, p_sha256: manifest.sha256, p_status: status, p_content: manifest.chunkCount === 1 ? encodeRecoveryChunk(bytes) : null });
       if (manifest.chunkCount > 1) {
         for (let index = 0; index < manifest.chunkCount; index++) await call('put_recovery_chunk', { p_id: id, p_index: index, p_content: encodeRecoveryChunk(bytes.subarray(index * RECOVERY_CHUNK_BYTES, (index + 1) * RECOVERY_CHUNK_BYTES)) });
       }
-      return reply(manifest.byteLength <= INLINE_RESPONSE_BYTES ? { status: response.status, text } : { status: response.status, manifest });
+      return reply(manifest.byteLength <= INLINE_RESPONSE_BYTES ? { status, text } : { status, manifest });
+    };
+    const execute = async (id: string, target: ApplicationTarget, json: string) => {
+      const payload = JSON.parse(json);
+      if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new RequestPayloadError('Invalid application payload.', 400);
+      const response = await invokeInner(target, json);
+      return captureResponse(id, response.status, await response.text());
     };
 
     if (body.operation === 'invoke') {
@@ -68,6 +73,19 @@ export async function POST(request: Request) {
       if (typeof json !== 'string') throw new RequestPayloadError('Invalid application payload.', 400);
       const bytes = new TextEncoder().encode(json);
       if (bytes.length > INLINE_REQUEST_BYTES) throw new RequestPayloadError('Use chunks for this request.', 413);
+      if (target === 'database' && isReadOnlyDatabaseOperation(body.payload.operation)) {
+        const response = await invokeInner(target, json);
+        const text = await response.text();
+        const responseBytes = new TextEncoder().encode(text || 'null');
+        if (responseBytes.length <= INLINE_RESPONSE_BYTES) return reply({ status: response.status, text });
+
+        // Large read results keep the recoverable response path; the query has no write side effects.
+        if (responseBytes.length > MAX_RECOVERY_BYTES) throw new Error('Application response exceeds the 64 MiB transfer limit.');
+        const id = crypto.randomUUID();
+        const manifest = await manifestFor(id, bytes);
+        await call('start_application_request', { p_id: id, p_purpose: target, p_content: encodeRecoveryChunk(bytes), p_sha256: manifest.sha256 });
+        return captureResponse(id, response.status, text);
+      }
       const manifest = await manifestFor(crypto.randomUUID(), bytes);
       await call('start_application_request', { p_id: manifest.id, p_purpose: target, p_content: encodeRecoveryChunk(bytes), p_sha256: manifest.sha256 });
       try { return await execute(manifest.id, target, json); }

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { requestWithTransfer } from '../lib/api-request-client.ts';
-import { applicationTarget, validateApiOutcome } from '../lib/api-request-transfer.ts';
+import { applicationTarget, isReadOnlyDatabaseOperation, validateApiOutcome } from '../lib/api-request-transfer.ts';
 import { RECOVERY_CHUNK_BYTES, assembleRecovery, encodeRecoveryChunk, recoveryDigest } from '../lib/recovery-transfer.ts';
 
 test('large Unicode application input/output crosses only bounded HTTP chunks and executes once', async () => {
@@ -52,6 +52,10 @@ test('transport preserves ordinary API errors and rejects unsupported targets', 
     assert.equal(response.status,409); assert.equal((await response.json()).error,'Duplicate case identity');
     await assert.rejects(requestWithTransfer('/api/auth/login',{}),/Invalid application request endpoint/);
     assert.throws(()=>applicationTarget('arbitrary-url'),/Invalid/);
+    assert.equal(isReadOnlyDatabaseOperation('getRecords'),true);
+    assert.equal(isReadOnlyDatabaseOperation('getClients'),true);
+    assert.equal(isReadOnlyDatabaseOperation('addRecord'),false);
+    assert.equal(isReadOnlyDatabaseOperation(undefined),false);
     assert.throws(()=>validateApiOutcome({status:200,text:'one',manifest:{}}),/not captured/);
   } finally {globalThis.fetch=previous;}
 });
