@@ -643,8 +643,9 @@ export default function TrademarkApplicationPage() {
           }
           setStatusType('error');
           setGenerationPending(true);
+          const diagnostic = typeof data?.diagnostic === 'string' ? ` Details: ${data.diagnostic}` : '';
           setStatusMsg(recordSavedToSupabase
-            ? `Case saved, but document generation failed: ${errMsg}`
+            ? `Case saved, but document generation failed: ${errMsg}${diagnostic}`
             : `Case was not saved: ${errMsg}`);
           notifyResult(false, recordSavedToSupabase || (retryGeneration && lastSavedToAppsScript)
             ? 'Case saved in database. Apps Script doc generation pending.'

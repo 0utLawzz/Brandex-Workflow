@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const { describeAppsScriptFailure } = await import('../lib/apps-script-response.ts');
+const { describeAppsScriptFailure, sanitizeAppsScriptDiagnostic } = await import('../lib/apps-script-response.ts');
 const { proxyAppsScript } = await import('../lib/apps-script-proxy.ts');
 
 test('reports an Apps Script token rejection without exposing the token', () => {
@@ -32,6 +32,15 @@ test('classifies an invalid selected Drive folder without exposing its identifie
   assert.equal(failure.code, 'GOOGLE_DRIVE_FOLDER_INVALID');
   assert.match(failure.error, /Select and save the QA folder again/);
   assert.equal(JSON.stringify(failure).includes('private-folder-id'), false);
+});
+
+test('Preview diagnostics preserve the error while redacting IDs, case data and personal details', () => {
+  const diagnostic = sanitizeAppsScriptDiagnostic(
+    'Could not open PREVIEW QA TEST MARK at https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz012345 for person@example.com 12345-1234567-1 +92 300 1234567',
+    ['PREVIEW QA TEST MARK'],
+  );
+  assert.match(diagnostic, /Could not open \[case data\] at \[url\] for \[email\] \[cnic\] \[phone\]/);
+  assert.doesNotMatch(diagnostic, /PREVIEW QA TEST MARK|1AbCdEfGhIjKlMnOpQrStUvWxYz012345|person@example.com|12345-1234567-1|300 1234567/);
 });
 
 test('fails closed without the server-side Apps Script token', async () => {
@@ -105,6 +114,7 @@ test('returns an actionable error when Apps Script rejects the backend token', a
     assert.equal(body.code, 'APPS_SCRIPT_AUTHENTICATION_FAILED');
     assert.equal(body.error, 'Apps Script rejected the backend token. Make APPS_SCRIPT_RECORDS_TOKEN and the Apps Script RECORDS_ACCESS_TOKEN property identical.');
     assert.equal(JSON.stringify(body).includes('test-only-backend-token'), false);
+    assert.equal('diagnostic' in body, false);
   } finally {
     if (previousToken === undefined) delete process.env.APPS_SCRIPT_RECORDS_TOKEN;
     else process.env.APPS_SCRIPT_RECORDS_TOKEN = previousToken;
@@ -149,6 +159,36 @@ test('Preview uses its explicitly approved Apps Script endpoint', async () => {
   };
   try {
     assert.equal((await proxyAppsScript({ action: 'validateDriveFolder' })).status, 200);
+  } finally {
+    globalThis.fetch = previousFetch;
+    for (const [key, value] of previous) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
+
+test('Preview returns only a sanitized Apps Script diagnostic on generation failure', async () => {
+  const previousFetch = globalThis.fetch;
+  const keys = ['VERCEL_ENV','PREVIEW_APPS_SCRIPT_URL','PRODUCTION_APPS_SCRIPT_URL','PREVIEW_WRITE_PROJECT_REF','NEXT_PUBLIC_SUPABASE_URL','NEXT_APPS_SCRIPT_URL','APPS_SCRIPT_RECORDS_TOKEN'];
+  const previous = new Map(keys.map(key => [key, process.env[key]]));
+  process.env.VERCEL_ENV = 'preview';
+  process.env.PREVIEW_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/test-only-preview/exec';
+  process.env.PRODUCTION_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/test-only-production/exec';
+  process.env.PREVIEW_WRITE_PROJECT_REF = 'clviaughxebohniopzyg';
+  process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://clviaughxebohniopzyg.supabase.co';
+  process.env.APPS_SCRIPT_RECORDS_TOKEN = 'test-only-token';
+  globalThis.fetch = async () => Response.json({
+    ok: false,
+    error: 'Drive could not open PREVIEW QA TEST MARK (1AbCdEfGhIjKlMnOpQrStUvWxYz012345) for person@example.com',
+  });
+  try {
+    const response = await proxyAppsScript({ action: 'generateFromForm', folder: 'PREVIEW QA TEST MARK' });
+    const body = await response.json();
+    assert.equal(response.status, 502);
+    assert.equal(body.error, 'Apps Script request failed.');
+    assert.match(body.diagnostic, /Drive could not open \[case data\] \(\[id\]\) for \[email\]/);
+    assert.doesNotMatch(JSON.stringify(body), /PREVIEW QA TEST MARK|1AbCdEfGhIjKlMnOpQrStUvWxYz012345|person@example.com/);
   } finally {
     globalThis.fetch = previousFetch;
     for (const [key, value] of previous) {

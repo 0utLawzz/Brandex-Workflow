@@ -1,5 +1,5 @@
 import { APPS_SCRIPT_URL } from './data.ts';
-import { describeAppsScriptFailure } from './apps-script-response.ts';
+import { describeAppsScriptFailure, sanitizeAppsScriptDiagnostic } from './apps-script-response.ts';
 import { DEFAULT_PRODUCTION_PROJECT_REF, previewWriteError } from './preview-isolation.ts';
 
 export function getAppsScriptEndpoint(): string {
@@ -40,6 +40,9 @@ export async function proxyAppsScript(payload: Record<string, unknown>) {
                     ok: false,
                     ...(failure.code ? { code: failure.code } : {}),
                     error: failure.error,
+                    ...(process.env.VERCEL_ENV === 'preview' && upstreamError
+                        ? { diagnostic: sanitizeAppsScriptDiagnostic(upstreamError, Object.values(payload)) }
+                        : {}),
                 },
                 { status: 502, headers: { 'Cache-Control': 'no-store' } },
             );
