@@ -62,11 +62,37 @@ test('current migrations preserve a Production-shaped legacy baseline and close 
       client_name: 'SYNTHETIC LEGACY CLIENT',
       history_status: 'PENDING', file_name: 'Synthetic baseline document',
     });
-    const summary = (await db.query('SELECT case_row,total_count FROM public.get_case_record_summaries(NULL,500)')).rows[0];
-    assert.equal(Number(summary.total_count), 1);
-    assert.equal(summary.case_row.has_logo, true);
-    assert.equal(Object.hasOwn(summary.case_row, 'logo_url'), false);
-    assert.equal(Number(summary.case_row.id), 489);
+    const summaryRows = (await db.query('SELECT case_row,total_count FROM public.get_case_record_summaries(NULL,500)')).rows;
+    const legacySummary = summaryRows.find(row => Number(row.case_row.id) === 489);
+    assert.equal(Number(legacySummary?.total_count), 5);
+    assert.equal(legacySummary.case_row.has_logo, true);
+    assert.equal(Object.hasOwn(legacySummary.case_row, 'logo_url'), false);
+    assert.equal(Number(legacySummary.case_row.id), 489);
+
+    const legacyDuplicates = (await db.query(`
+      SELECT count(*)::int AS profiles FROM public.clients
+      WHERE trim(client_code) ~ '^[0-9]{1,3}$' AND lpad(trim(client_code),3,'0')='010'
+    `)).rows[0].profiles;
+    const legacyDuplicateCases = (await db.query("SELECT count(*)::int AS cases FROM public.trademark_records WHERE client_code='010' AND id BETWEEN 490 AND 493")).rows[0].cases;
+    assert.equal(legacyDuplicates, 2, 'Migration must preserve ambiguous legacy client profiles');
+    assert.equal(legacyDuplicateCases, 4, 'Migration must preserve cases linked by the ambiguous legacy code');
+    assert.equal((await db.query("SELECT to_regclass('public.clients_unique_normalized_code') IS NULL AS skipped")).rows[0].skipped, true,
+      'A normalized unique index must not be created over unresolved legacy duplicates');
+    await db.exec('BEGIN');
+    try {
+      await assert.rejects(
+        db.exec("INSERT INTO public.clients(client_code,name) VALUES ('10','SYNTHETIC NEW DUPLICATE')"),
+        /Duplicate normalized client code already exists/
+      );
+    } finally {
+      await db.exec('ROLLBACK');
+    }
+    await db.exec('BEGIN');
+    try {
+      await db.exec("INSERT INTO public.clients(client_code,name) VALUES ('011','SYNTHETIC NEW UNIQUE CLIENT')");
+    } finally {
+      await db.exec('ROLLBACK');
+    }
 
     const tables = (await db.query(`
       SELECT count(*)::int AS n FROM information_schema.tables

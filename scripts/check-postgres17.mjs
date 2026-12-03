@@ -109,11 +109,35 @@ try {
       legacy.file_name !== 'Synthetic baseline document') {
       throw new Error('Production-shaped migration changed legacy identity, status, relationship, history, or document values.');
     }
-    const summary = (await productionBaseline.query('SELECT case_row,total_count FROM public.get_case_record_summaries(NULL,500)')).rows[0];
-    if (Number(summary.total_count) !== 1 || summary.case_row.has_logo !== true ||
+    const summaryRows = (await productionBaseline.query('SELECT case_row,total_count FROM public.get_case_record_summaries(NULL,500)')).rows;
+    const summary = summaryRows.find(row => Number(row.case_row.id) === 489);
+    if (Number(summary?.total_count) !== 5 || summary.case_row.has_logo !== true ||
       Object.hasOwn(summary.case_row, 'logo_url') || Number(summary.case_row.id) !== 489) {
       throw new Error('Production-shaped case summary leaked logo bytes or lost the logo-presence marker.');
     }
+
+    const duplicateClients = (await productionBaseline.query(`
+      SELECT count(*)::int AS n FROM public.clients
+      WHERE trim(client_code) ~ '^[0-9]{1,3}$' AND lpad(trim(client_code),3,'0')='010'
+    `)).rows[0].n;
+    const duplicateCases = (await productionBaseline.query("SELECT count(*)::int AS n FROM public.trademark_records WHERE client_code='010' AND id BETWEEN 490 AND 493")).rows[0].n;
+    if (duplicateClients !== 2 || duplicateCases !== 4 || (await productionBaseline.query("SELECT to_regclass('public.clients_unique_normalized_code') IS NULL AS skipped")).rows[0].skipped !== true) {
+      throw new Error('Production-shaped migration did not preserve ambiguous legacy clients/cases without the incompatible unique index.');
+    }
+    await productionBaseline.query('BEGIN');
+    try {
+      try {
+        await productionBaseline.query("INSERT INTO public.clients(client_code,name) VALUES ('10','SYNTHETIC NEW DUPLICATE')");
+        throw new Error('Duplicate normalized client code was accepted.');
+      } catch (error) {
+        if (!String(error.message).includes('Duplicate normalized client code already exists')) throw error;
+      }
+    } finally {
+      await productionBaseline.query('ROLLBACK');
+    }
+    await productionBaseline.query('BEGIN');
+    try { await productionBaseline.query("INSERT INTO public.clients(client_code,name) VALUES ('011','SYNTHETIC NEW UNIQUE CLIENT')"); }
+    finally { await productionBaseline.query('ROLLBACK'); }
 
     const publicGrants = (await productionBaseline.query(`
       SELECT count(*)::int AS n FROM (

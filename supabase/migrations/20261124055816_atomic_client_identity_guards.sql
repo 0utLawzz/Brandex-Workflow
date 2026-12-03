@@ -1,12 +1,21 @@
+-- Keep legacy duplicate profiles intact. Use the index when the existing data
+-- permits it; otherwise the trigger below enforces uniqueness for new/changed
+-- codes without rewriting or deleting ambiguous client identities.
 DO $$ BEGIN
-  IF EXISTS (SELECT 1 FROM public.clients WHERE trim(client_code) ~ '^[0-9]{1,3}$' GROUP BY lpad(trim(client_code),3,'0') HAVING count(*)>1) THEN
-    RAISE EXCEPTION 'Duplicate normalized client codes require review before migration';
+  IF NOT EXISTS (
+    SELECT 1 FROM public.clients
+    WHERE trim(client_code) ~ '^[0-9]{1,3}$'
+    GROUP BY lpad(trim(client_code),3,'0') HAVING count(*)>1
+  ) THEN
+    CREATE UNIQUE INDEX IF NOT EXISTS clients_unique_normalized_code
+      ON public.clients(lpad(trim(client_code),3,'0'))
+      WHERE trim(client_code) ~ '^[0-9]{1,3}$';
   END IF;
 END $$;
-CREATE UNIQUE INDEX IF NOT EXISTS clients_unique_normalized_code ON public.clients(lpad(trim(client_code),3,'0')) WHERE trim(client_code) ~ '^[0-9]{1,3}$';
 
 CREATE OR REPLACE FUNCTION public.guard_client_identity()
 RETURNS TRIGGER LANGUAGE plpgsql SECURITY INVOKER SET search_path = '' AS $$
+DECLARE normalized_code TEXT;
 BEGIN
   IF TG_OP='DELETE' THEN
     IF EXISTS (SELECT 1 FROM public.trademark_records r WHERE r.client_id=OLD.id OR (trim(OLD.client_code) ~ '^[0-9]{1,3}$' AND lpad(trim(r.client_code),3,'0')=lpad(trim(OLD.client_code),3,'0'))) THEN RAISE EXCEPTION 'Client has cases; preserve its profile and relationships'; END IF;
@@ -14,6 +23,14 @@ BEGIN
   END IF;
   IF TG_OP='INSERT' OR NEW.client_code IS DISTINCT FROM OLD.client_code THEN
     IF COALESCE(NEW.client_code,'') !~ '^[0-9]{1,3}$' THEN RAISE EXCEPTION 'Client code requires 1 to 3 digits'; END IF;
+    normalized_code := lpad(trim(NEW.client_code),3,'0');
+    PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('brandex:client-code:' || normalized_code,0));
+    IF EXISTS (
+      SELECT 1 FROM public.clients c
+      WHERE c.id IS DISTINCT FROM NEW.id
+        AND trim(c.client_code) ~ '^[0-9]{1,3}$'
+        AND lpad(trim(c.client_code),3,'0')=normalized_code
+    ) THEN RAISE EXCEPTION 'Duplicate normalized client code already exists; review duplicate legacy profiles'; END IF;
     IF TG_OP='UPDATE' AND EXISTS (SELECT 1 FROM public.trademark_records r WHERE r.client_id=OLD.id OR lpad(trim(r.client_code),3,'0')=lpad(trim(OLD.client_code),3,'0')) THEN RAISE EXCEPTION 'Client code is in use; use a reviewed reassignment workflow'; END IF;
   END IF;
   RETURN NEW;

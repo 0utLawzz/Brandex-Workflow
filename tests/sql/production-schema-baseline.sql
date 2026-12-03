@@ -103,8 +103,17 @@ GRANT USAGE, SELECT, UPDATE ON SEQUENCE public.case_series_id_seq TO service_rol
 
 INSERT INTO public.case_series(id, series_code, sort_order) VALUES (5, 'A', 1);
 INSERT INTO public.clients(id, client_code, name, company_name) VALUES (7, '646', 'SYNTHETIC LEGACY CLIENT', 'SYNTHETIC BUSINESS');
+-- Reproduce Production's ambiguous normalized client code using synthetic rows.
+INSERT INTO public.clients(id, client_code, name, company_name) VALUES
+  (8, '010', 'SYNTHETIC DUPLICATE CLIENT ONE', 'SYNTHETIC BUSINESS ONE'),
+  (9, '10', 'SYNTHETIC DUPLICATE CLIENT TWO', 'SYNTHETIC BUSINESS TWO');
 INSERT INTO public.trademark_records(id, serial_no, mark_name, selection_menu, client_code, case_no, status, logo_url)
 VALUES (489, 'SYNTHETIC-SERIAL', 'SYNTHETIC LEGACY MARK', 'A', '646', '009', NULL, 'data:image/png;base64,dGVzdA==');
+INSERT INTO public.trademark_records(id, serial_no, mark_name, selection_menu, client_code, case_no, status) VALUES
+  (490, 'SYNTHETIC-DUP-1', 'SYNTHETIC DUPLICATE CASE ONE', 'A', '010', '001', 'IN REVIEW'),
+  (491, 'SYNTHETIC-DUP-2', 'SYNTHETIC DUPLICATE CASE TWO', 'A', '010', '002', 'IN REVIEW'),
+  (492, 'SYNTHETIC-DUP-3', 'SYNTHETIC DUPLICATE CASE THREE', 'A', '010', '003', 'IN REVIEW'),
+  (493, 'SYNTHETIC-DUP-4', 'SYNTHETIC DUPLICATE CASE FOUR', 'A', '010', '004', 'IN REVIEW');
 INSERT INTO public.trademark_history(id, record_id, status, notes) VALUES (143, 489, 'PENDING', 'Synthetic baseline history');
 INSERT INTO public.trademark_documents(id, record_id, file_name, file_url) VALUES (54, 489, 'Synthetic baseline document', 'https://example.invalid/synthetic');
 
