@@ -1,26 +1,26 @@
-# Security Policy
+# Security notes
 
-## Scope
+This application processes client names, CNICs, addresses, case records, and private document assets. Treat all application data and generated Drive files as confidential.
 
-This application handles confidential trademark client names, CNICs, addresses, case details, courier receipts, and unfiled logo artwork.
+## Current controls in source
 
-## Reporting a Vulnerability
+- `middleware.ts` protects application and API routes with configured shared access credentials and signed sessions. This is shared staff access, not per-user identity or a per-user audit trail.
+- Supabase service-role operations are server-side. RLS remains enabled; migrations grant sensitive functions narrowly rather than adding public table policies.
+- API write routes check request origin, bound and validate JSON input, and keep Apps Script credentials on the server. Preview writes require the configured isolated test project and Apps Script target.
+- Dispatch proof and delivery receipts are optional/required according to their workflow policy: dispatch proof is optional; supplied dispatch proof is validated. Delivery requires a receipt. File and URL handlers apply bounded type/size and destination checks.
+- Recovery and CSV import paths validate identities and relationships, preflight conflicts, and use transactional database functions. Never run them against production during development or review.
+- Canonical mail-merge mappings and Apps Script access tokens are kept separate from browser payloads. Picker configuration values exposed to the browser must be restricted public identifiers only.
 
-Please report security issues privately to the repository owner rather than opening a public issue. Include what you found, why it is a security issue, steps to reproduce it, and any suggested fix.
+These are source-level controls; they do not prove the current hosted configuration or deployed Apps Script version. Check ADR 0008 for time-stamped evidence and open gates.
 
-## Implemented Security Controls
+## Operational risks and required handling
 
-- **Server-Side Database Access**: All operational case, client, history, and document-reference reads and writes execute strictly inside server-side Next.js API routes (`/api/database`, `/api/records`, `/api/applications`) using `SUPABASE_SERVICE_ROLE_KEY`. No Supabase write/admin key is exposed to client bundles.
-- **Supabase Row Level Security (RLS)**: `supabase_schema.sql` enables RLS on `trademark_records`, `trademark_history`, `trademark_documents`, and `clients` and drops permissive public policies so direct unauthenticated anon API access is blocked.
-- **Session & Request Authentication**: `middleware.ts` enforces authentication across protected pages and `/api/*` routes via either an HMAC-SHA256 signed `brandex_auth` session cookie (`HttpOnly; Secure; SameSite=None; Partitioned` on HTTPS for iframe compatibility) or HTTP Basic Auth, failing closed (`503`) in production if `APP_ACCESS_USER` or `APP_ACCESS_PASSWORD` is unset.
-- **CSRF / Same-Origin Guard**: Cookie-authenticated `POST` routes (`/api/database`, `/api/applications`) reject missing or cross-site `Origin` headers (with proxy-aware `X-Forwarded-Host` / `X-Forwarded-Proto` comparison) returning `403`.
-- **Apps Script Server Proxy**: Document generation credentials (`APPS_SCRIPT_RECORDS_TOKEN`) are attached exclusively server-side in `lib/apps-script-proxy.ts` and verified in `Code.gs` against Script Property `RECORDS_ACCESS_TOKEN`.
-- **Attachment & Proof Validation**: Uploaded logos, dispatch proofs, and delivery receipts are validated for safe MIME types/schemes (PNG, JPEG, WEBP, GIF, PDF, or `https://`), payload size limits (10 MB proof uploads, 16 MB JSON body limit), and safe preview rendering in the Proof Viewer modal.
-- **No Sensitive Caching**: Authenticated responses return `Cache-Control: private, no-store, max-age=0`, `X-Content-Type-Options: nosniff`, and `Referrer-Policy: same-origin`.
+- Shared access provides no individual attribution. On Vercel, every login POST and protected Basic Auth request requires the configured distributed Firewall rate-limit rule; a missing rule or failed check rejects the request. Configure and verify the rule in each deployment environment as described in [DEPLOY-GUIDE.md](DEPLOY-GUIDE.md). Keep credentials strong, rotate them when exposed, and use HTTPS.
+- Vercel Preview, Production, Supabase projects, Apps Script deployments, and Drive destinations must be verified independently. A successful build or Ready deployment is not proof of safe isolation.
+- Never paste credentials, private client data, CNICs, production row values, or private document URLs into issues, logs, pull requests, or screenshots.
+- Never introduce permissive RLS policies, client-side service keys, unbounded uploads, arbitrary URL fetches, or cross-case document references.
+- Production schema migrations, data writes, merges, and deployments require explicit user approval. Follow the preflight, backup, postflight, and rollback record in ADR 0008.
 
-## Operational Recommendations
+## Reporting
 
-- Serve the application exclusively over HTTPS in production and use a strong `APP_ACCESS_PASSWORD`.
-- Periodically rotate `APP_ACCESS_PASSWORD`, `APPS_SCRIPT_RECORDS_TOKEN` (`RECORDS_ACCESS_TOKEN`), and `SUPABASE_SERVICE_ROLE_KEY`.
-- If setting up a fresh Supabase project, run the latest `supabase_schema.sql` and confirm no permissive public policies remain under `pg_policies`.
-- Review Google Drive folder sharing permissions for generated TM-1 / TM-48 documents.
+Report suspected vulnerabilities privately to the repository owner. Include the affected component, impact, and reproducible steps without sharing client data or secrets.

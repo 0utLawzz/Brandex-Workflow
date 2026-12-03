@@ -1,43 +1,15 @@
-# Contributing to Brandex Workflow
+# Contributing
 
-Brandex Workflow is a Next.js 15 (App Router) CMS backed by Supabase PostgreSQL for operational data and Google Apps Script (`Code.gs`) solely for Google Drive TM-1 / TM-48 document generation.
+Read [AGENT.md](AGENT.md) for the single authoritative engineering and security rules. Read [ADR 0008](audit/0008-consolidated-2026-11-24-audit-and-fixes.md) for current audit status, evidence, and open acceptance gates; earlier ADRs preserve historical decisions.
 
-## Data and Deployment Boundaries
+## Local workflow
 
-- **Supabase is the canonical database:** Client profiles, trademark cases, workflow history, and document references live in Supabase and are accessed through authenticated server-only routes (`/api/database`, `/api/records`) using `SUPABASE_SERVICE_ROLE_KEY`.
-- **Google Drive is document-output only:** `Code.gs` receives validated case payloads via `/api/applications` or `/api/database` (`bulkGenerateDocuments`) to generate TM-1 / TM-48 docs in Google Drive and returns Drive URLs to save in Supabase.
-- **Independent deployment paths:** `Code.gs` is deployed separately in Google Apps Script. A Git push updates Next.js on Vercel only.
+Use Node.js `>=22.13.0 <25` and npm `>=10 <12`. Install with `npm ci`. Keep environment files local and use only disposable database, Apps Script, and Drive targets for integration work.
 
-## Local Setup
+Before requesting review, run the checks relevant to the change. The full CI set is documented in the repository workflow and README. Database migrations must also pass the disposable PostgreSQL 17 migration and rollback-fixture check.
 
-Use Node.js 20 or 22 and npm:
+## Integration boundaries
 
-```bash
-npm install
-npm run dev
-```
+`Code.gs` is deployed independently of Vercel. Keep it synchronized with `lib/merge-contract.ts` using `node scripts/sync-merge-contract.mjs --check`. Supabase stores operational cases and clients; do not introduce Google Sheets as a second source of truth.
 
-Copy `.env.example` to `.env.local` when connecting local integrations. Never commit `.env` or `.env.local`, and never add a `NEXT_PUBLIC_` prefix to `SUPABASE_SERVICE_ROLE_KEY`, `APPS_SCRIPT_RECORDS_TOKEN`, or `APP_ACCESS_PASSWORD`.
-
-## Making Changes
-
-- Pages and API routes live under `app/`; shared mappers, CSV utilities, and server proxies live under `lib/`.
-- Automated tests live under `tests/` and run with Node's built-in test runner (`npm test`).
-- When modifying `Code.gs` or `appsscript.json`, deploy a new Web App version in Apps Script and verify `RECORDS_ACCESS_TOKEN` matches `APPS_SCRIPT_RECORDS_TOKEN`.
-- Keep `STATUS_AND_COLUMNS.md` and `supabase_schema.sql` aligned with any schema or status changes.
-
-## Checks
-
-Run these before requesting review (these match `.github/workflows/ci.yml`):
-
-```bash
-npm test
-npm run lint
-npx tsc --noEmit
-npm run build
-node --check < Code.gs
-```
-
-## Security Reports
-
-Report suspected vulnerabilities privately to the repository owner. Do not include production credentials, client records, CNICs, or private documents in issues or pull requests.
+Never include secrets or client data in commits, screenshots, logs, issues, or pull requests. Do not merge or deploy production or apply a production migration without separate explicit user approval.

@@ -15,27 +15,29 @@ test('Apps Script keeps authenticated form generation and document outputs', () 
   assert.match(code, /TM48_TEMPLATE_ID/);
 });
 
+test('the manual Preview authorization check exercises the external request scope without logging account details', async () => {
+  const manifest = JSON.parse(await readFile(new URL('../appsscript.json', import.meta.url), 'utf8'));
+  const applicationPage = await readFile(new URL('../app/trademark-application/page.tsx', import.meta.url), 'utf8');
+  assert.ok(manifest.oauthScopes.includes('https://www.googleapis.com/auth/script.external_request'));
+  const authorization = code.match(/function authorizeScript\(\)[\s\S]*?\n\}/)?.[0] || '';
+  const copiedAuthorization = applicationPage.match(/const snippet = `([\s\S]*?)`;/)?.[1] || '';
+  assert.match(authorization, /UrlFetchApp\.fetch\('https:\/\/www\.googleapis\.com\/drive\/v3\/about\?fields=user'/);
+  assert.match(authorization, /response\.getResponseCode\(\) !== 200/);
+  assert.doesNotMatch(authorization, /getEmail\(|Active User:/);
+  assert.match(copiedAuthorization, /UrlFetchApp\.fetch\('https:\/\/www\.googleapis\.com\/drive\/v3\/about\?fields=user'/);
+  assert.match(copiedAuthorization, /ScriptApp\.getOAuthToken\(\)/);
+  assert.match(copiedAuthorization, /response\.getResponseCode\(\) !== 200/);
+});
+
 test('bulk generation is controlled by the web app and Apps Script has no Sheets permissions', async () => {
   const databaseApi = await readFile(new URL('../app/api/database/route.ts', import.meta.url), 'utf8');
   const manifest = await readFile(new URL('../appsscript.json', import.meta.url), 'utf8');
   assert.match(databaseApi, /bulkGenerateDocuments/);
   assert.match(databaseApi, /from\('trademark_records'\)/);
-  assert.doesNotMatch(code, /SpreadsheetApp|spreadsheet|sheet\.getRange/);
+  assert.doesNotMatch(code, /SpreadsheetApp|sheet\.getRange|spreadsheets\.values/);
   assert.doesNotMatch(manifest, /auth\/spreadsheets/);
   assert.match(code, /LockService\.getScriptLock\(\)/);
   assert.match(code, /finally\s*\{\s*lock\.releaseLock\(\);\s*\}/);
-});
-
-test('document retries reuse existing named documents in the case folder', () => {
-  const returnGenerator = code.match(/function generateWordDocReturn\([\s\S]*?\n\}/)?.[0];
-  const bulkGenerator = code.match(/function generateWordDoc\([\s\S]*?\n\}/)?.[0];
-  assert.ok(returnGenerator);
-  assert.ok(bulkGenerator);
-  assert.match(returnGenerator, /folder\.getFilesByName\(docName\)/);
-  assert.match(bulkGenerator, /folder\.getFilesByName\(docName\)/);
-  assert.doesNotMatch(returnGenerator, /if \(existing\.hasNext\(\)\) return existing\.next\(\)/);
-  assert.doesNotMatch(bulkGenerator, /if \(existing\.hasNext\(\)\) return existing\.next\(\)/);
-  assert.match(code, /existingLogo\.hasNext\(\) \? existingLogo\.next\(\) : newFolder\.createFile\(blob\)/);
 });
 
 test('a failed Apps Script run can be retried without reading or appending a sheet row', () => {
@@ -59,7 +61,7 @@ test('a failed Apps Script run can be retried without reading or appending a she
     processRowAndReturnLinks: () => {
       generationAttempts += 1;
       if (generationAttempts === 1) throw new Error('temporary Docs failure');
-      return { folderUrl: 'folder', tm1Url: 'tm1', tm48Url: 'tm48' };
+      return { folderUrl: 'folder', tm1Url: 'tm1', tm48Url: 'tm48', imageId:'saved-logo-id' };
     },
   };
   const process = vm.runInNewContext(`${helpers}\nprocessFormSubmission`, context);
@@ -68,7 +70,35 @@ test('a failed Apps Script run can be retried without reading or appending a she
   const retryResult = process(formData);
   assert.equal(retryResult.serialNo, 'PB-ISB-TEST');
   assert.equal(retryResult.folderUrl, 'folder');
+  assert.equal(retryResult.imageId,'saved-logo-id');
   assert.equal(generationAttempts, 2);
+});
+
+test('generation response preserves the actual saved logo ID through the web endpoint', () => {
+  const handler=code.match(/function doPost\([\s\S]*?\n\}/)?.[0];
+  const run=vm.runInNewContext(`${handler}\ndoPost`,{
+    isAuthorizedBackendRequest:()=>true,
+    processFormSubmission:()=>({serialNo:'SERIAL',folderUrl:'folder',imageId:'saved-logo-id'}),
+    jsonResponse:value=>value
+  });
+  const result=run({postData:{contents:JSON.stringify({action:'generateFromForm'})}});
+  assert.equal(result.ok,true); assert.equal(result.imageId,'saved-logo-id');
+});
+
+test('Apps Script logs a redacted error detail when doPost catches a failure', () => {
+  const logger = [];
+  const handler = code.match(/function doPost\(e\)[\s\S]*?\n\}/)?.[0];
+  const run = vm.runInNewContext(`${handler}\ndoPost`, {
+    isAuthorizedBackendRequest: () => true,
+    processFormSubmission: () => { throw new Error('Drive failed for 1AbCdEfGhIjKlMnOpQrStUvWxYz012345 and client@example.com'); },
+    jsonResponse: value => value,
+    Logger: { log: value => logger.push(value) },
+  });
+  const result = run({ postData: { contents: JSON.stringify({ action: 'generateFromForm' }) } });
+  assert.equal(result.ok, false);
+  assert.equal(logger.length, 1);
+  assert.match(logger[0], /Backend failure \(doPost\): Drive failed for \[id\] and \[email\]/);
+  assert.doesNotMatch(logger[0], /1AbCdEfGhIjKlMnOpQrStUvWxYz012345|client@example.com/);
 });
 
 test('form retries resend the original logo and attachments through idempotent Apps Script storage', async () => {

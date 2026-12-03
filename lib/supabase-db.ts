@@ -1,16 +1,49 @@
 import { getSupabaseClient, getSupabaseCredentials } from './supabase';
 import { standaloneDB, RecordItem, ClientProfile, HistoryLog, DocumentAttachment } from './standalone-db';
-import { decodeCaseNotesAndNoImage, encodeCaseNotesAndNoImage, mapCaseFieldsFromRow, mapCaseFieldsToRow } from './case-fields';
+import { CASE_SELECT_WITH_PROOF, mapDispatchProofFromRow, decodeCaseNotesAndNoImage, encodeCaseNotesAndNoImage, mapCaseFieldsFromRow, mapCaseFieldsToRow } from './case-fields';
+import { normalizeCaseSeries } from './case-reference';
+import { normalizeSeriesCode, validateSeriesUpdate } from './case-series';
+import { validateWorkflowTransition } from './case-workflow';
+import { readAllRows } from './read-all-rows';
+import { proxyAppsScript } from './apps-script-proxy';
+import { validateClientContact } from './client-contact';
+import { DEFERRED_CASE_IMAGE, safeAssetHref } from './asset-url';
+import { requestWithTransfer } from './api-request-client';
+import { issueDateForSave } from './issue-date';
+import { assertProofReference } from './proof-policy';
+import { validateClientCsvFolders } from './client-csv-folders';
 
 const SUPABASE_REQUEST_TIMEOUT_MS = 10000;
 
-async function requestDatabase<T>(operation: string, payload: Record<string, unknown> = {}): Promise<T> {
-  const response = await fetch('/api/database', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    cache: 'no-store',
-    body: JSON.stringify({ operation, ...payload }),
+async function readTable(client: ReturnType<typeof getSupabaseClient>, table: string, columns = '*'): Promise<{ data: any[]; error: { message: string } | null }> {
+  const data = await readAllRows<any>(before => {
+    let query = client.from(table).select(columns, { count: 'exact' }).order('id', { ascending: false }).limit(500);
+    if (before !== null) query = query.lt('id', before);
+    return withSupabaseTimeout(query);
   });
+  return { data, error: null };
+}
+
+async function readCaseSummaryRows(client: ReturnType<typeof getSupabaseClient>): Promise<any[]> {
+  return readAllRows<any>(before => withSupabaseTimeout(
+    client.rpc('get_case_record_summaries', { p_before_id: before, p_page_size: 500 }).then(({ data, error }) => {
+      if (error) return { data: null, count: null, error };
+      if (!Array.isArray(data)) return { data: null, count: null, error: { message: 'Case summary response was invalid.' } };
+      const count = Number(data[0]?.total_count ?? 0);
+      const rows = data.flatMap((item: any) => {
+        const record = item?.case_row;
+        if (!record || typeof record !== 'object' || Array.isArray(record)) return [];
+        const row = { ...record, logo_url: record.has_logo ? DEFERRED_CASE_IMAGE : '' };
+        delete row.has_logo;
+        return [row];
+      });
+      return { data: rows, count, error: null };
+    })
+  ));
+}
+
+async function requestDatabase<T>(operation: string, payload: Record<string, unknown> = {}): Promise<T> {
+  const response = await requestWithTransfer('/api/database', { operation, ...payload });
   const result = await response.json().catch(() => null);
   if (!response.ok || result?.ok !== true) {
     throw new Error(result?.error || `Supabase request failed (${response.status}).`);
@@ -32,12 +65,43 @@ async function withSupabaseTimeout<T>(operation: PromiseLike<T>): Promise<T> {
   }
 }
 
+async function assertUniqueCaseReference(
+  client: any,
+  identity: { clientCode?: string; selectionMenu?: string; caseNo?: string },
+  ignoreId?: number
+): Promise<void> {
+  const code = String(identity.clientCode || '').replace(/\D/g, '').padStart(3, '0');
+  const caseNo = String(identity.caseNo || '').replace(/\D/g, '').padStart(3, '0');
+  if (!code || code === '000' || !caseNo || caseNo === '000' || !identity.selectionMenu) return;
+  const series = normalizeCaseSeries(identity.selectionMenu);
+  const codeVariants = Array.from(new Set([code, String(Number(code))]));
+  const caseVariants = Array.from(new Set([caseNo, String(Number(caseNo))]));
+  const { data, error } = await withSupabaseTimeout<any>(
+    client.from('trademark_records')
+      .select('id, client_code, selection_menu, case_no')
+      .in('client_code', codeVariants)
+      .ilike('selection_menu', series)
+      .in('case_no', caseVariants)
+  );
+  if (error) throw new Error(`Could not verify case reference uniqueness: ${error.message}`);
+  const duplicate = (data || []).find((row: any) =>
+    Number(row.id) !== Number(ignoreId || 0) &&
+    String(row.client_code || '').replace(/\D/g, '').padStart(3, '0') === code &&
+    String(row.selection_menu || '').toUpperCase() === series &&
+    String(row.case_no || '').replace(/\D/g, '').padStart(3, '0') === caseNo
+  );
+  if (duplicate) {
+    throw new Error(`Case reference ${series}-${code}-${caseNo} already exists for this client and series. Choose the next available number.`);
+  }
+}
+
 // Helper to map DB row to RecordItem
 export function mapRowToRecord(row: any): RecordItem {
   const savedNotes = decodeCaseNotesAndNoImage(row.notes, row.no_img || row.noImg);
   return {
     id: Number(row.id),
     ...mapCaseFieldsFromRow(row),
+    generatedDriveFolderId: row.generated_drive_folder_id || undefined,
     date: row.issue_date || row.date || '',
     issueDate: row.issue_date || row.issueDate || '',
     folder: row.mark_name || row.folder || '',
@@ -62,14 +126,12 @@ export function mapRowToRecord(row: any): RecordItem {
     notes: savedNotes.notes,
     dispatchedDate: row.dispatched_date || row.dispatchedDate || '',
     dispatchedNote: row.dispatched_note || row.dispatchedNote || '',
-    dispatchedImage: row.dispatched_image || row.dispatch_receipt || row.dispatchedImage || '',
-    dispatchedDocName: row.dispatched_doc_name || row.dispatchedDocName || '',
-    dispatchedDocType: row.dispatched_doc_type || row.dispatchedDocType || '',
+    ...mapDispatchProofFromRow(row),
     deliveredDate: row.delivered_date || row.deliveredDate || '',
     receiverName: row.receiver_name || row.receiverName || '',
     receiptImage: row.receipt_image || row.receiptImage || '',
-    createdAt: row.created_at || new Date().toISOString(),
-    updatedAt: row.updated_at || row.created_at || new Date().toISOString()
+    createdAt: row.created_at || '',
+    updatedAt: row.updated_at || row.created_at || ''
   };
 }
 
@@ -86,7 +148,8 @@ export function mapRecordToRow(record: Partial<RecordItem>): Record<string, any>
   if (record.fatherName !== undefined) row.father_name = record.fatherName;
   if (record.cnic !== undefined) row.cnic = record.cnic;
   if (record.address !== undefined) row.address = record.address;
-  if (record.date !== undefined) row.issue_date = record.date;
+  const savedIssueDate = issueDateForSave(record.date, record.issueDate);
+  if (savedIssueDate !== undefined) row.issue_date = savedIssueDate;
   if (record.year !== undefined) row.usage_year = record.year;
   if (record.conName !== undefined) row.consultant_name = record.conName;
   if (record.lawFirm !== undefined && !row.consultant_name) row.consultant_name = record.lawFirm;
@@ -99,9 +162,8 @@ export function mapRecordToRow(record: Partial<RecordItem>): Record<string, any>
   if (record.img !== undefined) row.logo_url = record.img;
   if (record.dispatchedDate !== undefined) row.dispatched_date = record.dispatchedDate;
   if (record.dispatchedNote !== undefined) row.dispatched_note = record.dispatchedNote;
-  if (record.dispatchedImage !== undefined) row.dispatched_image = record.dispatchedImage;
-  if (record.dispatchedDocName !== undefined) row.dispatched_doc_name = record.dispatchedDocName;
-  if (record.dispatchedDocType !== undefined) row.dispatched_doc_type = record.dispatchedDocType;
+  // Dispatch proof is stored as a row in trademark_documents. These columns are
+  // absent from the live production schema and must never be sent to trademark_records.
   if (record.deliveredDate !== undefined) row.delivered_date = record.deliveredDate;
   if (record.receiverName !== undefined) row.receiver_name = record.receiverName;
   if (record.receiptImage !== undefined) row.receipt_image = record.receiptImage;
@@ -118,8 +180,14 @@ export function mapRecordToRow(record: Partial<RecordItem>): Record<string, any>
 // Helper to map DB row to ClientProfile
 export function mapRowToClient(row: any): ClientProfile {
   return {
+    drive_folder_id: row.drive_folder_id || '',
+    phone: row.phone || '',
+    email: row.email || '',
     id: Number(row.id),
     client_code: row.client_code || '',
+    client_prefix: row.client_prefix || '',
+    city: row.city || '',
+    folder_reference: row.folder_reference || '',
     client_name: row.name || row.client_name || '',
     father_name: row.father_name || '',
     trading_as: row.company_name || row.trading_as || '',
@@ -133,7 +201,11 @@ export function mapRowToClient(row: any): ClientProfile {
 
 export function mapClientToRow(client: Partial<ClientProfile>): Record<string, any> {
   const row: Record<string, any> = {};
+  Object.assign(row, validateClientContact(client));
   if (client.client_code !== undefined) row.client_code = client.client_code;
+  if (client.client_prefix !== undefined) row.client_prefix = client.client_prefix;
+  if (client.city !== undefined) row.city = client.city;
+  if (client.folder_reference !== undefined) row.folder_reference = client.folder_reference;
   if (client.client_name !== undefined) row.name = client.client_name;
   if (client.father_name !== undefined) row.father_name = client.father_name;
   if (client.trading_as !== undefined) row.company_name = client.trading_as;
@@ -142,6 +214,15 @@ export function mapClientToRow(client: Partial<ClientProfile>): Record<string, a
   if (client.consultant_name !== undefined) row.consultant_name = client.consultant_name;
   if (client.total_cases !== undefined) row.total_cases = client.total_cases;
   return row;
+}
+
+export interface CaseSeries {
+  id: number;
+  series_code: string;
+  is_active: boolean;
+  sort_order: number;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface SupabaseStatus {
@@ -204,8 +285,8 @@ class SupabaseDBService {
   // -------------------------------------------------------------
   // RECORDS
   // -------------------------------------------------------------
-  public async getRecords(): Promise<{ records: RecordItem[]; source: 'supabase' | 'local'; error?: string }> {
-    if (typeof window !== 'undefined') return requestDatabase('getRecords');
+  public async getRecords(options: { includeImageData?: boolean } = {}): Promise<{ records: RecordItem[]; source: 'supabase' | 'local'; error?: string }> {
+    if (typeof window !== 'undefined') return requestDatabase('getRecords', options.includeImageData === false ? { includeImageData: false } : {});
     const { isConfigured } = getSupabaseCredentials();
 
     if (!isConfigured) {
@@ -214,10 +295,9 @@ class SupabaseDBService {
 
     try {
       const client = getSupabaseClient();
-      const { data, error } = await withSupabaseTimeout(client
-        .from('trademark_records')
-        .select('*')
-        .order('id', { ascending: false }));
+      const { data, error } = options.includeImageData === false
+        ? { data: await readCaseSummaryRows(client), error: null }
+        : await readTable(client, 'trademark_records', CASE_SELECT_WITH_PROOF);
 
       if (error) {
         console.error('[SupabaseDB] Supabase records query failed:', error.message);
@@ -226,7 +306,6 @@ class SupabaseDBService {
 
       if (Array.isArray(data)) {
         const mapped = data.map(mapRowToRecord);
-
         return { records: mapped, source: 'supabase' };
       }
 
@@ -237,6 +316,34 @@ class SupabaseDBService {
     }
   }
 
+  public async getRecord(id: number): Promise<RecordItem | null> {
+    if (typeof window !== 'undefined') return requestDatabase('getRecord', { id });
+    const { data, error } = await withSupabaseTimeout(
+      getSupabaseClient().from('trademark_records').select(CASE_SELECT_WITH_PROOF).eq('id', id).maybeSingle()
+    );
+    if (error) throw new Error(`Could not load the saved case: ${error.message}`);
+    return data ? mapRowToRecord(data) : null;
+  }
+
+  public async getCaseNumberRecords(): Promise<{ records: Array<{ clientCode: string; selectionMenu: string; caseNo: string }>; error?: string }> {
+    if (typeof window !== 'undefined') return requestDatabase('getCaseNumberRecords');
+    const { isConfigured } = getSupabaseCredentials();
+    if (!isConfigured) return { records: [], error: 'Supabase server credentials are not configured.' };
+
+    try {
+      const { data } = await readTable(getSupabaseClient(), 'trademark_records', 'id,selection_menu,client_code,case_no');
+      return {
+        records: data.map(row => ({
+          clientCode: String(row.client_code || ''),
+          selectionMenu: String(row.selection_menu || ''),
+          caseNo: String(row.case_no || ''),
+        })),
+      };
+    } catch (error) {
+      return { records: [], error: error instanceof Error ? error.message : 'Case numbering records could not be loaded.' };
+    }
+  }
+
   public async addRecord(record: Omit<RecordItem, 'id'> & { id?: number }): Promise<RecordItem> {
     if (typeof window !== 'undefined') return requestDatabase('addRecord', { record });
     const { isConfigured } = getSupabaseCredentials();
@@ -244,44 +351,16 @@ class SupabaseDBService {
       try {
         const client = getSupabaseClient();
         const row = mapRecordToRow(record);
-        row.selection_menu = record.selectionMenu ?? '';
-        row.client_code = record.clientCode ?? '';
-        row.case_no = record.caseNo ?? '';
+        row.selection_menu = normalizeCaseSeries(record.selectionMenu || 'A');
+        row.client_code = String(record.clientCode || '').replace(/\D/g, '').padStart(3, '0');
+        row.case_no = String(record.caseNo || '').replace(/\D/g, '').padStart(3, '0');
+        await assertUniqueCaseReference(client, { clientCode: row.client_code, selectionMenu: row.selection_menu, caseNo: row.case_no });
         if (record.id) row.id = record.id;
         row.created_at = new Date().toISOString();
 
-        let { data, error } = await client
-          .from('trademark_records')
-          .insert([row])
-          .select()
-          .single();
-
-        // Existing projects may not yet have applied the additive client relationship migration.
-        if (error?.message.includes('client_id') && row.client_id !== undefined) {
-          delete row.client_id;
-          const retry = await client.from('trademark_records').insert([row]).select().single();
-          data = retry.data;
-          error = retry.error;
-        }
-
-        if (!error && data) {
-          const inserted = mapRowToRecord(data);
-          try {
-            const { error: historyError } = await client.from('trademark_history').insert([{
-              record_id: inserted.id,
-              status: 'RECORD_CREATED',
-              notes: `Case #${inserted.caseNo || '001'} created with initial status: ${inserted.status || 'PENDING'}`,
-              created_at: new Date().toISOString(),
-            }]);
-            if (historyError) console.warn('[SupabaseDB] Initial case history was not saved remotely:', historyError.message);
-          } catch (historyError) {
-            console.warn('[SupabaseDB] Initial case history request failed:', historyError);
-          }
-          return inserted;
-        } else if (error) {
-          console.warn('[SupabaseDB] Record insert failed on remote DB:', error.message);
-          throw new Error(`Supabase record save failed: ${error.message}`);
-        }
+        const { data, error } = await withSupabaseTimeout(client.rpc('create_case_record', { p_row: row }));
+        if (error || !data) throw new Error(`Atomic case creation failed: ${error?.message || 'No saved case returned'}`);
+        return mapRowToRecord(data);
       } catch (err) {
         console.warn('[SupabaseDB] Error sending record to Supabase:', err);
         throw err;
@@ -296,70 +375,66 @@ class SupabaseDBService {
     const { isConfigured } = getSupabaseCredentials();
     if (!isConfigured) throw new Error('Supabase server credentials are not configured. Import was not saved.');
 
-    const client = getSupabaseClient();
-    let importedCount = 0;
-    for (let offset = 0; offset < records.length; offset += 100) {
-      const batch = records.slice(offset, offset + 100);
-      const rows = batch.map(record => {
+    if (records.length > 5000) throw new Error('Import no more than 5000 cases at once.');
+    const rows = records.map(record => {
         const row = mapRecordToRow(record);
         row.selection_menu = record.selectionMenu ?? '';
         row.client_code = record.clientCode ?? '';
         row.case_no = record.caseNo ?? '';
         delete row.id;
-        row.created_at = record.createdAt || new Date().toISOString();
-        return row;
-      });
-
-      let result = await withSupabaseTimeout(client.from('trademark_records').insert(rows).select());
-      if (result.error?.message.includes('client_id') && rows.some(row => row.client_id !== undefined)) {
-        const compatibleRows = rows.map(row => {
-          const compatibleRow = { ...row };
-          delete compatibleRow.client_id;
-          return compatibleRow;
-        });
-        result = await withSupabaseTimeout(client.from('trademark_records').insert(compatibleRows).select());
-      }
-      if (result.error) {
-        throw new Error(`CSV import saved ${importedCount} of ${records.length} cases before failing: ${result.error.message}`);
-      }
-      const inserted = Array.isArray(result.data) ? result.data.map(mapRowToRecord) : [];
-      if (inserted.length !== batch.length) {
-        throw new Error(`CSV import saved ${importedCount + inserted.length} of ${records.length} cases; Supabase returned an incomplete batch.`);
-      }
-      importedCount += inserted.length;
-    }
-    return importedCount;
+        if (record.createdAt) row.created_at = record.createdAt;
+        if (record.updatedAt) row.updated_at = record.updatedAt;
+        return { row, proof: { url: record.dispatchedImage || '', name: record.dispatchedDocName || '', type: record.dispatchedDocType || '' } };
+    });
+    const result = await withSupabaseTimeout(getSupabaseClient().rpc('import_case_csv', { p_rows: rows }));
+    if (result.error) throw new Error(`Atomic CSV import failed: ${result.error.message}`);
+    if (result.data !== records.length) throw new Error('Import confirmation is incomplete. Reload cases before retrying.');
+    return result.data;
   }
 
   public async updateRecord(id: number, updates: Partial<RecordItem>): Promise<RecordItem | null> {
     if (typeof window !== 'undefined') return requestDatabase('updateRecord', { id, updates });
+    if (updates.status === undefined) return this.updateRecordWithHistory(id, updates, 'Case metadata updated');
+    const allowed = new Set(['status','notes','dispatchedDate','dispatchedNote','trackingId','dispatchedImage','dispatchedDocName','dispatchedDocType','deliveredDate','receiverName','receiptImage']);
+    if (Object.keys(updates).some(key => !allowed.has(key))) throw new Error('Save case metadata separately from a workflow transition.');
+    if (updates.dispatchedImage) assertProofReference(updates.dispatchedImage);
+    if (updates.receiptImage) assertProofReference(updates.receiptImage, true);
     const { isConfigured } = getSupabaseCredentials();
     if (isConfigured) {
       const client = getSupabaseClient();
-      const row = mapRecordToRow(updates);
+      if (updates.status !== undefined) {
+        const { data: currentStatusRow, error: statusReadError } = await withSupabaseTimeout(
+          client.from('trademark_records').select('status').eq('id', id).maybeSingle()
+        );
+        if (statusReadError) throw new Error(`Could not verify the current workflow status: ${statusReadError.message}`);
+        if (!currentStatusRow) throw new Error('Case was not found while validating its workflow transition.');
+        const transition = validateWorkflowTransition(currentStatusRow.status, updates.status, updates);
+        if (!transition.valid) throw new Error(transition.error || 'This workflow transition is not allowed.');
 
-      let result = await withSupabaseTimeout(client.from('trademark_records').update(row).eq('id', id).select().maybeSingle());
-      if (result.error && result.error.message.includes('dispatched_image')) {
-        delete row.dispatched_image;
-        delete row.dispatched_doc_name;
-        delete row.dispatched_doc_type;
-        result = await withSupabaseTimeout(client.from('trademark_records').update(row).eq('id', id).select().maybeSingle());
+        const { error: transitionError } = await withSupabaseTimeout(client.rpc('apply_case_workflow_transition', {
+          p_ids: [id],
+          p_new_status: updates.status,
+          p_audit_note: updates.notes || `Case marked as ${updates.status}`,
+          p_meta: {
+            dispatchedDate: updates.dispatchedDate,
+            dispatchedNote: updates.dispatchedNote,
+            trackingId: updates.trackingId,
+            dispatchedImage: updates.dispatchedImage,
+            dispatchedDocName: updates.dispatchedDocName,
+            dispatchedDocType: updates.dispatchedDocType,
+            deliveredDate: updates.deliveredDate,
+            receiverName: updates.receiverName,
+            receiptImage: updates.receiptImage,
+          },
+        }));
+        if (transitionError) throw new Error(`Atomic workflow transition failed: ${transitionError.message}`);
+        const { data: transitioned, error: transitionedError } = await withSupabaseTimeout(
+          client.from('trademark_records').select(CASE_SELECT_WITH_PROOF).eq('id', id).maybeSingle()
+        );
+        if (transitionedError) throw new Error(`Workflow transition succeeded but case reload failed: ${transitionedError.message}`);
+        return transitioned ? mapRowToRecord(transitioned) : null;
       }
-      if (result.error) throw new Error(`Supabase record update failed: ${result.error.message}`);
-      if (!result.data) throw new Error('Supabase record update returned no case. It may have been deleted or access denied.');
 
-      const updated = mapRowToRecord(result.data);
-      if (updates.dispatchedImage) {
-        const { error: documentError } = await withSupabaseTimeout(client.from('trademark_documents').insert([{
-          record_id: id,
-          file_name: updates.dispatchedDocName || `Dispatch_Receipt_${updates.trackingId || id}`,
-          file_type: updates.dispatchedDocType || (updates.dispatchedImage.startsWith('data:application/pdf') ? 'application/pdf' : 'image/jpeg'),
-          file_url: updates.dispatchedImage,
-          created_at: new Date().toISOString()
-        }]));
-        if (documentError) throw new Error(`Case was updated, but dispatch proof reference save failed: ${documentError.message}`);
-      }
-      return updated;
     }
 
     throw new Error('Supabase server credentials are not configured. Case was not updated.');
@@ -379,6 +454,50 @@ class SupabaseDBService {
     throw new Error('Supabase server credentials are not configured. Case was not deleted.');
   }
 
+  public async updateRecordWithHistory(id: number, updates: Partial<RecordItem>, auditNote: string): Promise<RecordItem | null> {
+    if (typeof window !== 'undefined') return requestDatabase('updateRecordWithHistory', { id, updates, auditNote });
+    if (updates.dispatchedImage) assertProofReference(updates.dispatchedImage);
+    if (updates.receiptImage) assertProofReference(updates.receiptImage, true);
+    const { isConfigured } = getSupabaseCredentials();
+    if (!isConfigured) throw new Error('Supabase server credentials are not configured. Case was not updated.');
+    if (updates.status !== undefined) throw new Error('Workflow status changes must use the guarded transition operation.');
+
+    const client = getSupabaseClient();
+    const payload: Record<string, unknown> = mapRecordToRow(updates);
+    delete payload.updated_at;
+    if (updates.selectionMenu !== undefined || updates.clientCode !== undefined || updates.caseNo !== undefined) {
+      const { data: current, error: currentError } = await withSupabaseTimeout(
+        client.from('trademark_records').select('id, client_code, selection_menu, case_no').eq('id', id).maybeSingle()
+      );
+      if (currentError) throw new Error(`Could not read current case identity: ${currentError.message}`);
+      if (!current) throw new Error('Case was not found while validating its reference.');
+      const identity = {
+        clientCode: String(updates.clientCode ?? current.client_code ?? ''),
+        selectionMenu: String(updates.selectionMenu ?? current.selection_menu ?? 'A'),
+        caseNo: String(updates.caseNo ?? current.case_no ?? ''),
+      };
+      await assertUniqueCaseReference(client, identity, id);
+      if (updates.clientCode !== undefined) payload.client_code = identity.clientCode.replace(/\D/g, '').padStart(3, '0');
+      if (updates.selectionMenu !== undefined) payload.selection_menu = normalizeCaseSeries(identity.selectionMenu);
+      if (updates.caseNo !== undefined) payload.case_no = identity.caseNo.replace(/\D/g, '').padStart(3, '0');
+    }
+    if (updates.dispatchedImage !== undefined) payload.dispatchedImage = updates.dispatchedImage;
+    if (updates.dispatchedDocName !== undefined) payload.dispatchedDocName = updates.dispatchedDocName;
+    if (updates.dispatchedDocType !== undefined) payload.dispatchedDocType = updates.dispatchedDocType;
+
+    const { error } = await withSupabaseTimeout(client.rpc('apply_case_metadata_update', {
+      p_id: id,
+      p_updates: payload,
+      p_audit_note: auditNote,
+    }));
+    if (error) throw new Error(`Atomic case edit failed: ${error.message}`);
+    const { data, error: readError } = await withSupabaseTimeout(
+      client.from('trademark_records').select(CASE_SELECT_WITH_PROOF).eq('id', id).maybeSingle()
+    );
+    if (readError) throw new Error(`Case was updated but reload failed: ${readError.message}`);
+    return data ? mapRowToRecord(data) : null;
+  }
+
   public async bulkUpdateStatus(
     ids: number[],
     newStatus: string,
@@ -386,72 +505,29 @@ class SupabaseDBService {
     meta?: {
       dispatchedDate?: string;
       dispatchedNote?: string;
+      trackingId?: string;
       dispatchedImage?: string;
       dispatchedDocName?: string;
       dispatchedDocType?: string;
       deliveredDate?: string;
       receiverName?: string;
       receiptImage?: string;
+      proofByCase?: Record<string, { dispatchedImage: string; dispatchedDocName: string; dispatchedDocType: string }>;
     }
   ): Promise<void> {
     if (typeof window !== 'undefined') {
       await requestDatabase('bulkUpdateStatus', { ids, newStatus, auditNote, meta });
       return;
     }
+    if (meta?.dispatchedImage) assertProofReference(meta.dispatchedImage);
+    if (meta?.receiptImage) assertProofReference(meta.receiptImage, true);
     const { isConfigured } = getSupabaseCredentials();
     if (isConfigured) {
       const client = getSupabaseClient();
-      const updatePayload: Record<string, any> = {
-          status: newStatus,
-          filing_process: newStatus,
-          updated_at: new Date().toISOString(),
-          ...(meta?.dispatchedDate ? { dispatched_date: meta.dispatchedDate } : {}),
-          ...(meta?.dispatchedNote ? { dispatched_note: meta.dispatchedNote } : {}),
-          ...(meta?.dispatchedImage ? { dispatched_image: meta.dispatchedImage } : {}),
-          ...(meta?.dispatchedDocName ? { dispatched_doc_name: meta.dispatchedDocName } : {}),
-          ...(meta?.dispatchedDocType ? { dispatched_doc_type: meta.dispatchedDocType } : {}),
-          ...(meta?.deliveredDate ? { delivered_date: meta.deliveredDate } : {}),
-          ...(meta?.receiverName ? { receiver_name: meta.receiverName } : {}),
-          ...(meta?.receiptImage ? { receipt_image: meta.receiptImage } : {})
-        };
-
-      let { error } = await withSupabaseTimeout(client
-          .from('trademark_records')
-          .update(updatePayload)
-          .in('id', ids));
-      if (error && error.message.includes('dispatched_image')) {
-        delete updatePayload.dispatched_image;
-        delete updatePayload.dispatched_doc_name;
-        delete updatePayload.dispatched_doc_type;
-        const retry = await withSupabaseTimeout(client
-          .from('trademark_records')
-          .update(updatePayload)
-          .in('id', ids));
-        error = retry.error;
-      }
-      if (error) throw new Error(`Supabase bulk status update failed: ${error.message}`);
-
-      if (meta?.dispatchedImage) {
-        const docRows = ids.map(id => ({
-            record_id: id,
-            file_name: meta.dispatchedDocName || `Dispatch_Receipt_${id}`,
-            file_type: meta.dispatchedDocType || (meta.dispatchedImage!.startsWith('data:application/pdf') ? 'application/pdf' : 'image/jpeg'),
-            file_url: meta.dispatchedImage,
-            created_at: new Date().toISOString()
-        }));
-        const { error: documentError } = await withSupabaseTimeout(client.from('trademark_documents').insert(docRows));
-        if (documentError) throw new Error(`Dispatch proof save failed: ${documentError.message}`);
-      }
-
-      const historyRows = ids.map(id => ({
-          record_id: id,
-          status: newStatus,
-          notes: auditNote || `Bulk stage updated to ${newStatus}`,
-          created_at: new Date().toISOString()
-      }));
-
-      const { error: historyError } = await withSupabaseTimeout(client.from('trademark_history').insert(historyRows));
-      if (historyError) throw new Error(`Status updated, but history logging failed: ${historyError.message}`);
+      const { error } = await withSupabaseTimeout(meta?.proofByCase
+        ? client.rpc('apply_case_dispatch_with_proofs', { p_ids: ids, p_audit_note: auditNote || 'Cases dispatched with individual Drive proofs', p_meta: meta })
+        : client.rpc('apply_case_workflow_transition', { p_ids: ids, p_new_status: newStatus, p_audit_note: auditNote || `Bulk stage updated to ${newStatus}`, p_meta: meta || {} }));
+      if (error) throw new Error(`Atomic bulk workflow transition failed: ${error.message}`);
     }
 
     if (!getSupabaseCredentials().isConfigured) throw new Error('Supabase server credentials are not configured. Bulk status update was not saved.');
@@ -464,24 +540,101 @@ class SupabaseDBService {
     }
     const { isConfigured } = getSupabaseCredentials();
     if (!isConfigured) throw new Error('Supabase server credentials are not configured. Bulk client assignment was not saved.');
-    if (isConfigured) {
-      const client = getSupabaseClient();
-      const { error } = await withSupabaseTimeout(client
-          .from('trademark_records')
-          .update({
-            client_code: clientProfile.client_code,
-            applicant_name: clientProfile.client_name,
-            trading_as: clientProfile.trading_as,
-            father_name: clientProfile.father_name,
-            cnic: clientProfile.cnic,
-            address: clientProfile.address,
-            consultant_name: clientProfile.consultant_name,
-            updated_at: new Date().toISOString()
-          })
-          .in('id', ids));
-      if (error) throw new Error(`Supabase client reassignment failed: ${error.message}`);
+    if (!Array.isArray(ids) || ids.length === 0 || ids.length > 500 || ids.some(id => !Number.isSafeInteger(id) || id < 1) || new Set(ids).size !== ids.length || !Number.isSafeInteger(clientProfile?.id) || clientProfile.id < 1) {
+      throw new Error('Choose valid cases and one saved client profile.');
+    }
+    const { data: changed, error } = await withSupabaseTimeout(getSupabaseClient().rpc('assign_cases_to_client', { p_ids: ids, p_client_id: clientProfile.id }));
+    if (error) throw new Error(`Atomic client reassignment failed: ${error.message}`);
+    if (changed !== ids.length) throw new Error('Client reassignment count is uncertain. Reload cases before retrying.');
+
+  }
+
+  // -------------------------------------------------------------
+  // SHARED CASE SERIES
+  // -------------------------------------------------------------
+  public async getSeries(): Promise<CaseSeries[]> {
+    if (typeof window !== 'undefined') return requestDatabase<CaseSeries[]>('getSeries');
+    const { isConfigured } = getSupabaseCredentials();
+    if (!isConfigured) throw new Error('Supabase server credentials are not configured. Shared series could not be loaded.');
+
+    const client = getSupabaseClient();
+    const { data, error } = await withSupabaseTimeout(
+      client.from('case_series').select('*').order('sort_order', { ascending: true }).order('series_code', { ascending: true })
+    );
+    if (error) throw new Error(`Shared case series could not be loaded: ${error.message}`);
+    if (!Array.isArray(data)) throw new Error('Supabase returned an invalid case-series response.');
+    return data.map((row: any) => ({
+      id: Number(row.id),
+      series_code: String(row.series_code || ''),
+      is_active: row.is_active === true,
+      sort_order: Number(row.sort_order) || 0,
+      created_at: String(row.created_at || ''),
+      updated_at: String(row.updated_at || '')
+    }));
+  }
+
+  public async addSeries(value: string): Promise<CaseSeries> {
+    if (typeof window !== 'undefined') return requestDatabase<CaseSeries>('addSeries', { seriesCode: value });
+    const { isConfigured } = getSupabaseCredentials();
+    if (!isConfigured) throw new Error('Supabase server credentials are not configured. Series was not saved.');
+
+    const seriesCode = normalizeSeriesCode(value);
+    const client = getSupabaseClient();
+    const { data: latest, error: orderError } = await withSupabaseTimeout(
+      client.from('case_series').select('sort_order').order('sort_order', { ascending: false }).limit(1).maybeSingle()
+    );
+    if (orderError) throw new Error(`Series order could not be read: ${orderError.message}`);
+    const nextOrder = (Number(latest?.sort_order) || 0) + 1;
+    const { data, error } = await withSupabaseTimeout(
+      client.from('case_series').insert([{ series_code: seriesCode, is_active: true, sort_order: nextOrder }]).select('*').single()
+    );
+    if (error) {
+      if (error.code === '23505') throw new Error(`Series ${seriesCode} already exists.`);
+      throw new Error(`Series could not be created: ${error.message}`);
+    }
+    if (!data) throw new Error('Supabase did not return the created series.');
+    return {
+      id: Number(data.id), series_code: String(data.series_code), is_active: data.is_active === true,
+      sort_order: Number(data.sort_order) || 0, created_at: String(data.created_at || ''), updated_at: String(data.updated_at || '')
+    };
+  }
+
+  public async updateSeries(id: number, value: unknown): Promise<CaseSeries> {
+    if (typeof window !== 'undefined') return requestDatabase<CaseSeries>('updateSeries', { id, updates: value as Record<string, unknown> });
+    if (!Number.isSafeInteger(id) || id < 1) throw new Error('A valid series ID is required.');
+    const { isConfigured } = getSupabaseCredentials();
+    if (!isConfigured) throw new Error('Supabase server credentials are not configured. Series was not updated.');
+
+    const updates = validateSeriesUpdate(value);
+    const client = getSupabaseClient();
+    const { data: current, error: currentError } = await withSupabaseTimeout(
+      client.from('case_series').select('id, series_code').eq('id', id).maybeSingle()
+    );
+    if (currentError) throw new Error(`Series could not be loaded: ${currentError.message}`);
+    if (!current) throw new Error('Series was not found. Reload Settings and try again.');
+
+    if (updates.series_code && updates.series_code !== String(current.series_code).toUpperCase()) {
+      const { count, error: usageError } = await withSupabaseTimeout(
+        client.from('trademark_records').select('id', { count: 'exact', head: true }).ilike('selection_menu', String(current.series_code))
+      );
+      if (usageError) throw new Error(`Existing case usage could not be checked: ${usageError.message}`);
+      if ((count || 0) > 0) {
+        throw new Error('This series is already used by existing cases. Create a new series and deactivate this one instead; historical references will not be renamed.');
+      }
     }
 
+    const patch = { ...updates, updated_at: new Date().toISOString() };
+    const { data, error } = await withSupabaseTimeout(
+      client.from('case_series').update(patch).eq('id', id).select('*').single()
+    );
+    if (error) {
+      if (error.code === '23505') throw new Error('A series with this code already exists.');
+      throw new Error(`Series could not be updated: ${error.message}`);
+    }
+    return {
+      id: Number(data.id), series_code: String(data.series_code), is_active: data.is_active === true,
+      sort_order: Number(data.sort_order) || 0, created_at: String(data.created_at || ''), updated_at: String(data.updated_at || '')
+    };
   }
 
   // -------------------------------------------------------------
@@ -497,10 +650,7 @@ class SupabaseDBService {
 
     try {
       const client = getSupabaseClient();
-      const { data, error } = await withSupabaseTimeout(client
-        .from('clients')
-        .select('*')
-        .order('id', { ascending: false }));
+      const { data, error } = await readTable(client, 'clients');
 
       if (error) {
         return { clients: [], source: 'supabase', error: error.message };
@@ -515,42 +665,6 @@ class SupabaseDBService {
     } catch (err: any) {
       return { clients: [], source: 'supabase', error: err.message };
     }
-  }
-
-  public async getBackupSnapshot(): Promise<string> {
-    if (typeof window !== 'undefined') return requestDatabase('getBackupSnapshot');
-    const [recordsResult, clientsResult] = await Promise.all([this.getRecords(), this.getClients()]);
-    if (recordsResult.error || clientsResult.error) {
-      throw new Error(`Backup stopped because cloud data could not be read: ${recordsResult.error || clientsResult.error}`);
-    }
-    if (recordsResult.source !== clientsResult.source) {
-      throw new Error('Backup stopped because case and client data came from different sources. Reload and retry after the connection is restored.');
-    }
-    const { isConfigured } = getSupabaseCredentials();
-    let history: HistoryLog[] | undefined;
-    let documents: DocumentAttachment[] | undefined;
-    if (isConfigured) {
-      const client = getSupabaseClient();
-      const [historyResult, documentsResult] = await Promise.all([
-        withSupabaseTimeout(client.from('trademark_history').select('*')),
-        withSupabaseTimeout(client.from('trademark_documents').select('*'))
-      ]);
-      if (historyResult.error || documentsResult.error) {
-        throw new Error(`Backup stopped because history or document data could not be read: ${historyResult.error?.message || documentsResult.error?.message}`);
-      }
-      history = (historyResult.data || []).map((row: any) => ({
-        id: Number(row.id), record_id: Number(row.record_id), action: row.status || row.action || 'STAGE_UPDATE', notes: row.notes || '', created_at: row.created_at || ''
-      }));
-      documents = (documentsResult.data || []).map((row: any) => ({
-        id: Number(row.id), record_id: Number(row.record_id), file_name: row.file_name || '', file_type: row.file_type || '', file_url: row.file_url || '', created_at: row.created_at || ''
-      }));
-    }
-    return standaloneDB.exportBackupJSON({
-      records: recordsResult.records,
-      clients: clientsResult.clients,
-      ...(history ? { history } : {}),
-      ...(documents ? { documents } : {})
-    });
   }
 
   public async addClient(client: Omit<ClientProfile, 'id'> & { id?: number }): Promise<ClientProfile> {
@@ -580,39 +694,26 @@ class SupabaseDBService {
     const { isConfigured } = getSupabaseCredentials();
     if (!isConfigured) throw new Error('Supabase server credentials are not configured. Import was not saved.');
 
-    const client = getSupabaseClient();
-    let importedCount = 0;
-    for (let offset = 0; offset < clients.length; offset += 100) {
-      const batch = clients.slice(offset, offset + 100);
-      const rows = batch.map(profile => ({
-        ...mapClientToRow(profile),
-        created_at: profile.created_at || new Date().toISOString()
-      }));
-      const { data, error } = await withSupabaseTimeout(client.from('clients').insert(rows).select());
-      if (error) {
-        throw new Error(`CSV import saved ${importedCount} of ${clients.length} clients before failing: ${error.message}`);
+    if (clients.length > 5000) throw new Error('Import no more than 5000 clients at once.');
+    await validateClientCsvFolders(clients, async folderId => {
+      const response = await proxyAppsScript({ action: 'validateDriveFolder', folderId });
+      const validation = await response.json().catch(() => null);
+      return { ok: response.ok && validation?.ok === true, folderId: validation?.folderId };
+    });
+    const rows = clients.map(profile => ({
+      ...mapClientToRow(profile),
+      ...(profile.drive_folder_id ? { drive_folder_id: profile.drive_folder_id } : {}),
+      ...(profile.created_at ? { created_at: profile.created_at } : {}),
+    }));
+    const { data, error } = await withSupabaseTimeout(getSupabaseClient().rpc('import_client_csv', { p_rows: rows }));
+    if (error) {
+      if (error.code === '23505' && error.message.includes('clients_unique_normalized_code')) {
+        throw new Error('A client code in this CSV already exists. No clients were imported.');
       }
-      const inserted = Array.isArray(data) ? data.map(mapRowToClient) : [];
-      if (inserted.length !== batch.length) {
-        throw new Error(`CSV import saved ${importedCount + inserted.length} of ${clients.length} clients; Supabase returned an incomplete batch.`);
-      }
-      importedCount += inserted.length;
+      throw new Error(`Atomic client import failed: ${error.message}`);
     }
-    return importedCount;
-  }
-
-  public async restoreBackupJSON(json: string): Promise<{ count: number; clients: number }> {
-    if (typeof window !== 'undefined') return requestDatabase('restoreBackupJSON', { json });
-    const parsed = standaloneDB.parseBackupJSON(json);
-    if (!parsed.success) throw new Error(parsed.message);
-    const { isConfigured } = getSupabaseCredentials();
-    if (!isConfigured) throw new Error('Supabase server credentials are not configured. Backup was not restored.');
-
-    const records = (parsed.records || []).map(({ id: _id, ...record }) => record);
-    const clients = parsed.clients || [];
-    if (records.length) await this.importRecords(records);
-    if (clients.length) await this.importClients(clients);
-    return { count: records.length, clients: clients.length };
+    if (data !== clients.length) throw new Error('Client import confirmation is incomplete. Reload before retrying.');
+    return data;
   }
 
   public async updateClient(id: number, updates: Partial<ClientProfile>): Promise<ClientProfile | null> {
@@ -704,6 +805,27 @@ class SupabaseDBService {
     throw new Error('Supabase history could not be saved.');
   }
 
+  public async getDocumentReferences(recordId: number): Promise<DocumentAttachment[]> {
+    if (typeof window !== 'undefined') return requestDatabase('getDocumentReferences', { recordId });
+    if (!Number.isSafeInteger(recordId) || recordId < 1) throw new Error('A valid case ID is required.');
+    const { isConfigured } = getSupabaseCredentials();
+    if (!isConfigured) throw new Error('Supabase server credentials are not configured.');
+    const client = getSupabaseClient();
+    const { data, error } = await withSupabaseTimeout(
+      client.from('trademark_documents').select('*').eq('record_id', recordId).order('id', { ascending: false })
+    );
+    if (error) throw new Error(`Case attachments could not be loaded: ${error.message}`);
+    return (data || []).map((row: any) => ({
+      id: Number(row.id),
+      record_id: Number(row.record_id),
+      file_name: String(row.file_name || 'Attachment'),
+      file_type: String(row.file_type || ''),
+      file_url: String(row.file_url || ''),
+      file_size: row.file_size == null ? undefined : Number(row.file_size),
+      created_at: String(row.created_at || ''),
+    }));
+  }
+
   public async saveDocumentReferences(documents: Array<Omit<DocumentAttachment, 'id' | 'created_at'> & { file_size?: number }>): Promise<number> {
     if (typeof window !== 'undefined') return requestDatabase('saveDocumentReferences', { documents });
     if (documents.length === 0) return 0;
@@ -713,8 +835,8 @@ class SupabaseDBService {
     const client = getSupabaseClient();
     const byRecord = new Map<number, typeof documents>();
     for (const document of documents) {
-      if (!Number.isSafeInteger(document.record_id) || document.record_id < 1 || !document.file_url) {
-        throw new Error('Every document reference must include a valid case ID and Google Drive URL.');
+      if (!Number.isSafeInteger(document.record_id) || document.record_id < 1 || !safeAssetHref(document.file_url) || !document.file_name || document.file_name.length > 240) {
+        throw new Error('Every document reference requires a valid case ID, file name and safe HTTPS or supported embedded file URL.');
       }
       byRecord.set(document.record_id, [...(byRecord.get(document.record_id) || []), document]);
     }

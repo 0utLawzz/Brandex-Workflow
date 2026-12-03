@@ -17,11 +17,17 @@ test('rejected cases cannot be dispatched', () => {
   assert.match(result.error || '', /Rejected cases cannot be dispatched/);
 });
 
-test('dispatch requires approval, date, tracking detail and proof', () => {
+test('dispatch requires approval, date and tracking detail while proof remains optional', () => {
   assert.equal(validateWorkflowTransition('IN REVIEW', 'DISPATCHED').valid, false);
   assert.equal(validateWorkflowTransition('APPROVED', 'DISPATCHED', {
     dispatchedDate: '2026-11-23', trackingId: 'TCS-123', dispatchedImage: 'data:image/png;base64,AA',
   }).valid, true);
+  assert.equal(validateWorkflowTransition('APPROVED', 'DISPATCHED', {
+    dispatchedDate: '2026-11-23', dispatchedNote: 'Sent by courier',
+  }).valid, true);
+  assert.equal(validateWorkflowTransition('APPROVED', 'DISPATCHED', {
+    dispatchedDate: '2026-11-23',
+  }).valid, false);
 });
 
 test('delivery requires dispatch, date, receiver and receipt', () => {
@@ -36,3 +42,11 @@ test('unsupported and backward transitions are rejected while same-state updates
   assert.equal(validateWorkflowTransition('APPROVED', 'APPROVED').valid, true);
   assert.equal(validateWorkflowTransition('IN REVIEW', 'PENDING').valid, false);
 });
+
+test('legacy null workflow status follows the UI pending default without relaxing target validation', () => {
+  assert.equal(validateWorkflowTransition(null, 'APPROVED').valid, true);
+  assert.equal(validateWorkflowTransition(undefined, 'REJECTED').valid, true);
+  assert.equal(validateWorkflowTransition('', 'DISPATCHED', { dispatchedDate: '2026-11-24', trackingId: 'TRACK' }).valid, false);
+  assert.equal(validateWorkflowTransition(null, '').error, 'A target workflow status is required.');
+});
+

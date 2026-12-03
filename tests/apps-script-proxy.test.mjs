@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const { describeAppsScriptFailure } = await import('../lib/apps-script-response.ts');
+const { describeAppsScriptFailure, sanitizeAppsScriptDiagnostic } = await import('../lib/apps-script-response.ts');
 const { proxyAppsScript } = await import('../lib/apps-script-proxy.ts');
 
 test('reports an Apps Script token rejection without exposing the token', () => {
@@ -16,6 +16,31 @@ test('keeps the Google Docs permission remediation separate from token errors', 
     code: 'GOOGLE_DOCS_PERMISSION_REQUIRED',
     error: 'Google Docs authorization is required. Follow the permission setup instructions.',
   });
+});
+
+test('classifies a selected Drive folder permission failure without returning upstream details', () => {
+  const upstream = 'The generation account needs permission to add files to the selected folder: QA Folder (drive-folder-secret-id)';
+  const failure = describeAppsScriptFailure(upstream);
+  assert.equal(failure.code, 'GOOGLE_DRIVE_FOLDER_PERMISSION_REQUIRED');
+  assert.match(failure.error, /selected Drive folder/);
+  assert.equal(JSON.stringify(failure).includes('drive-folder-secret-id'), false);
+  assert.equal(JSON.stringify(failure).includes('QA Folder'), false);
+});
+
+test('classifies an invalid selected Drive folder without exposing its identifier', () => {
+  const failure = describeAppsScriptFailure('Invalid Drive folder ID: private-folder-id');
+  assert.equal(failure.code, 'GOOGLE_DRIVE_FOLDER_INVALID');
+  assert.match(failure.error, /Select and save the QA folder again/);
+  assert.equal(JSON.stringify(failure).includes('private-folder-id'), false);
+});
+
+test('Preview diagnostics preserve the error while redacting IDs, case data and personal details', () => {
+  const diagnostic = sanitizeAppsScriptDiagnostic(
+    'Could not open PREVIEW QA TEST MARK at https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz012345 for person@example.com 12345-1234567-1 +92 300 1234567',
+    ['PREVIEW QA TEST MARK'],
+  );
+  assert.match(diagnostic, /Could not open \[case data\] at \[url\] for \[email\] \[cnic\] \[phone\]/);
+  assert.doesNotMatch(diagnostic, /PREVIEW QA TEST MARK|1AbCdEfGhIjKlMnOpQrStUvWxYz012345|person@example.com|12345-1234567-1|300 1234567/);
 });
 
 test('fails closed without the server-side Apps Script token', async () => {
@@ -89,9 +114,86 @@ test('returns an actionable error when Apps Script rejects the backend token', a
     assert.equal(body.code, 'APPS_SCRIPT_AUTHENTICATION_FAILED');
     assert.equal(body.error, 'Apps Script rejected the backend token. Make APPS_SCRIPT_RECORDS_TOKEN and the Apps Script RECORDS_ACCESS_TOKEN property identical.');
     assert.equal(JSON.stringify(body).includes('test-only-backend-token'), false);
+    assert.equal('diagnostic' in body, false);
   } finally {
     if (previousToken === undefined) delete process.env.APPS_SCRIPT_RECORDS_TOKEN;
     else process.env.APPS_SCRIPT_RECORDS_TOKEN = previousToken;
     globalThis.fetch = previousFetch;
+  }
+});
+
+test('server execution URL takes precedence over public legacy configuration for isolated testing', async()=>{
+  const previousFetch=globalThis.fetch;
+  const previousEndpoint=process.env.NEXT_APPS_SCRIPT_URL;
+  const previousToken=process.env.APPS_SCRIPT_RECORDS_TOKEN;
+  process.env.NEXT_APPS_SCRIPT_URL='https://script.google.com/macros/s/test-only-isolated/exec';
+  process.env.APPS_SCRIPT_RECORDS_TOKEN='test-only-token';
+  globalThis.fetch=async url=>{
+    assert.equal(url,process.env.NEXT_APPS_SCRIPT_URL);
+    return Response.json({ok:true});
+  };
+  try {assert.equal((await proxyAppsScript({action:'validateDriveFolder'})).status,200);}
+  finally {
+    globalThis.fetch=previousFetch;
+    if(previousEndpoint===undefined)delete process.env.NEXT_APPS_SCRIPT_URL;else process.env.NEXT_APPS_SCRIPT_URL=previousEndpoint;
+    if(previousToken===undefined)delete process.env.APPS_SCRIPT_RECORDS_TOKEN;else process.env.APPS_SCRIPT_RECORDS_TOKEN=previousToken;
+  }
+});
+
+
+test('Preview uses its explicitly approved Apps Script endpoint', async () => {
+  const previousFetch = globalThis.fetch;
+  const keys = ['VERCEL_ENV','PREVIEW_APPS_SCRIPT_URL','PRODUCTION_APPS_SCRIPT_URL','PREVIEW_WRITE_PROJECT_REF','NEXT_PUBLIC_SUPABASE_URL','NEXT_APPS_SCRIPT_URL','APPS_SCRIPT_RECORDS_TOKEN'];
+  const previous = new Map(keys.map(key => [key, process.env[key]]));
+  const approvedPreview = 'https://script.google.com/macros/s/test-only-preview/exec';
+  process.env.VERCEL_ENV = 'preview';
+  process.env.PREVIEW_APPS_SCRIPT_URL = approvedPreview;
+  process.env.PRODUCTION_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/test-only-production/exec';
+  process.env.PREVIEW_WRITE_PROJECT_REF = 'clviaughxebohniopzyg';
+  process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://clviaughxebohniopzyg.supabase.co';
+  process.env.NEXT_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/stale-preview/exec';
+  process.env.APPS_SCRIPT_RECORDS_TOKEN = 'test-only-token';
+  globalThis.fetch = async url => {
+    assert.equal(url, approvedPreview);
+    return Response.json({ ok: true });
+  };
+  try {
+    assert.equal((await proxyAppsScript({ action: 'validateDriveFolder' })).status, 200);
+  } finally {
+    globalThis.fetch = previousFetch;
+    for (const [key, value] of previous) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
+
+test('Preview returns only a sanitized Apps Script diagnostic on generation failure', async () => {
+  const previousFetch = globalThis.fetch;
+  const keys = ['VERCEL_ENV','PREVIEW_APPS_SCRIPT_URL','PRODUCTION_APPS_SCRIPT_URL','PREVIEW_WRITE_PROJECT_REF','NEXT_PUBLIC_SUPABASE_URL','NEXT_APPS_SCRIPT_URL','APPS_SCRIPT_RECORDS_TOKEN'];
+  const previous = new Map(keys.map(key => [key, process.env[key]]));
+  process.env.VERCEL_ENV = 'preview';
+  process.env.PREVIEW_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/test-only-preview/exec';
+  process.env.PRODUCTION_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/test-only-production/exec';
+  process.env.PREVIEW_WRITE_PROJECT_REF = 'clviaughxebohniopzyg';
+  process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://clviaughxebohniopzyg.supabase.co';
+  process.env.APPS_SCRIPT_RECORDS_TOKEN = 'test-only-token';
+  globalThis.fetch = async () => Response.json({
+    ok: false,
+    error: 'Drive could not open PREVIEW QA TEST MARK (1AbCdEfGhIjKlMnOpQrStUvWxYz012345) for person@example.com',
+  });
+  try {
+    const response = await proxyAppsScript({ action: 'generateFromForm', folder: 'PREVIEW QA TEST MARK' });
+    const body = await response.json();
+    assert.equal(response.status, 502);
+    assert.equal(body.error, 'Apps Script request failed.');
+    assert.match(body.diagnostic, /Drive could not open \[case data\] \(\[id\]\) for \[email\]/);
+    assert.doesNotMatch(JSON.stringify(body), /PREVIEW QA TEST MARK|1AbCdEfGhIjKlMnOpQrStUvWxYz012345|person@example.com/);
+  } finally {
+    globalThis.fetch = previousFetch;
+    for (const [key, value] of previous) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
   }
 });

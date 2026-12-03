@@ -19,7 +19,8 @@ export default function ClientCsvTools() {
     document.body.appendChild(anchor);
     anchor.click();
     anchor.remove();
-    URL.revokeObjectURL(url);
+    // Let the browser start reading the Blob before releasing its object URL.
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const exportClients = async () => {
@@ -37,7 +38,12 @@ export default function ClientCsvTools() {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
-    setBusy(true); setError(''); setMessage('');
+    setError(''); setMessage('');
+    if (file.size > 8 * 1024 * 1024) {
+      setError('CSV must be 8 MiB or smaller.');
+      return;
+    }
+    setBusy(true);
     try {
       const content = await file.text();
       const parsed = standaloneDB.importClientsCSV(content, false);
