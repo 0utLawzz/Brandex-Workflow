@@ -5,7 +5,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { readWorkspacePreferences } from '@/lib/workspace-preferences';
-import { requireClientProfiles } from '@/lib/client-read';
+import { findUniqueClientByCode, requireClientProfiles } from '@/lib/client-read';
 import Navbar from '@/app/components/Navbar';
 import Footer from '@/app/components/Footer';
 import { CLASS_DATA, LAW_FIRM_DEFAULT, CATEGORIES, WORKFLOW_STATUSES } from '@/lib/data';
@@ -25,8 +25,8 @@ export default function TrademarkApplicationPage() {
   const [seriesOptions, setSeriesOptions] = useState<CaseSeries[]>([]);
   const [seriesLoading, setSeriesLoading] = useState(true);
   const [seriesLoadError, setSeriesLoadError] = useState('');
-  const [clientCode, setClientCode] = useState('646');
-  const [caseNo, setCaseNo] = useState('001');
+  const [clientCode, setClientCode] = useState('');
+  const [caseNo, setCaseNo] = useState('');
   const [numberingLoading, setNumberingLoading] = useState(false);
   const [numberingError, setNumberingError] = useState('');
 
@@ -275,15 +275,33 @@ export default function TrademarkApplicationPage() {
     setSelectedClientId(clientId);
     const client = savedClients.find(c => String(c.id) === clientId);
     if (!client) {
+      setSelectedClientId('');
       setSelectedClientName('');
       setSelectedClientPrefix('A');
       setSelectedClientCity('');
       setSelectedClientFolderReference('');
+      setClientCode('');
+      setAppName('');
+      setAppSo('');
+      setAppTrade('');
+      setAppCnic('');
+      setAppAdd('');
       return;
     }
     if (client) {
       const prefix = String(client.client_prefix || '').trim().toUpperCase();
       if (!prefix) {
+        setSelectedClientId('');
+        setSelectedClientName('');
+        setSelectedClientPrefix('A');
+        setSelectedClientCity('');
+        setSelectedClientFolderReference('');
+        setClientCode('');
+        setAppName('');
+        setAppSo('');
+        setAppTrade('');
+        setAppCnic('');
+        setAppAdd('');
         setStatusType('error');
         setStatusMsg('This existing client has no saved category prefix. Please edit the client profile and set A, X, N or a custom prefix before creating a new case.');
         return;
@@ -292,14 +310,12 @@ export default function TrademarkApplicationPage() {
       setSelectedClientName(client.client_name || client.name || '');
       setSelectedClientCity(client.city || '');
       setSelectedClientFolderReference(client.folder_reference || '');
-      if (client.client_code) {
-        setClientCode(String(client.client_code).replace(/\D/g, '').padStart(3, '0'));
-      }
-      if (client.client_name) setAppName(client.client_name);
-      if (client.father_name) setAppSo(client.father_name);
-      if (client.trading_as) setAppTrade(client.trading_as);
-      if (client.cnic) setAppCnic(client.cnic);
-      if (client.address) setAppAdd(client.address);
+      setClientCode(String(client.client_code || '').replace(/\D/g, '').slice(0, 3));
+      setAppName(client.client_name || client.name || '');
+      setAppSo(client.father_name || '');
+      setAppTrade(client.trading_as || '');
+      setAppCnic(client.cnic || '');
+      setAppAdd(client.address || '');
     }
   };
 
@@ -425,6 +441,19 @@ export default function TrademarkApplicationPage() {
         ? 'Shared case series are still loading. Please wait and try again.'
         : (seriesLoadError || 'Select an active shared case series before creating a new case.'));
       return;
+    }
+    if (!retryGeneration) {
+      const matchedClient = findUniqueClientByCode(savedClients, clientCode);
+      if (!matchedClient) {
+        setStatusType('error');
+        setStatusMsg('Select a saved client or enter a client code that matches exactly one saved profile.');
+        return;
+      }
+      if (selectedClientId && String(matchedClient.id) !== selectedClientId) {
+        setStatusType('error');
+        setStatusMsg('The selected client and client code do not match. Select the client again before creating the case.');
+        return;
+      }
     }
     if (retryGeneration) {
       if (!isValidPakistaniCnic(appCnic)) {
@@ -822,7 +851,7 @@ export default function TrademarkApplicationPage() {
                     type="text"
                     required
                     maxLength={3}
-                    placeholder="646"
+                    placeholder="Select a client first"
                     value={clientCode}
                     onChange={e => {
                       const code = e.target.value.replace(/\D/g, '').slice(0, 3);
