@@ -63,14 +63,8 @@ function doPost(e) {
       return jsonResponse({ ok: false, error: "Authentication required" });
     }
 
-    if (body.action === "restoreBackupAsset") {
-      return jsonResponse(restoreBackupAsset(body));
-    }
     if (body.action === "validateDriveFolder") {
       return jsonResponse(validateDriveFolder(body.folderId));
-    }
-    if (body.action === "exportBackupAsset") {
-      return jsonResponse(exportBackupAsset(body.fileId));
     }
     if (body.action === "getImageThumbnail") {
       return jsonResponse(getImageThumbnail(body.fileId));
@@ -105,29 +99,6 @@ function isAuthorizedBackendRequest(body) {
   return Boolean(expectedToken && body && body.accessToken && body.accessToken === expectedToken);
 }
 
-function restoreBackupAsset(input) {
-  validateDriveFolder(input.folderId);
-  var match = String(input.dataUrl || '').match(/^data:([^;,]+);base64,([A-Za-z0-9+/]*={0,2})$/);
-  if (!match || match[2].length > 12 * 1024 * 1024) throw new Error('Invalid recovery bytes');
-  var bytes = Utilities.base64Decode(match[2]);
-  if (bytes.length > 8 * 1024 * 1024) throw new Error('Recovery file exceeds byte limit');
-  var digest = function(value) { return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, value).map(function(b) { return ('0' + ((b + 256) % 256).toString(16)).slice(-2); }).join(''); };
-  var hash = digest(bytes);
-  if (hash !== input.sha256) throw new Error('Recovery checksum mismatch');
-  var name = hash + '_' + String(input.name || 'recovered-file').replace(/[\\/:*?"<>|]/g, '_').slice(0,150);
-  var folder = DriveApp.getFolderById(input.folderId);
-  var lock = LockService.getScriptLock(); lock.waitLock(30000);
-  try {
-    var existing = folder.getFilesByName(name);
-    var file;
-    if (existing.hasNext()) {
-      file = existing.next();
-      if (digest(file.getBlob().getBytes()) !== hash) throw new Error('Existing recovery file has different bytes');
-    } else file = folder.createFile(Utilities.newBlob(bytes, match[1], name));
-    return { ok:true, url:file.getUrl(), sha256:hash, mimeType:match[1], name:name };
-  } finally { lock.releaseLock(); }
-}
-
 function validateDriveFolder(folderId) {
   if (!/^[A-Za-z0-9_-]{10,200}$/.test(String(folderId || ''))) throw new Error('Invalid Drive folder ID');
   // Capabilities reflect inherited/group/shared-drive permissions of the execution identity.
@@ -153,34 +124,6 @@ function getImageThumbnail(fileId) {
   var bytes = blob.getBytes();
   if (bytes.length > 1024 * 1024) throw new Error('Thumbnail exceeds size limit');
   return { ok: true, dataUrl: 'data:' + blob.getContentType() + ';base64,' + Utilities.base64Encode(bytes) };
-}
-
-function exportBackupAsset(fileId) {
-  if (!/^[A-Za-z0-9_-]{10,200}$/.test(String(fileId || ''))) throw new Error('Invalid Drive file ID');
-  var file = DriveApp.getFileById(fileId);
-  if (file.isTrashed()) throw new Error('Drive file is in trash');
-  if (file.getSize() > 8 * 1024 * 1024) throw new Error('Drive file exceeds backup byte limit');
-  var mime = file.getMimeType();
-  var formats = {
-    'application/vnd.google-apps.document': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-    'application/vnd.google-apps.spreadsheet': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    'application/vnd.google-apps.presentation': 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
-  };
-  var blob;
-  if (formats[mime]) {
-    var response = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(fileId) + '/export?mimeType=' + encodeURIComponent(formats[mime]), {
-      headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true
-    });
-    if (response.getResponseCode() !== 200) throw new Error('Google Workspace file export failed');
-    blob = response.getBlob().setContentType(formats[mime]);
-  } else {
-    if (mime.indexOf('application/vnd.google-apps.') === 0) throw new Error('Unsupported native Google file type');
-    blob = file.getBlob();
-  }
-  var bytes = blob.getBytes();
-  if (bytes.length > 8 * 1024 * 1024) throw new Error('Exported file exceeds backup byte limit');
-  var hash = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, bytes).map(function(b) { return ('0' + ((b + 256) % 256).toString(16)).slice(-2); }).join('');
-  return { ok: true, name: file.getName(), originalMimeType: mime, dataUrl: 'data:' + blob.getContentType() + ';base64,' + Utilities.base64Encode(bytes), sha256: hash };
 }
 
 function jsonResponse(obj) {
