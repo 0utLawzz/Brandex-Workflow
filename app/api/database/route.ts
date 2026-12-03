@@ -7,6 +7,7 @@ import { readBoundedJson, RequestPayloadError } from '@/lib/request-json';
 import { previewWriteError } from '@/lib/preview-isolation';
 import { READ_ONLY_DATABASE_OPERATIONS } from '@/lib/api-request-transfer';
 import { uploadDispatchProof } from '@/lib/dispatch-upload';
+import { instrumentApiResponse } from '@/lib/api-timing';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,7 +26,7 @@ async function assertDispatchableCases(ids: number[]) {
   }
 }
 
-export async function POST(request: Request) {
+async function handlePost(request: Request) {
   if (!hasSameOrigin(request)) return invalidPayload('Cross-site requests are not allowed.', 403);
 
   const { isConfigured } = getSupabaseCredentials();
@@ -196,4 +197,9 @@ export async function POST(request: Request) {
     console.error('[Database API] Operation failed:', body.operation, message);
     return invalidPayload(message, 502);
   }
+}
+
+export async function POST(request: Request) {
+  const startedAt = performance.now();
+  return instrumentApiResponse(await handlePost(request), '/api/database', startedAt);
 }
