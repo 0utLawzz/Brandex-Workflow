@@ -23,6 +23,8 @@ Authenticated observations on the stable Preview confirm the initial loading sta
 - Implemented a list-only path that replaces validated inline image data with a marker and loads the preview through `/api/case-image`; other record reads retain full image data. Existing Drive-ID previews remain supported. The 30-second transfer-control timeout and bounded parallel chunk reads already on this PR head are preserved.
 - Local PR-head tests (115/115), lint, TypeScript, diff check, and production build pass. Preview deployment and browser after-check remain pending. Production, database rows, Drive, and Apps Script configuration were untouched.
 
+**2026-12-03 exact-head recheck (`2bf9553`).** A read-only aggregate of the isolated Preview database estimated the eight full case-row JSON values at 2,151,260 bytes. Replacing validated inline image values with the deferred marker reduced that estimate to 11,533 bytes (2,139,727 bytes, about 99.5%, deferred). This measures row JSON payload only, not browser load time or the full HTTP response. On the exact PR source, `npm test` passed 123/123, `npm run lint`, `npx tsc --noEmit`, `node scripts/sync-merge-contract.mjs --check`, and `npm run build` passed. Hosted cold/repeat timing and CSV UI acceptance remain pending; no Preview or Production data was changed.
+
 
 ### 2026-12-02 continuation evidence — current release state
 
