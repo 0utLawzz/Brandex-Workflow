@@ -10,6 +10,7 @@
 ### 2026-12-04 — CSV row validation
 
 - Client CSV rows with a missing name and case CSV rows with no case name could be skipped silently, allowing other rows to import. Reject these nonempty rows before any writes and identify the row. Fully blank rows remain ignored.
+- Client CSV selection now rejects files over 8 MiB before reading them, matching the existing case CSV limit. This limits unnecessary browser memory use for oversized imports.
 
 ### 2026-12-04 — Release rehearsal and Chrome acceptance
 
