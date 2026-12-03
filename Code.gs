@@ -90,6 +90,13 @@ function doPost(e) {
 
     return jsonResponse({ ok: false, error: "Unknown action" });
   } catch (err) {
+    Logger.log('Backend failure (doPost): ' + String(err && (err.message || err) || 'Unknown error')
+      .replace(/https?:\/\/\S+/gi, '[url]')
+      .replace(/\b[A-Za-z0-9_-]{20,}\b/g, '[id]')
+      .replace(/\b[\w.+-]+@[\w.-]+\.[A-Z]{2,}\b/gi, '[email]')
+      .replace(/\b\d{5}-\d{7}-\d\b/g, '[cnic]')
+      .replace(/\+?\d[\d\s()-]{7,}\d/g, '[phone]')
+      .slice(0, 500));
     return jsonResponse({ ok: false, error: String(err.message || err) });
   }
 }

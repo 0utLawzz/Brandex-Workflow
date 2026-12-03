@@ -635,6 +635,8 @@ export default function TrademarkApplicationPage() {
           return;
         } else {
           const errMsg = data?.error || `Google Apps Script returned status ${res.status}`;
+          setProgressPercent(0);
+          setProgressLabel('Failed — retry available');
           const isDocAuth = data?.code === 'GOOGLE_DOCS_PERMISSION_REQUIRED';
           if (isDocAuth) {
             setPermissionErrorModalOpen(true);
@@ -649,6 +651,8 @@ export default function TrademarkApplicationPage() {
             : 'Case is only in this browser. Apps Script doc generation pending.');
         }
       } catch (scriptErr: any) {
+        setProgressPercent(0);
+        setProgressLabel('Failed — retry available');
         setStatusType('error');
         setGenerationPending(true);
         setStatusMsg(recordSavedToSupabase
@@ -659,6 +663,7 @@ export default function TrademarkApplicationPage() {
           : 'Case was not confirmed saved. Review the error before retrying.');
       }
     } catch (err: any) {
+      setProgressPercent(0);
       setProgressLabel('Failed — review the error and retry');
 
       const errText = String(err?.message || err || '');

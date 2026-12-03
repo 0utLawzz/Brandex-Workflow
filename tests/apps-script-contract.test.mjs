@@ -71,6 +71,22 @@ test('generation response preserves the actual saved logo ID through the web end
   assert.equal(result.ok,true); assert.equal(result.imageId,'saved-logo-id');
 });
 
+test('Apps Script logs a redacted error detail when doPost catches a failure', () => {
+  const logger = [];
+  const handler = code.match(/function doPost\(e\)[\s\S]*?\n\}/)?.[0];
+  const run = vm.runInNewContext(`${handler}\ndoPost`, {
+    isAuthorizedBackendRequest: () => true,
+    processFormSubmission: () => { throw new Error('Drive failed for 1AbCdEfGhIjKlMnOpQrStUvWxYz012345 and client@example.com'); },
+    jsonResponse: value => value,
+    Logger: { log: value => logger.push(value) },
+  });
+  const result = run({ postData: { contents: JSON.stringify({ action: 'generateFromForm' }) } });
+  assert.equal(result.ok, false);
+  assert.equal(logger.length, 1);
+  assert.match(logger[0], /Backend failure \(doPost\): Drive failed for \[id\] and \[email\]/);
+  assert.doesNotMatch(logger[0], /1AbCdEfGhIjKlMnOpQrStUvWxYz012345|client@example.com/);
+});
+
 test('form retries resend the original logo and attachments through idempotent Apps Script storage', async () => {
   const app = await readFile(new URL('../app/trademark-application/page.tsx', import.meta.url), 'utf8');
   assert.match(app, /if \(selectedFile\) \{/);
