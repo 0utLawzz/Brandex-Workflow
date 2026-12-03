@@ -36,7 +36,8 @@ export default function CaseCsvTools() {
     document.body.appendChild(anchor);
     anchor.click();
     anchor.remove();
-    URL.revokeObjectURL(url);
+    // Let the browser start reading the Blob before releasing its object URL.
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const exportCases = async () => {
