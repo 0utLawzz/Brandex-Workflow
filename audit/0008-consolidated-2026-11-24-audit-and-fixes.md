@@ -7,6 +7,16 @@
 
 ## Decision — Single current audit and task log
 
+### 2026-12-03 current state — PR head `e7f56a5`
+
+This entry supersedes older PR, hosted-loading, and schema snapshots below where they conflict.
+
+- **Code/Preview — PARTIAL.** PR #10 remains open/draft. CI #306 passed, and Preview deployment `dpl_NPVSidfCT1TGfZu4Y2Zh9NP4LfS2` is READY on exact head `e7f56a50d5e4bcc27d8c5f6f40fa4b68e4086a99`. A 30-second abort deadline now bounds each transfer-control HTTP request; after execution starts, uncertain timeouts do not invite replay. Local verification: 128/128 tests, lint, TypeScript, merge-contract check, diff check, and production build passed.
+- **Records loading — PARTIAL; cause not fully isolated.** In the same authenticated Preview tab, rows eventually rendered and all four case-logo previews loaded. One post-deploy reload still showed loading at 1.8 seconds and rows appeared around 15 seconds later. Two subsequent warm reloads completed in 5.8 and 3.8 seconds. Browser cache was not cleared, so these are not cold-cache timings. In Migration-Test edge logs, summary RPC averaged 1,261 ms, clients 1,016 ms, workspace settings 1,067 ms, and four case-image reads averaged 967 ms; all returned 200. The exact deployment had no Vercel runtime-log entries for the observed window, and the browser showed only a Chrome extension error. Database timing alone does not explain the remaining UI delay; no performance fix is claimed.
+- **Production schema — FAIL.** Fresh read-only inventory: Production has 5 public tables and 3 recorded migrations; Migration-Test has 9 public tables and 26 migrations. Production lacks `recovery_runs`, `workspace_settings`, `recovery_transfers`, and `recovery_transfer_chunks`, along with application columns present in Migration-Test such as case/client Drive folder IDs, client links, workflow timestamps, filing date, dispatch-document ID, and client email. Current counts remain Production 489 cases / 7 clients / 143 history / 54 documents / 5 series and Migration-Test 8 / 11 / 19 / 6 / 6. No Production writes occurred.
+- **Backup/rollback — PENDING.** No verified Production dump or schema-matched restore rehearsal exists. The available local Supabase CLI has no access token, and no database password or `pg_dump` executable is available. Keep PR draft; do not merge, migrate, or deploy to Production.
+- **Google Drive Picker — PARTIAL.** The user confirmed signing in as `net2outlawzz@gmail.com` opened the Picker without a Drive permission prompt. Selection, saved-file round trip, and cross-form acceptance remain unverified.
+
 ### 2026-12-02 live Preview follow-up — delayed data loads and Create Case blocker
 
 Authenticated observations on the stable Preview confirm the initial loading states are delayed rather than uniformly permanent:
