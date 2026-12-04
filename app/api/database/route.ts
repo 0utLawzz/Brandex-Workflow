@@ -1,5 +1,5 @@
 import { getSupabaseClient, getSupabaseCredentials } from '@/lib/supabase';
-import { mapRowToRecord, supabaseDB } from '@/lib/supabase-db';
+import { listLocalMockRecords, mapRowToRecord, supabaseDB } from '@/lib/supabase-db';
 import { proxyAppsScript } from '@/lib/apps-script-proxy';
 import { standaloneDB } from '@/lib/standalone-db';
 
@@ -57,9 +57,6 @@ export async function POST(request: Request) {
   if (!hasSameOrigin(request)) return invalidPayload('Cross-site requests are not allowed.', 403);
 
   const { isConfigured } = getSupabaseCredentials();
-  if (!isConfigured || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
-    return invalidPayload('Supabase server access is not configured. Add the server-only Supabase service key in Vercel.', 503);
-  }
 
   let body: Record<string, any>;
   try {
@@ -83,16 +80,24 @@ export async function POST(request: Request) {
         break;
       case 'bulkGenerateDocuments': {
         if (!Array.isArray(body.ids) || body.ids.length < 1 || body.ids.length > 50 || !body.ids.every((id: unknown) => Number.isSafeInteger(Number(id)) && Number(id) > 0)) return invalidPayload('Select 1 to 50 valid Supabase cases.');
-        const client = getSupabaseClient();
-        const { data, error } = await client.from('trademark_records').select('*').in('id', body.ids.map(Number));
-        if (error) throw new Error(`Selected Supabase cases could not be loaded: ${error.message}`);
-        const rows = new Map((data || []).map(row => [Number(row.id), row]));
+        const recordsById = new Map<number, ReturnType<typeof mapRowToRecord>>();
+        if (isConfigured && process.env.SUPABASE_SERVICE_ROLE_KEY) {
+          const client = getSupabaseClient();
+          const { data, error } = await client.from('trademark_records').select('*').in('id', body.ids.map(Number));
+          if (error) throw new Error(`Selected Supabase cases could not be loaded: ${error.message}`);
+          for (const row of data || []) {
+            recordsById.set(Number(row.id), mapRowToRecord(row));
+          }
+        } else {
+          for (const rec of listLocalMockRecords()) {
+            recordsById.set(Number(rec.id), rec);
+          }
+        }
         const results = [];
         for (const rawId of body.ids) {
           const id = Number(rawId);
-          const row = rows.get(id);
-          if (!row) { results.push({ id, ok: false, error: 'Case was not found in Supabase.' }); continue; }
-          const record = mapRowToRecord(row);
+          const record = recordsById.get(id);
+          if (!record) { results.push({ id, ok: false, error: 'Case was not found in Supabase.' }); continue; }
           const missing = [!record.folder && 'mark/folder', !record.classNo && 'class', !record.appType && 'application type', !record.appName && 'applicant', !record.appTrade && 'trading name', !record.year && 'year', !record.address && 'applicant address', !record.fatherName && 'father name', !record.cnic && 'CNIC', !record.date && 'issue date', !/^\d{1,3}$/.test(record.clientCode || '') && 'client code', !/^[A-Z][A-Z0-9]{0,7}$/.test((record.selectionMenu || '').toUpperCase()) && 'case series', !/^\d{1,3}$/.test(record.caseNo || '') && 'case number'].filter(Boolean);
           if (missing.length) { results.push({ id, ok: false, error: `Missing required Supabase fields: ${missing.join(', ')}.` }); continue; }
           const response = await proxyAppsScript({ action: 'generateFromForm', category: record.category, selectionMenu: record.selectionMenu, clientCode: record.clientCode, caseNo: record.caseNo, serialNo: record.serialNo || '',

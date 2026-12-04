@@ -1,5 +1,5 @@
 import { getSupabaseClient, getSupabaseCredentials } from '@/lib/supabase';
-import { mapRowToRecord } from '@/lib/supabase-db';
+import { listLocalMockRecords, mapRowToRecord } from '@/lib/supabase-db';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,10 +14,13 @@ function getSupabaseRecordKeys(records: Array<{ id?: number | string | null; fol
 export async function GET() {
   const { isConfigured } = getSupabaseCredentials();
   if (!isConfigured || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
-    return Response.json({ ok: false, error: 'Supabase server access is not configured.' }, {
-      status: 503,
-      headers: { 'Cache-Control': 'no-store' },
-    });
+    const localRecords = listLocalMockRecords();
+    return Response.json({
+      ok: true,
+      records: localRecords,
+      supabaseRecordKeys: [],
+      source: 'local',
+    }, { headers: { 'Cache-Control': 'no-store' } });
   }
   try {
     const client = getSupabaseClient();
