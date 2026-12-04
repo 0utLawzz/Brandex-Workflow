@@ -3,12 +3,16 @@ export const APPS_SCRIPT_URL =
   (typeof process !== 'undefined' && process.env.NEXT_APPS_SCRIPT_URL) ||
   "https://script.google.com/macros/s/AKfycbyUMRVcdasDxGIaaPKbSzhEVbkKyMyYLNv4-NQ8pyGJEjWOukRPzS3Pt5Da6_CdNmP33Q/exec";
 export const WORKFLOW_STATUSES = [
+  "IN REVIEW"
+];
+
+export const CASE_STAGE_OPTIONS = [
   "PENDING",
-  "IN REVIEW",
-  "APPROVED",
-  "REJECTED",
-  "DISPATCHED",
-  "DELIVERED"
+  "APPLICATION FILED",
+  "EXAMINATION / REPLY",
+  "PUBLISHED / DEMAND NOTE",
+  "PAYMENT SUBMITTED",
+  "REGISTRATION COMPLETED"
 ];
 
 export const CATEGORIES = [

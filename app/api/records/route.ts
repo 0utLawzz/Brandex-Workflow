@@ -1,5 +1,5 @@
-import { getSupabaseClient, getSupabaseCredentials } from '@/lib/supabase';
-import { listLocalMockRecords, mapRowToRecord } from '@/lib/supabase-db';
+import { getSupabaseCredentials } from '@/lib/supabase';
+import { supabaseDB } from '@/lib/supabase-db';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,24 +14,15 @@ function getSupabaseRecordKeys(records: Array<{ id?: number | string | null; fol
 export async function GET() {
   const { isConfigured } = getSupabaseCredentials();
   if (!isConfigured || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
-    const localRecords = listLocalMockRecords();
-    return Response.json({
-      ok: true,
-      records: localRecords,
-      supabaseRecordKeys: [],
-      source: 'local',
-    }, { headers: { 'Cache-Control': 'no-store' } });
+    return Response.json({ ok: false, error: 'Supabase server access is not configured.' }, {
+      status: 503,
+      headers: { 'Cache-Control': 'no-store' },
+    });
   }
   try {
-    const client = getSupabaseClient();
-    const { data, error } = await client
-      .from('trademark_records')
-      .select('*')
-      .order('id', { ascending: false });
-
-    if (error) throw error;
-    if (!Array.isArray(data)) throw new Error('Supabase returned an invalid records response.');
-    const supabaseRecords = data.map(mapRowToRecord);
+    const result = await supabaseDB.getRecords();
+    if (result.error) throw new Error(result.error);
+    const supabaseRecords = result.records;
     return Response.json({
       ok: true,
       records: supabaseRecords,

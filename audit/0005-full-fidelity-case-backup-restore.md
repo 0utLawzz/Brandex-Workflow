@@ -1,7 +1,7 @@
 # ADR 0005: Full-fidelity case backup and safe restore
 
 - **Date:** 2026-11-22
-- **Status:** Accepted for implementation; production restore remains blocked until verification
+- **Status:** Superseded on 2026-12-03. The product JSON Backup & Restore feature was retired; this historical ADR does not authorize reintroducing it. Database disaster-recovery backups remain a separate release/operations gate.
 - **Owners:** BrandEx Workflow maintainers
 - **Related:** [ADR 0004](0004-phase-two-workspace-series-workflow-drive.md), [PR #4](https://github.com/0utLawzz/Brandex-Workflow/pull/4)
 
