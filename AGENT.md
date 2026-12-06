@@ -29,6 +29,14 @@ This is the repository's single authoritative instruction file. Read it before c
 - Update ADR 0008 with evidence and PASS/PARTIAL/FAIL/PENDING status. Do not claim browser, hosted, or production behavior from unit tests or build output.
 - Keep UI accessible, responsive, and respectful of reduced-motion settings. Do not invent business data or silently change case identity during display, filtering, CSV import, or other data transformations.
 
+## Durable memory and session logs
+
+- Maintain concise project memory in [AI_MEMORY.md](AI_MEMORY.md). Record stable decisions, verified integrations, known blockers, and reusable commands.
+- Append a dated, concise session entry to [AI_AGENT_LOG.md](AI_AGENT_LOG.md) after completed implementation or verification work.
+- Do not store secrets, access tokens, passwords, private client data, CNIC values, or production row values in memory or logs.
+- Re-read `AI_MEMORY.md` before starting a task and update it only when a verified fact changes. Append exact commands and PASS/PARTIAL/FAIL evidence to the log without exposing environment values.
+- Preserve the repository's existing test suite; it is relevant verification, not unrelated output. Keep tests under `tests/`, and do not delete or move tests unless the repository owner gives an explicit removal request.
+
 ## Local development
 
 Supported runtime: Node.js `>=22.13.0 <25` and npm `>=10 <12`.
