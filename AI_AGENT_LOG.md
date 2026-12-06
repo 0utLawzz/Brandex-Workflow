@@ -14,3 +14,5 @@
 - PASS: `npm run build`.
 - PASS: development server started on port 3000; `/` returned HTTP 200 and redirected to the protected login route.
 - GitHub CLI, Vercel CLI, and Supabase CLI require account authentication before hosted operations.
+- PASS: created local review branch `setup/ai-tooling-and-clis` and commit `6557883`.
+- PARTIAL: GitHub push was blocked because the local Git credential and GitHub CLI session are not authenticated.
