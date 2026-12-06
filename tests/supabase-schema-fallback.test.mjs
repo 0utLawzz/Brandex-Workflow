@@ -9,6 +9,7 @@ import {
   saveCaseDriveFolderWithFallback,
 } from '../lib/supabase-schema-fallback.ts';
 import { requestWithTransfer } from '../lib/api-request-client.ts';
+import { DIRECT_INLINE_RESPONSE_BYTES, INLINE_RESPONSE_BYTES, validateApiOutcome } from '../lib/api-request-transfer.ts';
 
 test('schema-cache detectors identify PostgREST and Postgres missing objects accurately', () => {
   assert.equal(isMissingSchemaFunction({ message: 'Could not find the function public.get_case_record_summaries(p_before_id, p_page_size) in the schema cache' }, 'get_case_record_summaries'), true);
@@ -100,4 +101,12 @@ test('requestWithTransfer falls back to direct route up to 4 MB when transfer sc
   } finally {
     globalThis.fetch = previous;
   }
+});
+
+test('validateApiOutcome allows directFallback payloads up to 4 MB while keeping strict 512 KB limit otherwise', () => {
+  const over512Kb = 'x'.repeat(INLINE_RESPONSE_BYTES + 1024);
+  assert.throws(() => validateApiOutcome({ status: 200, text: over512Kb }), /not captured/);
+  assert.equal(validateApiOutcome({ status: 200, text: over512Kb, directFallback: true }).status, 200);
+  const over4Mb = 'x'.repeat(DIRECT_INLINE_RESPONSE_BYTES + 1024);
+  assert.throws(() => validateApiOutcome({ status: 200, text: over4Mb, directFallback: true }), /not captured/);
 });

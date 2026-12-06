@@ -1,4 +1,4 @@
-import { INLINE_REQUEST_BYTES, applicationByteLimit, validateApiOutcome } from './api-request-transfer.ts';
+import { INLINE_REQUEST_BYTES, applicationByteLimit, isReadOnlyDatabaseOperation, validateApiOutcome } from './api-request-transfer.ts';
 import type { ApiTransferOutcome } from './api-request-transfer';
 import { RECOVERY_CHUNK_BYTES, assembleRecovery, encodeRecoveryChunk, recoveryDigest, validateTransferManifest } from './recovery-transfer.ts';
 import type { TransferManifest } from './recovery-transfer';
@@ -53,7 +53,7 @@ export async function requestWithTransfer(endpoint: '/api/database' | '/api/appl
   };
   try {
     if (bytes.length <= INLINE_REQUEST_BYTES) {
-      executionStarted = true;
+      executionStarted = !(target === 'database' && isReadOnlyDatabaseOperation(payload.operation));
       onProgress?.({ phase: 'execute', completed: 0, total: 1 });
       return await readOutcome(await control<ApiTransferOutcome>({ operation: 'invoke', target, payload }));
     }

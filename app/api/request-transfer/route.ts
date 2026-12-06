@@ -4,7 +4,7 @@ import { getSupabaseClient, getSupabaseCredentials } from '@/lib/supabase';
 import { hasSameOrigin } from '@/lib/request-origin';
 import { readBoundedJson, RequestPayloadError } from '@/lib/request-json';
 import { RECOVERY_CHUNK_BYTES, MAX_RECOVERY_BYTES, assembleRecovery, decodeRecoveryChunk, encodeRecoveryChunk, recoveryDigest, validateTransferManifest } from '@/lib/recovery-transfer';
-import { INLINE_REQUEST_BYTES, INLINE_RESPONSE_BYTES, applicationTarget, applicationByteLimit, isReadOnlyDatabaseOperation } from '@/lib/api-request-transfer';
+import { INLINE_REQUEST_BYTES, INLINE_RESPONSE_BYTES, DIRECT_INLINE_RESPONSE_BYTES, applicationTarget, applicationByteLimit, isReadOnlyDatabaseOperation } from '@/lib/api-request-transfer';
 import type { ApplicationTarget, ApiTransferOutcome } from '@/lib/api-request-transfer';
 import type { TransferManifest } from '@/lib/recovery-transfer';
 import { previewWriteError } from '@/lib/preview-isolation';
@@ -48,12 +48,12 @@ async function handlePost(request: Request) {
       if (manifest.byteLength <= INLINE_RESPONSE_BYTES) return { status: meta.response_status, text: await loadChunks(manifest) };
       return { status: meta.response_status, manifest };
     };
-    const invokeInner = async (target: ApplicationTarget, json: string) => {
+    const invokeInner = async (target: ApplicationTarget, json: string, trackExecution = true) => {
       const innerHeaders = new Headers(request.headers);
       innerHeaders.delete('content-length');
       innerHeaders.set('content-type', 'application/json');
       const inner = new Request(new URL(target === 'applications' ? '/api/applications' : '/api/database', request.url), { method: 'POST', headers: innerHeaders, body: json });
-      executionStarted = true;
+      if (trackExecution) executionStarted = true;
       return target === 'applications' ? generateApplication(inner) : databaseRequest(inner);
     };
     const captureResponse = async (id: string, status: number, text: string) => {
@@ -66,8 +66,8 @@ async function handlePost(request: Request) {
           for (let index = 0; index < manifest.chunkCount; index++) await call('put_recovery_chunk', { p_id: id, p_index: index, p_content: encodeRecoveryChunk(bytes.subarray(index * RECOVERY_CHUNK_BYTES, (index + 1) * RECOVERY_CHUNK_BYTES)) });
         }
       } catch (captureError) {
-        if (isTransferSchemaUnavailable(captureError) && manifest.byteLength <= INLINE_RESPONSE_BYTES) {
-          return reply({ status, text });
+        if (isTransferSchemaUnavailable(captureError) && manifest.byteLength <= DIRECT_INLINE_RESPONSE_BYTES) {
+          return reply({ status, text, ...(manifest.byteLength > INLINE_RESPONSE_BYTES ? { directFallback: true } : {}) });
         }
         throw captureError;
       }
@@ -88,7 +88,7 @@ async function handlePost(request: Request) {
       const bytes = new TextEncoder().encode(json);
       if (bytes.length > INLINE_REQUEST_BYTES) throw new RequestPayloadError('Use chunks for this request.', 413);
       if (target === 'database' && isReadOnlyDatabaseOperation(body.payload.operation)) {
-        const response = await invokeInner(target, json);
+        const response = await invokeInner(target, json, false);
         const text = await response.text();
         const responseBytes = new TextEncoder().encode(text || 'null');
         if (responseBytes.length <= INLINE_RESPONSE_BYTES) return reply({ status: response.status, text });
@@ -101,7 +101,10 @@ async function handlePost(request: Request) {
           await call('start_application_request', { p_id: id, p_purpose: target, p_content: encodeRecoveryChunk(bytes), p_sha256: manifest.sha256 });
         } catch (startError) {
           if (isTransferSchemaUnavailable(startError)) {
-            throw new RequestPayloadError('This dataset exceeds the 512 KB inline response limit until the Supabase transfer migrations are applied.', 409);
+            if (responseBytes.length <= DIRECT_INLINE_RESPONSE_BYTES) {
+              return reply({ status: response.status, text, directFallback: true });
+            }
+            throw new RequestPayloadError('This dataset exceeds the 4 MB direct response limit until the Supabase transfer migrations are applied.', 409);
           }
           throw startError;
         }
@@ -115,8 +118,10 @@ async function handlePost(request: Request) {
         const response = await invokeInner(target, json);
         const text = await response.text();
         const responseBytes = new TextEncoder().encode(text || 'null');
-        if (responseBytes.length <= INLINE_RESPONSE_BYTES) return reply({ status: response.status, text });
-        throw new RequestPayloadError('Response exceeds the 512 KB inline limit until the Supabase transfer migrations are applied.', 409);
+        if (responseBytes.length <= DIRECT_INLINE_RESPONSE_BYTES) {
+          return reply({ status: response.status, text, ...(responseBytes.length > INLINE_RESPONSE_BYTES ? { directFallback: true } : {}) });
+        }
+        throw new RequestPayloadError('Response exceeds the 4 MB direct response limit until the Supabase transfer migrations are applied.', 409);
       }
       try { return await execute(manifest.id, target, json); }
       finally { try { await client.from('recovery_transfers').delete().eq('id', manifest.id).is('claimed_at', null).eq('purpose', 'api-result').lte('byte_length', INLINE_RESPONSE_BYTES); } catch { /* Expiry is the cleanup fallback. */ } }
