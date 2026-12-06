@@ -1,4 +1,8 @@
 {
   "name": "Brandex Workflow",
-  "description": "Trademark Application Generator, Document MailMerge and Records CMS for Brandex Law Associates"
+  "description": "Trademark Application Generator, Document MailMerge and Records CMS for Brandex Law Associates",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
 }
