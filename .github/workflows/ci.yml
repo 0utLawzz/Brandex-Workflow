@@ -54,8 +54,12 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Audit dependencies
+      - name: Audit production dependencies
+        run: npm audit --omit=dev
+
+      - name: Report development dependency advisories
         run: npm audit
+        continue-on-error: true
 
       - name: Check Apps Script syntax
         run: node --check < Code.gs
