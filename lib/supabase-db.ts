@@ -25,21 +25,38 @@ async function readTable(client: ReturnType<typeof getSupabaseClient>, table: st
 }
 
 async function readCaseSummaryRows(client: ReturnType<typeof getSupabaseClient>): Promise<any[]> {
-  return readAllRows<any>(before => withSupabaseTimeout(
-    client.rpc('get_case_record_summaries', { p_before_id: before, p_page_size: 500 }).then(({ data, error }) => {
-      if (error) return { data: null, count: null, error };
-      if (!Array.isArray(data)) return { data: null, count: null, error: { message: 'Case summary response was invalid.' } };
-      const count = Number(data[0]?.total_count ?? 0);
-      const rows = data.flatMap((item: any) => {
-        const record = item?.case_row;
-        if (!record || typeof record !== 'object' || Array.isArray(record)) return [];
-        const row = { ...record, logo_url: record.has_logo ? DEFERRED_CASE_IMAGE : '' };
-        delete row.has_logo;
-        return [row];
-      });
-      return { data: rows, count, error: null };
-    })
-  ));
+  try {
+    return await readAllRows<any>(before => withSupabaseTimeout(
+      client.rpc('get_case_record_summaries', { p_before_id: before, p_page_size: 500 }).then(({ data, error }) => {
+        if (error) return { data: null, count: null, error };
+        if (!Array.isArray(data)) return { data: null, count: null, error: { message: 'Case summary response was invalid.' } };
+        const count = Number(data[0]?.total_count ?? 0);
+        const rows = data.flatMap((item: any) => {
+          const record = item?.case_row;
+          if (!record || typeof record !== 'object' || Array.isArray(record)) return [];
+          const row = { ...record, logo_url: record.has_logo ? DEFERRED_CASE_IMAGE : '' };
+          delete row.has_logo;
+          return [row];
+        });
+        return { data: rows, count, error: null };
+      })
+    ));
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error || '');
+    if (!/get_case_record_summaries|schema cache/i.test(message)) throw error;
+    let fallbackRows: any[];
+    try {
+      fallbackRows = (await readTable(client, 'trademark_records', CASE_SELECT_WITH_PROOF)).data;
+    } catch (selectError) {
+      const selectMessage = selectError instanceof Error ? selectError.message : String(selectError || '');
+      if (!/fk_case_dispatch_document|relationship/i.test(selectMessage)) throw selectError;
+      fallbackRows = (await readTable(client, 'trademark_records', '*')).data;
+    }
+    return fallbackRows.map((record: any) => ({
+      ...record,
+      logo_url: typeof record?.logo_url === 'string' && record.logo_url.trim() ? DEFERRED_CASE_IMAGE : '',
+    }));
+  }
 }
 
 async function requestDatabase<T>(operation: string, payload: Record<string, unknown> = {}): Promise<T> {
