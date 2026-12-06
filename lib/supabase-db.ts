@@ -12,8 +12,39 @@ import { requestWithTransfer } from './api-request-client';
 import { issueDateForSave } from './issue-date';
 import { assertProofReference } from './proof-policy';
 import { validateClientCsvFolders } from './client-csv-folders';
+import {
+  getSupabaseErrorInfo,
+  isMissingSchemaFunction,
+  isMissingSchemaRelationship,
+  isMissingSchemaTable,
+  runWithMissingColumnFallback,
+} from './supabase-schema-fallback';
 
 const SUPABASE_REQUEST_TIMEOUT_MS = 10000;
+const DEFAULT_CASE_SERIES = ['A', 'X', 'N', 'B'] as const;
+
+async function selectCaseWithProofFallback(client: ReturnType<typeof getSupabaseClient>, id: number) {
+  let result = await withSupabaseTimeout(
+    client.from('trademark_records').select(CASE_SELECT_WITH_PROOF).eq('id', id).maybeSingle()
+  );
+  if (result.error && isMissingSchemaRelationship(result.error)) {
+    result = await withSupabaseTimeout(
+      client.from('trademark_records').select('*').eq('id', id).maybeSingle()
+    );
+  }
+  return result;
+}
+
+function workflowTimestampField(status: string): string | null {
+  switch (String(status || '').trim().toUpperCase()) {
+    case 'IN REVIEW': return 'in_review_at';
+    case 'APPROVED': return 'approved_at';
+    case 'REJECTED': return 'rejected_at';
+    case 'DISPATCHED': return 'dispatched_at';
+    case 'DELIVERED': return 'delivered_at';
+    default: return null;
+  }
+}
 
 async function readTable(client: ReturnType<typeof getSupabaseClient>, table: string, columns = '*'): Promise<{ data: any[]; error: { message: string } | null }> {
   const data = await readAllRows<any>(before => {
@@ -42,14 +73,12 @@ async function readCaseSummaryRows(client: ReturnType<typeof getSupabaseClient>)
       })
     ));
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error || '');
-    if (!/get_case_record_summaries|schema cache/i.test(message)) throw error;
+    if (!isMissingSchemaFunction(error, 'get_case_record_summaries')) throw error;
     let fallbackRows: any[];
     try {
       fallbackRows = (await readTable(client, 'trademark_records', CASE_SELECT_WITH_PROOF)).data;
     } catch (selectError) {
-      const selectMessage = selectError instanceof Error ? selectError.message : String(selectError || '');
-      if (!/fk_case_dispatch_document|relationship/i.test(selectMessage)) throw selectError;
+      if (!isMissingSchemaRelationship(selectError)) throw selectError;
       fallbackRows = (await readTable(client, 'trademark_records', '*')).data;
     }
     return fallbackRows.map((record: any) => ({
@@ -312,13 +341,16 @@ class SupabaseDBService {
 
     try {
       const client = getSupabaseClient();
-      const { data, error } = options.includeImageData === false
-        ? { data: await readCaseSummaryRows(client), error: null }
-        : await readTable(client, 'trademark_records', CASE_SELECT_WITH_PROOF);
-
-      if (error) {
-        console.error('[SupabaseDB] Supabase records query failed:', error.message);
-        return { records: [], source: 'supabase', error: error.message };
+      let data: any[];
+      if (options.includeImageData === false) {
+        data = await readCaseSummaryRows(client);
+      } else {
+        try {
+          data = (await readTable(client, 'trademark_records', CASE_SELECT_WITH_PROOF)).data;
+        } catch (selectError) {
+          if (!isMissingSchemaRelationship(selectError)) throw selectError;
+          data = (await readTable(client, 'trademark_records', '*')).data;
+        }
       }
 
       if (Array.isArray(data)) {
@@ -335,9 +367,7 @@ class SupabaseDBService {
 
   public async getRecord(id: number): Promise<RecordItem | null> {
     if (typeof window !== 'undefined') return requestDatabase('getRecord', { id });
-    const { data, error } = await withSupabaseTimeout(
-      getSupabaseClient().from('trademark_records').select(CASE_SELECT_WITH_PROOF).eq('id', id).maybeSingle()
-    );
+    const { data, error } = await selectCaseWithProofFallback(getSupabaseClient(), id);
     if (error) throw new Error(`Could not load the saved case: ${error.message}`);
     return data ? mapRowToRecord(data) : null;
   }
@@ -376,8 +406,51 @@ class SupabaseDBService {
         row.created_at = new Date().toISOString();
 
         const { data, error } = await withSupabaseTimeout(client.rpc('create_case_record', { p_row: row }));
-        if (error || !data) throw new Error(`Atomic case creation failed: ${error?.message || 'No saved case returned'}`);
-        return mapRowToRecord(data);
+        if (!error && data) return mapRowToRecord(data);
+        if (error && !isMissingSchemaFunction(error, 'create_case_record')) {
+          throw new Error(`Atomic case creation failed: ${error.message}`);
+        }
+        if (!error && !data) {
+          throw new Error('Atomic case creation failed: No saved case returned');
+        }
+
+        // Fallback when create_case_record RPC is not yet in the database schema cache.
+        const fallbackRow: Record<string, unknown> = { ...row };
+        delete fallbackRow.id;
+        fallbackRow.status = 'IN REVIEW';
+        fallbackRow.in_review_at = row.created_at;
+        if (!fallbackRow.client_id && row.client_code) {
+          const codeVariants = Array.from(new Set([row.client_code, String(Number(row.client_code))]));
+          const { data: matchedClients } = await withSupabaseTimeout<any>(
+            client.from('clients').select('id, client_code').in('client_code', codeVariants)
+          );
+          const exactMatches = (matchedClients || []).filter((c: any) =>
+            String(c.client_code || '').replace(/\D/g, '').padStart(3, '0') === row.client_code
+          );
+          if (exactMatches.length > 1) {
+            throw new Error(`Client code ${row.client_code} matches multiple client profiles. Resolve duplicates before creating cases.`);
+          }
+          if (exactMatches.length === 1) fallbackRow.client_id = exactMatches[0].id;
+        }
+        const inserted = await runWithMissingColumnFallback(
+          fallbackRow,
+          candidate => withSupabaseTimeout(client.from('trademark_records').insert([candidate]).select().single()),
+          'trademark_records'
+        );
+        if (inserted.error || !inserted.data) {
+          throw new Error(`Supabase case save failed: ${getSupabaseErrorInfo(inserted.error).message || 'No saved case returned'}`);
+        }
+        try {
+          await withSupabaseTimeout(client.from('trademark_history').insert([{
+            record_id: Number((inserted.data as any).id),
+            status: 'RECORD_CREATED',
+            notes: 'Case created in IN REVIEW',
+            created_at: new Date().toISOString(),
+          }]));
+        } catch {
+          // Legacy fallback history entry is best-effort.
+        }
+        return mapRowToRecord(inserted.data);
       } catch (err) {
         console.warn('[SupabaseDB] Error sending record to Supabase:', err);
         throw err;
@@ -403,10 +476,122 @@ class SupabaseDBService {
         if (record.updatedAt) row.updated_at = record.updatedAt;
         return { row, proof: { url: record.dispatchedImage || '', name: record.dispatchedDocName || '', type: record.dispatchedDocType || '' } };
     });
-    const result = await withSupabaseTimeout(getSupabaseClient().rpc('import_case_csv', { p_rows: rows }));
-    if (result.error) throw new Error(`Atomic CSV import failed: ${result.error.message}`);
-    if (result.data !== records.length) throw new Error('Import confirmation is incomplete. Reload cases before retrying.');
-    return result.data;
+    const client = getSupabaseClient();
+    const result = await withSupabaseTimeout(client.rpc('import_case_csv', { p_rows: rows }));
+    if (!result.error) {
+      if (result.data !== records.length) throw new Error('Import confirmation is incomplete. Reload cases before retrying.');
+      return result.data;
+    }
+    if (!isMissingSchemaFunction(result.error, 'import_case_csv')) {
+      throw new Error(`Atomic CSV import failed: ${result.error.message}`);
+    }
+
+    let importedCount = 0;
+    for (const item of rows) {
+      const inserted = await runWithMissingColumnFallback(
+        item.row,
+        candidate => withSupabaseTimeout(client.from('trademark_records').insert([candidate]).select('id').single()),
+        'trademark_records'
+      );
+      if (inserted.error || !inserted.data) {
+        throw new Error(`CSV import failed after ${importedCount} cases: ${getSupabaseErrorInfo(inserted.error).message || 'Insert failed'}`);
+      }
+      const insertedId = Number((inserted.data as any).id);
+      if (item.proof.url) {
+        const { data: doc } = await withSupabaseTimeout(client.from('trademark_documents').insert([{
+          record_id: insertedId,
+          file_name: item.proof.name || 'Dispatch proof',
+          file_type: item.proof.type || '',
+          file_url: item.proof.url,
+        }]).select('id').maybeSingle());
+        if (doc?.id) {
+          await runWithMissingColumnFallback(
+            { dispatch_document_id: doc.id },
+            candidate => withSupabaseTimeout(client.from('trademark_records').update(candidate).eq('id', insertedId).select('id').maybeSingle()),
+            'trademark_records'
+          );
+        }
+      }
+      await withSupabaseTimeout(client.from('trademark_history').insert([{
+        record_id: insertedId,
+        status: 'RECORD_IMPORTED',
+        notes: 'Imported via CSV',
+        created_at: new Date().toISOString(),
+      }]));
+      importedCount += 1;
+    }
+    return importedCount;
+  }
+
+  private async applyWorkflowTransitionFallback(
+    client: ReturnType<typeof getSupabaseClient>,
+    id: number,
+    newStatus: string,
+    auditNote: string,
+    meta: {
+      dispatchedDate?: string;
+      dispatchedNote?: string;
+      trackingId?: string;
+      dispatchedImage?: string;
+      dispatchedDocName?: string;
+      dispatchedDocType?: string;
+      deliveredDate?: string;
+      receiverName?: string;
+      receiptImage?: string;
+    } = {}
+  ): Promise<void> {
+    const { data: currentStatusRow, error: statusReadError } = await withSupabaseTimeout(
+      client.from('trademark_records').select('status').eq('id', id).maybeSingle()
+    );
+    if (statusReadError) throw new Error(`Could not verify the current workflow status: ${statusReadError.message}`);
+    if (!currentStatusRow) throw new Error('Case was not found while validating its workflow transition.');
+    if (String(currentStatusRow.status || 'PENDING').trim().toUpperCase() === String(newStatus).trim().toUpperCase()) {
+      return;
+    }
+    const transition = validateWorkflowTransition(currentStatusRow.status, newStatus, meta);
+    if (!transition.valid) throw new Error(transition.error || 'This workflow transition is not allowed.');
+
+    const now = new Date().toISOString();
+    const patch: Record<string, unknown> = { status: newStatus, updated_at: now };
+    const tsField = workflowTimestampField(newStatus);
+    if (tsField) patch[tsField] = now;
+    if (meta.dispatchedDate !== undefined) patch.dispatched_date = meta.dispatchedDate;
+    if (meta.dispatchedNote !== undefined) patch.dispatched_note = meta.dispatchedNote;
+    if (meta.trackingId !== undefined) patch.tracking_id = meta.trackingId;
+    if (meta.deliveredDate !== undefined) patch.delivered_date = meta.deliveredDate;
+    if (meta.receiverName !== undefined) patch.receiver_name = meta.receiverName;
+    if (meta.receiptImage !== undefined) patch.receipt_image = meta.receiptImage;
+
+    if (meta.dispatchedImage) {
+      const { data: proofDoc, error: proofError } = await withSupabaseTimeout(
+        client.from('trademark_documents').insert([{
+          record_id: id,
+          file_name: meta.dispatchedDocName || 'Dispatch proof',
+          file_type: meta.dispatchedDocType || '',
+          file_url: meta.dispatchedImage,
+        }]).select('id').single()
+      );
+      if (proofError) throw new Error(`Dispatch proof could not be saved: ${proofError.message}`);
+      if (proofDoc?.id) patch.dispatch_document_id = proofDoc.id;
+    } else if (meta.dispatchedImage === '') {
+      patch.dispatch_document_id = null;
+    }
+
+    const updated = await runWithMissingColumnFallback(
+      patch,
+      candidate => withSupabaseTimeout(client.from('trademark_records').update(candidate).eq('id', id).select('id').maybeSingle()),
+      'trademark_records'
+    );
+    if (updated.error) {
+      throw new Error(`Workflow transition failed: ${getSupabaseErrorInfo(updated.error).message}`);
+    }
+    const { error: historyError } = await withSupabaseTimeout(client.from('trademark_history').insert([{
+      record_id: id,
+      status: newStatus,
+      notes: auditNote,
+      created_at: now,
+    }]));
+    if (historyError) throw new Error(`Workflow history could not be recorded: ${historyError.message}`);
   }
 
   public async updateRecord(id: number, updates: Partial<RecordItem>): Promise<RecordItem | null> {
@@ -428,26 +613,31 @@ class SupabaseDBService {
         const transition = validateWorkflowTransition(currentStatusRow.status, updates.status, updates);
         if (!transition.valid) throw new Error(transition.error || 'This workflow transition is not allowed.');
 
+        const auditNote = updates.notes || `Case marked as ${updates.status}`;
+        const meta = {
+          dispatchedDate: updates.dispatchedDate,
+          dispatchedNote: updates.dispatchedNote,
+          trackingId: updates.trackingId,
+          dispatchedImage: updates.dispatchedImage,
+          dispatchedDocName: updates.dispatchedDocName,
+          dispatchedDocType: updates.dispatchedDocType,
+          deliveredDate: updates.deliveredDate,
+          receiverName: updates.receiverName,
+          receiptImage: updates.receiptImage,
+        };
         const { error: transitionError } = await withSupabaseTimeout(client.rpc('apply_case_workflow_transition', {
           p_ids: [id],
           p_new_status: updates.status,
-          p_audit_note: updates.notes || `Case marked as ${updates.status}`,
-          p_meta: {
-            dispatchedDate: updates.dispatchedDate,
-            dispatchedNote: updates.dispatchedNote,
-            trackingId: updates.trackingId,
-            dispatchedImage: updates.dispatchedImage,
-            dispatchedDocName: updates.dispatchedDocName,
-            dispatchedDocType: updates.dispatchedDocType,
-            deliveredDate: updates.deliveredDate,
-            receiverName: updates.receiverName,
-            receiptImage: updates.receiptImage,
-          },
+          p_audit_note: auditNote,
+          p_meta: meta,
         }));
-        if (transitionError) throw new Error(`Atomic workflow transition failed: ${transitionError.message}`);
-        const { data: transitioned, error: transitionedError } = await withSupabaseTimeout(
-          client.from('trademark_records').select(CASE_SELECT_WITH_PROOF).eq('id', id).maybeSingle()
-        );
+        if (transitionError) {
+          if (!isMissingSchemaFunction(transitionError, 'apply_case_workflow_transition')) {
+            throw new Error(`Atomic workflow transition failed: ${transitionError.message}`);
+          }
+          await this.applyWorkflowTransitionFallback(client, id, updates.status, auditNote, meta);
+        }
+        const { data: transitioned, error: transitionedError } = await selectCaseWithProofFallback(client, id);
         if (transitionedError) throw new Error(`Workflow transition succeeded but case reload failed: ${transitionedError.message}`);
         return transitioned ? mapRowToRecord(transitioned) : null;
       }
@@ -507,10 +697,48 @@ class SupabaseDBService {
       p_updates: payload,
       p_audit_note: auditNote,
     }));
-    if (error) throw new Error(`Atomic case edit failed: ${error.message}`);
-    const { data, error: readError } = await withSupabaseTimeout(
-      client.from('trademark_records').select(CASE_SELECT_WITH_PROOF).eq('id', id).maybeSingle()
-    );
+    if (error) {
+      if (!isMissingSchemaFunction(error, 'apply_case_metadata_update')) {
+        throw new Error(`Atomic case edit failed: ${error.message}`);
+      }
+      const tablePatch: Record<string, unknown> = { ...payload };
+      delete tablePatch.dispatchedImage;
+      delete tablePatch.dispatchedDocName;
+      delete tablePatch.dispatchedDocType;
+      tablePatch.updated_at = new Date().toISOString();
+
+      if (updates.dispatchedImage) {
+        const { data: proofDoc, error: proofError } = await withSupabaseTimeout(
+          client.from('trademark_documents').insert([{
+            record_id: id,
+            file_name: updates.dispatchedDocName || 'Dispatch proof',
+            file_type: updates.dispatchedDocType || '',
+            file_url: updates.dispatchedImage,
+          }]).select('id').single()
+        );
+        if (proofError) throw new Error(`Dispatch proof could not be saved: ${proofError.message}`);
+        if (proofDoc?.id) tablePatch.dispatch_document_id = proofDoc.id;
+      } else if (updates.dispatchedImage === '') {
+        tablePatch.dispatch_document_id = null;
+      }
+
+      const updated = await runWithMissingColumnFallback(
+        tablePatch,
+        candidate => withSupabaseTimeout(client.from('trademark_records').update(candidate).eq('id', id).select('id').maybeSingle()),
+        'trademark_records'
+      );
+      if (updated.error) {
+        throw new Error(`Case metadata update failed: ${getSupabaseErrorInfo(updated.error).message}`);
+      }
+      const { data: currentForHistory } = await selectCaseWithProofFallback(client, id);
+      await withSupabaseTimeout(client.from('trademark_history').insert([{
+        record_id: id,
+        status: currentForHistory?.status || 'PENDING',
+        notes: auditNote,
+        created_at: new Date().toISOString(),
+      }]));
+    }
+    const { data, error: readError } = await selectCaseWithProofFallback(client, id);
     if (readError) throw new Error(`Case was updated but reload failed: ${readError.message}`);
     return data ? mapRowToRecord(data) : null;
   }
@@ -544,7 +772,19 @@ class SupabaseDBService {
       const { error } = await withSupabaseTimeout(meta?.proofByCase
         ? client.rpc('apply_case_dispatch_with_proofs', { p_ids: ids, p_audit_note: auditNote || 'Cases dispatched with individual Drive proofs', p_meta: meta })
         : client.rpc('apply_case_workflow_transition', { p_ids: ids, p_new_status: newStatus, p_audit_note: auditNote || `Bulk stage updated to ${newStatus}`, p_meta: meta || {} }));
-      if (error) throw new Error(`Atomic bulk workflow transition failed: ${error.message}`);
+      if (error) {
+        if (!isMissingSchemaFunction(error)) {
+          throw new Error(`Atomic bulk workflow transition failed: ${error.message}`);
+        }
+        const resolvedNote = auditNote || (meta?.proofByCase ? 'Cases dispatched with individual Drive proofs' : `Bulk stage updated to ${newStatus}`);
+        for (const id of ids) {
+          const perCaseProof = meta?.proofByCase?.[String(id)];
+          await this.applyWorkflowTransitionFallback(client, id, newStatus, resolvedNote, {
+            ...meta,
+            ...(perCaseProof || {}),
+          });
+        }
+      }
     }
 
     if (!getSupabaseCredentials().isConfigured) throw new Error('Supabase server credentials are not configured. Bulk status update was not saved.');
@@ -560,10 +800,49 @@ class SupabaseDBService {
     if (!Array.isArray(ids) || ids.length === 0 || ids.length > 500 || ids.some(id => !Number.isSafeInteger(id) || id < 1) || new Set(ids).size !== ids.length || !Number.isSafeInteger(clientProfile?.id) || clientProfile.id < 1) {
       throw new Error('Choose valid cases and one saved client profile.');
     }
-    const { data: changed, error } = await withSupabaseTimeout(getSupabaseClient().rpc('assign_cases_to_client', { p_ids: ids, p_client_id: clientProfile.id }));
-    if (error) throw new Error(`Atomic client reassignment failed: ${error.message}`);
-    if (changed !== ids.length) throw new Error('Client reassignment count is uncertain. Reload cases before retrying.');
+    const client = getSupabaseClient();
+    const { data: changed, error } = await withSupabaseTimeout(client.rpc('assign_cases_to_client', { p_ids: ids, p_client_id: clientProfile.id }));
+    if (!error) {
+      if (changed !== ids.length) throw new Error('Client reassignment count is uncertain. Reload cases before retrying.');
+      return;
+    }
+    if (!isMissingSchemaFunction(error, 'assign_cases_to_client')) {
+      throw new Error(`Atomic client reassignment failed: ${error.message}`);
+    }
 
+    const { data: targetClient, error: clientError } = await withSupabaseTimeout(
+      client.from('clients').select('id, client_code, name, company_name').eq('id', clientProfile.id).maybeSingle()
+    );
+    if (clientError || !targetClient) {
+      throw new Error(clientError?.message || 'Selected client profile was not found.');
+    }
+    const { data: existingCases, error: casesReadError } = await withSupabaseTimeout(
+      client.from('trademark_records').select('id, status').in('id', ids)
+    );
+    if (casesReadError) throw new Error(`Could not load selected cases: ${casesReadError.message}`);
+    if (!existingCases || existingCases.length !== ids.length) {
+      throw new Error('One or more selected cases no longer exists.');
+    }
+
+    const updated = await runWithMissingColumnFallback(
+      {
+        client_id: targetClient.id,
+        client_code: targetClient.client_code || '',
+        applicant_name: targetClient.name || '',
+        trading_as: targetClient.company_name || '',
+        updated_at: new Date().toISOString(),
+      },
+      candidate => withSupabaseTimeout(client.from('trademark_records').update(candidate).in('id', ids).select('id')),
+      'trademark_records'
+    );
+    if (updated.error) throw new Error(`Client reassignment failed: ${getSupabaseErrorInfo(updated.error).message}`);
+    const now = new Date().toISOString();
+    await withSupabaseTimeout(client.from('trademark_history').insert(existingCases.map((row: any) => ({
+      record_id: Number(row.id),
+      status: row.status || 'PENDING',
+      notes: `Assigned to client ${targetClient.client_code || ''} - ${targetClient.name || ''}`.trim(),
+      created_at: now,
+    }))));
   }
 
   // -------------------------------------------------------------
@@ -578,7 +857,19 @@ class SupabaseDBService {
     const { data, error } = await withSupabaseTimeout(
       client.from('case_series').select('*').order('sort_order', { ascending: true }).order('series_code', { ascending: true })
     );
-    if (error) throw new Error(`Shared case series could not be loaded: ${error.message}`);
+    if (error) {
+      if (isMissingSchemaTable(error, 'case_series')) {
+        return DEFAULT_CASE_SERIES.map((seriesCode, index) => ({
+          id: index + 1,
+          series_code: seriesCode,
+          is_active: true,
+          sort_order: index + 1,
+          created_at: '',
+          updated_at: '',
+        }));
+      }
+      throw new Error(`Shared case series could not be loaded: ${error.message}`);
+    }
     if (!Array.isArray(data)) throw new Error('Supabase returned an invalid case-series response.');
     return data.map((row: any) => ({
       id: Number(row.id),
@@ -600,7 +891,12 @@ class SupabaseDBService {
     const { data: latest, error: orderError } = await withSupabaseTimeout(
       client.from('case_series').select('sort_order').order('sort_order', { ascending: false }).limit(1).maybeSingle()
     );
-    if (orderError) throw new Error(`Series order could not be read: ${orderError.message}`);
+    if (orderError) {
+      if (isMissingSchemaTable(orderError, 'case_series')) {
+        throw new Error('The shared case_series table is not installed in Supabase yet. Apply the case_series migration before adding custom series.');
+      }
+      throw new Error(`Series order could not be read: ${orderError.message}`);
+    }
     const nextOrder = (Number(latest?.sort_order) || 0) + 1;
     const { data, error } = await withSupabaseTimeout(
       client.from('case_series').insert([{ series_code: seriesCode, is_active: true, sort_order: nextOrder }]).select('*').single()
@@ -627,7 +923,12 @@ class SupabaseDBService {
     const { data: current, error: currentError } = await withSupabaseTimeout(
       client.from('case_series').select('id, series_code').eq('id', id).maybeSingle()
     );
-    if (currentError) throw new Error(`Series could not be loaded: ${currentError.message}`);
+    if (currentError) {
+      if (isMissingSchemaTable(currentError, 'case_series')) {
+        throw new Error('The shared case_series table is not installed in Supabase yet. Apply the case_series migration before editing series.');
+      }
+      throw new Error(`Series could not be loaded: ${currentError.message}`);
+    }
     if (!current) throw new Error('Series was not found. Reload Settings and try again.');
 
     if (updates.series_code && updates.series_code !== String(current.series_code).toUpperCase()) {
@@ -692,12 +993,12 @@ class SupabaseDBService {
       const row = mapClientToRow(client);
       row.created_at = new Date().toISOString();
 
-      const { data, error } = await withSupabaseTimeout(clientSupabase
-        .from('clients')
-        .insert([row])
-        .select()
-        .single());
-      if (error || !data) throw new Error(`Supabase client save failed: ${error?.message || 'No row returned'}`);
+      const { data, error } = await runWithMissingColumnFallback(
+        row,
+        candidate => withSupabaseTimeout(clientSupabase.from('clients').insert([candidate]).select().single()),
+        'clients'
+      );
+      if (error || !data) throw new Error(`Supabase client save failed: ${getSupabaseErrorInfo(error).message || 'No row returned'}`);
       const inserted = mapRowToClient(data);
       return inserted;
     }
@@ -722,15 +1023,36 @@ class SupabaseDBService {
       ...(profile.drive_folder_id ? { drive_folder_id: profile.drive_folder_id } : {}),
       ...(profile.created_at ? { created_at: profile.created_at } : {}),
     }));
-    const { data, error } = await withSupabaseTimeout(getSupabaseClient().rpc('import_client_csv', { p_rows: rows }));
-    if (error) {
+    const clientSupabase = getSupabaseClient();
+    const { data, error } = await withSupabaseTimeout(clientSupabase.rpc('import_client_csv', { p_rows: rows }));
+    if (!error) {
+      if (data !== clients.length) throw new Error('Client import confirmation is incomplete. Reload before retrying.');
+      return data;
+    }
+    if (!isMissingSchemaFunction(error, 'import_client_csv')) {
       if (error.code === '23505' && error.message.includes('clients_unique_normalized_code')) {
         throw new Error('A client code in this CSV already exists. No clients were imported.');
       }
       throw new Error(`Atomic client import failed: ${error.message}`);
     }
-    if (data !== clients.length) throw new Error('Client import confirmation is incomplete. Reload before retrying.');
-    return data;
+
+    let importedCount = 0;
+    for (const row of rows) {
+      const inserted = await runWithMissingColumnFallback(
+        row,
+        candidate => withSupabaseTimeout(clientSupabase.from('clients').insert([candidate]).select('id').single()),
+        'clients'
+      );
+      if (inserted.error) {
+        const info = getSupabaseErrorInfo(inserted.error);
+        if (info.code === '23505') {
+          throw new Error(`A client code in this CSV already exists after ${importedCount} imports.`);
+        }
+        throw new Error(`Client import failed after ${importedCount} imports: ${info.message}`);
+      }
+      importedCount += 1;
+    }
+    return importedCount;
   }
 
   public async updateClient(id: number, updates: Partial<ClientProfile>): Promise<ClientProfile | null> {
@@ -740,8 +1062,12 @@ class SupabaseDBService {
       const client = getSupabaseClient();
       const row = mapClientToRow(updates);
       row.updated_at = new Date().toISOString();
-      const { data, error } = await withSupabaseTimeout(client.from('clients').update(row).eq('id', id).select().maybeSingle());
-      if (error) throw new Error(`Supabase client update failed: ${error.message}`);
+      const { data, error } = await runWithMissingColumnFallback(
+        row,
+        candidate => withSupabaseTimeout(client.from('clients').update(candidate).eq('id', id).select().maybeSingle()),
+        'clients'
+      );
+      if (error) throw new Error(`Supabase client update failed: ${getSupabaseErrorInfo(error).message}`);
       if (!data) throw new Error('Supabase client update returned no client. It may have been deleted or access denied.');
       const updated = mapRowToClient(data);
       return updated;

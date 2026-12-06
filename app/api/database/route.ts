@@ -9,6 +9,7 @@ import { READ_ONLY_DATABASE_OPERATIONS } from '@/lib/api-request-transfer';
 import { uploadDispatchProof } from '@/lib/dispatch-upload';
 import { instrumentApiResponse } from '@/lib/api-timing';
 import { driveFolderId } from '@/lib/drive-file-id';
+import { saveCaseDriveFolderWithFallback } from '@/lib/supabase-schema-fallback';
 
 export const dynamic = 'force-dynamic';
 
@@ -92,7 +93,7 @@ async function handlePost(request: Request) {
           if (typeof generated.imageId === 'string' && generated.imageId) updates.img = generated.imageId;
           const generatedFolderId = driveFolderId(generated.folderUrl);
           if (!generatedFolderId) { results.push({ id, ok: false, error: 'Google Apps Script did not return a valid case folder link.' }); continue; }
-          const { error: folderError } = await client.rpc('save_case_drive_folder', { p_id: id, p_drive_folder_id: generatedFolderId });
+          const { error: folderError } = await saveCaseDriveFolderWithFallback(client, id, generatedFolderId);
           if (folderError) { results.push({ id, ok: false, error: `Case folder could not be saved: ${folderError.message}` }); continue; }
           try {
             await supabaseDB.updateRecord(id, updates as any);

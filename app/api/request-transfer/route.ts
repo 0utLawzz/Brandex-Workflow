@@ -9,6 +9,12 @@ import type { ApplicationTarget, ApiTransferOutcome } from '@/lib/api-request-tr
 import type { TransferManifest } from '@/lib/recovery-transfer';
 import { previewWriteError } from '@/lib/preview-isolation';
 import { instrumentApiResponse } from '@/lib/api-timing';
+import { isMissingSchemaFunction, isMissingSchemaTable } from '@/lib/supabase-schema-fallback';
+
+const isTransferSchemaUnavailable = (err: unknown) =>
+  isMissingSchemaFunction(err) ||
+  isMissingSchemaTable(err, 'recovery_transfers') ||
+  isMissingSchemaTable(err, 'recovery_transfer_chunks');
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
@@ -54,9 +60,16 @@ async function handlePost(request: Request) {
       const bytes = new TextEncoder().encode(text || 'null');
       if (bytes.length > MAX_RECOVERY_BYTES) throw new Error('Application response exceeds the 64 MiB transfer limit.');
       const manifest = await manifestFor(id, bytes);
-      await call('complete_application_transfer', { p_id: id, p_bytes: bytes.length, p_chunks: manifest.chunkCount, p_sha256: manifest.sha256, p_status: status, p_content: manifest.chunkCount === 1 ? encodeRecoveryChunk(bytes) : null });
-      if (manifest.chunkCount > 1) {
-        for (let index = 0; index < manifest.chunkCount; index++) await call('put_recovery_chunk', { p_id: id, p_index: index, p_content: encodeRecoveryChunk(bytes.subarray(index * RECOVERY_CHUNK_BYTES, (index + 1) * RECOVERY_CHUNK_BYTES)) });
+      try {
+        await call('complete_application_transfer', { p_id: id, p_bytes: bytes.length, p_chunks: manifest.chunkCount, p_sha256: manifest.sha256, p_status: status, p_content: manifest.chunkCount === 1 ? encodeRecoveryChunk(bytes) : null });
+        if (manifest.chunkCount > 1) {
+          for (let index = 0; index < manifest.chunkCount; index++) await call('put_recovery_chunk', { p_id: id, p_index: index, p_content: encodeRecoveryChunk(bytes.subarray(index * RECOVERY_CHUNK_BYTES, (index + 1) * RECOVERY_CHUNK_BYTES)) });
+        }
+      } catch (captureError) {
+        if (isTransferSchemaUnavailable(captureError) && manifest.byteLength <= INLINE_RESPONSE_BYTES) {
+          return reply({ status, text });
+        }
+        throw captureError;
       }
       return reply(manifest.byteLength <= INLINE_RESPONSE_BYTES ? { status, text } : { status, manifest });
     };
@@ -84,11 +97,27 @@ async function handlePost(request: Request) {
         if (responseBytes.length > MAX_RECOVERY_BYTES) throw new Error('Application response exceeds the 64 MiB transfer limit.');
         const id = crypto.randomUUID();
         const manifest = await manifestFor(id, bytes);
-        await call('start_application_request', { p_id: id, p_purpose: target, p_content: encodeRecoveryChunk(bytes), p_sha256: manifest.sha256 });
+        try {
+          await call('start_application_request', { p_id: id, p_purpose: target, p_content: encodeRecoveryChunk(bytes), p_sha256: manifest.sha256 });
+        } catch (startError) {
+          if (isTransferSchemaUnavailable(startError)) {
+            throw new RequestPayloadError('This dataset exceeds the 512 KB inline response limit until the Supabase transfer migrations are applied.', 409);
+          }
+          throw startError;
+        }
         return captureResponse(id, response.status, text);
       }
       const manifest = await manifestFor(crypto.randomUUID(), bytes);
-      await call('start_application_request', { p_id: manifest.id, p_purpose: target, p_content: encodeRecoveryChunk(bytes), p_sha256: manifest.sha256 });
+      try {
+        await call('start_application_request', { p_id: manifest.id, p_purpose: target, p_content: encodeRecoveryChunk(bytes), p_sha256: manifest.sha256 });
+      } catch (startError) {
+        if (!isTransferSchemaUnavailable(startError)) throw startError;
+        const response = await invokeInner(target, json);
+        const text = await response.text();
+        const responseBytes = new TextEncoder().encode(text || 'null');
+        if (responseBytes.length <= INLINE_RESPONSE_BYTES) return reply({ status: response.status, text });
+        throw new RequestPayloadError('Response exceeds the 512 KB inline limit until the Supabase transfer migrations are applied.', 409);
+      }
       try { return await execute(manifest.id, target, json); }
       finally { try { await client.from('recovery_transfers').delete().eq('id', manifest.id).is('claimed_at', null).eq('purpose', 'api-result').lte('byte_length', INLINE_RESPONSE_BYTES); } catch { /* Expiry is the cleanup fallback. */ } }
     }
@@ -96,7 +125,14 @@ async function handlePost(request: Request) {
       const target = applicationTarget(body.target);
       const manifest = validateTransferManifest({ id: crypto.randomUUID(), byteLength: body.byteLength, chunkCount: body.chunkCount, sha256: body.sha256 });
       if (manifest.byteLength > applicationByteLimit(target)) throw new RequestPayloadError('Application payload exceeds its byte limit.', 413);
-      await call('begin_application_transfer', { p_id: manifest.id, p_purpose: target, p_bytes: manifest.byteLength, p_chunks: manifest.chunkCount, p_sha256: manifest.sha256 });
+      try {
+        await call('begin_application_transfer', { p_id: manifest.id, p_purpose: target, p_bytes: manifest.byteLength, p_chunks: manifest.chunkCount, p_sha256: manifest.sha256 });
+      } catch (startError) {
+        if (isTransferSchemaUnavailable(startError)) {
+          return Response.json({ ok: false, code: 'TRANSFER_SCHEMA_UNAVAILABLE', error: 'Chunked transfer tables are not installed in Supabase yet.' }, { status: 409, headers });
+        }
+        throw startError;
+      }
       return reply(manifest);
     }
     if (typeof body.id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.id)) throw new RequestPayloadError('Invalid transfer ID.', 400);

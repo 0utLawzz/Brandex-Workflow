@@ -58,7 +58,31 @@ export async function requestWithTransfer(endpoint: '/api/database' | '/api/appl
       return await readOutcome(await control<ApiTransferOutcome>({ operation: 'invoke', target, payload }));
     }
     const requestHash = await recoveryDigest(bytes);
-    const manifest = validateTransferManifest(await control<TransferManifest>({ operation: 'start', target, byteLength: bytes.length, chunkCount: Math.ceil(bytes.length / RECOVERY_CHUNK_BYTES), sha256: requestHash }));
+    let rawManifest: TransferManifest;
+    try {
+      rawManifest = await control<TransferManifest>({ operation: 'start', target, byteLength: bytes.length, chunkCount: Math.ceil(bytes.length / RECOVERY_CHUNK_BYTES), sha256: requestHash });
+    } catch (startError) {
+      if (startError instanceof TransferError && startError.code === 'TRANSFER_SCHEMA_UNAVAILABLE' && bytes.length <= 4 * 1024 * 1024) {
+        executionStarted = true;
+        onProgress?.({ phase: 'execute', completed: 0, total: 1 });
+        try {
+          return await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            cache: 'no-store',
+            body: json,
+            signal: AbortSignal.timeout(120_000),
+          });
+        } catch (directError) {
+          if (directError instanceof Error && (directError.name === 'TimeoutError' || directError.name === 'AbortError')) {
+            throw new TransferError('The request timed out. Check your connection and retry.', 'timeout');
+          }
+          throw directError;
+        }
+      }
+      throw startError;
+    }
+    const manifest = validateTransferManifest(rawManifest);
     id = manifest.id;
     if (manifest.byteLength !== bytes.length || manifest.sha256 !== requestHash) throw new Error('Request transfer identity mismatch.');
     for (let index = 0; index < manifest.chunkCount; index++) {

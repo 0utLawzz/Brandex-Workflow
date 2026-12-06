@@ -7,6 +7,7 @@ import { previewWriteError } from '@/lib/preview-isolation';
 import { getSupabaseClient, getSupabaseCredentials } from '@/lib/supabase';
 import { CASE_ATTACHMENT_MIME_TYPES, CASE_ATTACHMENT_MAX_FILES, CASE_ATTACHMENT_MAX_FILE_BYTES, CASE_ATTACHMENT_MAX_TOTAL_BYTES } from '@/lib/attachment-policy';
 import { driveFolderId } from '@/lib/drive-file-id';
+import { saveCaseDriveFolderWithFallback } from '@/lib/supabase-schema-fallback';
 
 export const dynamic = 'force-dynamic';
 
@@ -120,7 +121,7 @@ export async function POST(request: Request) {
         if (typeof generated.imageId === 'string' && generated.imageId) updates.img = generated.imageId;
         const generatedFolderId = driveFolderId(generated.folderUrl);
         if (!generatedFolderId) throw new Error('Google Apps Script did not return a valid case folder link.');
-        const { error: folderError } = await getSupabaseClient().rpc('save_case_drive_folder', { p_id: recordId, p_drive_folder_id: generatedFolderId });
+        const { error: folderError } = await saveCaseDriveFolderWithFallback(getSupabaseClient(), recordId, generatedFolderId);
         if (folderError) throw new Error(`Case folder could not be saved: ${folderError.message}`);
         if (Object.keys(updates).length) await supabaseDB.updateRecord(recordId, updates as any);
 
