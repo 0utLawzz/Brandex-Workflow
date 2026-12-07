@@ -12,8 +12,14 @@ function getSupabaseRecordKeys(records: Array<{ id?: number | string | null; fol
 }
 
 export async function GET() {
-  const { isConfigured } = getSupabaseCredentials();
-  if (!isConfigured || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
+  const { isConfigured, configError } = getSupabaseCredentials();
+  if (configError) {
+    return Response.json({ ok: false, error: configError }, {
+      status: 503,
+      headers: { 'Cache-Control': 'no-store' },
+    });
+  }
+  if (!isConfigured || !process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) {
     return Response.json({ ok: false, error: 'Supabase server access is not configured.' }, {
       status: 503,
       headers: { 'Cache-Control': 'no-store' },

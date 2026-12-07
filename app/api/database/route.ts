@@ -31,8 +31,11 @@ async function assertDispatchableCases(ids: number[]) {
 async function handlePost(request: Request) {
   if (!hasSameOrigin(request)) return invalidPayload('Cross-site requests are not allowed.', 403);
 
-  const { isConfigured } = getSupabaseCredentials();
-  if (!isConfigured || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
+  const { isConfigured, configError } = getSupabaseCredentials();
+  if (configError) {
+    return invalidPayload(configError, 503);
+  }
+  if (!isConfigured || !process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) {
     return invalidPayload('Supabase server access is not configured. Add the server-only Supabase service key in Vercel.', 503);
   }
 

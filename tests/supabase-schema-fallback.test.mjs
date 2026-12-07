@@ -110,3 +110,35 @@ test('validateApiOutcome allows directFallback payloads up to 4 MB while keeping
   const over4Mb = 'x'.repeat(DIRECT_INLINE_RESPONSE_BYTES + 1024);
   assert.throws(() => validateApiOutcome({ status: 200, text: over4Mb, directFallback: true }), /not captured/);
 });
+
+test('Supabase credential sanitizer strips quotes/whitespace and detects wrong key types or project mismatches', async () => {
+  const {
+    cleanSupabaseEnvValue,
+    formatSupabaseConnectionError,
+    validateSupabaseServerConfig,
+  } = await import('../lib/supabase.ts');
+
+  const makeJwt = (payload) => {
+    const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
+    const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
+    return `${header}.${body}.signature`;
+  };
+
+  assert.equal(cleanSupabaseEnvValue('  "https://projabc.supabase.co" \n'), 'https://projabc.supabase.co');
+  assert.equal(cleanSupabaseEnvValue(" 'secret-token' "), 'secret-token');
+
+  const validServiceKey = makeJwt({ iss: 'supabase', ref: 'projabc', role: 'service_role' });
+  assert.equal(validateSupabaseServerConfig('https://projabc.supabase.co', 'https://projabc.supabase.co', validServiceKey), undefined);
+
+  const anonKey = makeJwt({ iss: 'supabase', ref: 'projabc', role: 'anon' });
+  assert.match(validateSupabaseServerConfig('https://projabc.supabase.co', 'https://projabc.supabase.co', anonKey), /anon key/i);
+
+  const otherProjectKey = makeJwt({ iss: 'supabase', ref: 'otherproj', role: 'service_role' });
+  assert.match(validateSupabaseServerConfig('https://projabc.supabase.co', 'https://projabc.supabase.co', otherProjectKey), /different Supabase projects/i);
+  assert.match(validateSupabaseServerConfig('', 'https://pjthtvkzuthxwpvcdqxy.supabase.co', otherProjectKey), /NEXT_PUBLIC_SUPABASE_URL is missing/i);
+
+  assert.match(validateSupabaseServerConfig('https://projabc.supabase.co', 'https://projabc.supabase.co', 'sb_publishable_123'), /publishable key/i);
+  assert.match(validateSupabaseServerConfig('https://projabc.supabase.co', 'https://projabc.supabase.co', 'sbp_12345'), /Personal Access Token/i);
+  assert.match(formatSupabaseConnectionError('Invalid API key'), /same Supabase project/i);
+});
+

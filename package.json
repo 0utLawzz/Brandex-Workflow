@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "next dev -p 3000 -H 0.0.0.0",
-    "build": "next build && node -e \"const fs = require('node:fs'); fs.cpSync('public', '.next/standalone/public', { recursive: true }); fs.mkdirSync('.next/standalone/.next', { recursive: true }); fs.cpSync('.next/static', '.next/standalone/.next/static', { recursive: true });\"",
+    "build": "next build && node -e \"const fs = require('node:fs'); if (fs.existsSync('.next/standalone')) { fs.cpSync('public', '.next/standalone/public', { recursive: true }); fs.mkdirSync('.next/standalone/.next', { recursive: true }); fs.cpSync('.next/static', '.next/standalone/.next/static', { recursive: true }); }\"",
     "start": "node .next/standalone/server.js",
     "lint": "eslint app lib middleware.ts",
     "test": "node --experimental-strip-types --test tests/*.test.mjs"

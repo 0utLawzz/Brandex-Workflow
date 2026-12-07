@@ -1,4 +1,4 @@
-import { getSupabaseClient, getSupabaseCredentials } from './supabase';
+import { formatSupabaseConnectionError, getSupabaseClient, getSupabaseCredentials } from './supabase';
 import { standaloneDB, RecordItem, ClientProfile, HistoryLog, DocumentAttachment } from './standalone-db';
 import { CASE_SELECT_WITH_PROOF, mapDispatchProofFromRow, decodeCaseNotesAndNoImage, encodeCaseNotesAndNoImage, mapCaseFieldsFromRow, mapCaseFieldsToRow } from './case-fields';
 import { normalizeCaseSeries } from './case-reference';
@@ -287,19 +287,19 @@ class SupabaseDBService {
   // Check if Supabase connection & schema are operational
   public async checkConnection(): Promise<SupabaseStatus> {
     if (typeof window !== 'undefined') return requestDatabase<SupabaseStatus>('checkConnection');
-    const { url, key, isConfigured } = getSupabaseCredentials();
-    if (!isConfigured) {
+    const { url, isConfigured, configError } = getSupabaseCredentials();
+    if (!isConfigured || configError) {
       return {
         connected: false,
         tableReady: false,
-        error: 'Supabase credentials not configured',
+        error: configError || 'Supabase credentials not configured',
         url
       };
     }
 
     try {
       const client = getSupabaseClient();
-      const { data, error } = await withSupabaseTimeout(client
+      const { error } = await withSupabaseTimeout(client
         .from('trademark_records')
         .select('id')
         .limit(1));
@@ -308,7 +308,7 @@ class SupabaseDBService {
         return {
           connected: true,
           tableReady: false,
-          error: error.message || 'Table schema not found',
+          error: formatSupabaseConnectionError(error.message || 'Table schema not found'),
           url
         };
       }
@@ -322,7 +322,7 @@ class SupabaseDBService {
       return {
         connected: false,
         tableReady: false,
-        error: err.message || 'Connection failed',
+        error: formatSupabaseConnectionError(err.message || 'Connection failed'),
         url
       };
     }
@@ -333,10 +333,10 @@ class SupabaseDBService {
   // -------------------------------------------------------------
   public async getRecords(options: { includeImageData?: boolean } = {}): Promise<{ records: RecordItem[]; source: 'supabase' | 'local'; error?: string }> {
     if (typeof window !== 'undefined') return requestDatabase('getRecords', options.includeImageData === false ? { includeImageData: false } : {});
-    const { isConfigured } = getSupabaseCredentials();
+    const { isConfigured, configError } = getSupabaseCredentials();
 
-    if (!isConfigured) {
-      return { records: [], source: 'supabase', error: 'Supabase server credentials are not configured.' };
+    if (!isConfigured || configError) {
+      return { records: [], source: 'supabase', error: configError || 'Supabase server credentials are not configured.' };
     }
 
     try {
@@ -361,7 +361,7 @@ class SupabaseDBService {
       return { records: [], source: 'supabase', error: 'Supabase returned an invalid records response.' };
     } catch (err: any) {
       console.warn('[SupabaseDB] Network or connection error:', err);
-      return { records: [], source: 'supabase', error: err.message };
+      return { records: [], source: 'supabase', error: formatSupabaseConnectionError(err.message) };
     }
   }
 
@@ -374,8 +374,8 @@ class SupabaseDBService {
 
   public async getCaseNumberRecords(): Promise<{ records: Array<{ clientCode: string; selectionMenu: string; caseNo: string }>; error?: string }> {
     if (typeof window !== 'undefined') return requestDatabase('getCaseNumberRecords');
-    const { isConfigured } = getSupabaseCredentials();
-    if (!isConfigured) return { records: [], error: 'Supabase server credentials are not configured.' };
+    const { isConfigured, configError } = getSupabaseCredentials();
+    if (!isConfigured || configError) return { records: [], error: configError || 'Supabase server credentials are not configured.' };
 
     try {
       const { data } = await readTable(getSupabaseClient(), 'trademark_records', 'id,selection_menu,client_code,case_no');
@@ -387,7 +387,7 @@ class SupabaseDBService {
         })),
       };
     } catch (error) {
-      return { records: [], error: error instanceof Error ? error.message : 'Case numbering records could not be loaded.' };
+      return { records: [], error: formatSupabaseConnectionError(error instanceof Error ? error.message : 'Case numbering records could not be loaded.') };
     }
   }
 
