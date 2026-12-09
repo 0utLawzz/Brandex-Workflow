@@ -16,3 +16,9 @@
 - GitHub CLI, Vercel CLI, and Supabase CLI require account authentication before hosted operations.
 - PASS: created local review branch `setup/ai-tooling-and-clis` and commit `6557883`.
 - PARTIAL: GitHub push was blocked because the local Git credential and GitHub CLI session are not authenticated.
+- PASS: installed dependencies with `npm ci` after stopping the stale Next.js process that had locked a native module; `npm run build` completed locally.
+- PASS: the authorized Production Supabase reconciliation applied the 30 missing workspace migrations in order; postflight confirmed RLS on all 8 public tables, no anon/authenticated table or sequence grants, no Supabase reported issues, and unchanged row counts (494 cases, 9 clients, 149 history rows, 64 document references, 5 series).
+- PASS: corrected the Vercel Production `NEXT_PUBLIC_SUPABASE_URL` to the intended Production Supabase project. No secret values were exposed or included in the deployment upload.
+- PASS: Vercel Production deployment `dpl_6NkZTcsofDwQpoLd8CFom5txV8Xf` reached Ready at `https://br-workflow.vercel.app`; Production login route returned HTTP 200.
+- PASS: local development server is running at `http://localhost:3000`; login route returned HTTP 200. Local Supabase service-role and Apps Script write credentials remain blank in ignored `.env.local`.
+- PASS: the Production login page was opened in the chat sidebar. A later sidebar refresh attempt could not reconnect because local browser access was unavailable in this chat.
