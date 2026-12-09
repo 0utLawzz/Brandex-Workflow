@@ -1,0 +1,5 @@
+.env
+.env.*
+.next-dev
+dist
+*.tsbuildinfo
