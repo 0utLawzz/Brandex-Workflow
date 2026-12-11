@@ -7,6 +7,8 @@ import Navbar from '@/app/components/Navbar';
 import Footer from '@/app/components/Footer';
 import DriveFolderPicker from '@/app/components/DriveFolderPicker';
 import MonthlyCaseChart from '@/app/components/MonthlyCaseChart';
+import DashboardPortfolioCharts from '@/app/components/DashboardPortfolioCharts';
+import { AnimatedCheckmark, WorkflowStageProgress, type CheckmarkTone } from '@/app/components/AnimatedCheckmark';
 import CaseLogo from '@/app/components/CaseLogo';
 import { safeAssetHref } from '@/lib/asset-url';
 import { validProofFile, DISPATCH_PROOF_TYPES, DELIVERY_RECEIPT_TYPES } from '@/lib/proof-policy';
@@ -15,6 +17,7 @@ import { supabaseDB } from '@/lib/supabase-db';
 import { CASE_STAGE_OPTIONS } from '@/lib/data';
 import { formatCaseReference, toDateInputValue } from '@/lib/case-reference';
 import { validateWorkflowTransition } from '@/lib/case-workflow';
+import { workflowPipelineAnalytics } from '@/lib/case-analytics';
 import { buildCaseEditUpdates, getInlineAssetBytes, MAX_INLINE_ASSET_BYTES } from '@/lib/case-edit-payload';
 import { readWorkspacePreferences } from '@/lib/workspace-preferences';
 import { requireClientProfiles } from '@/lib/client-read';
@@ -24,26 +27,24 @@ import {
   Square,
   Download,
   Upload,
-  Filter,
   BarChart3,
   RefreshCw,
   X,
   Plus,
-  ArrowRight,
   HelpCircle,
   Settings,
   Check,
   Truck,
   PackageCheck,
   FileText,
-  UserCheck,
   Pencil,
   Trash2,
-  Database,
   Receipt,
   Eye,
   Paperclip,
-  ExternalLink,
+  Search,
+  ChevronUp,
+  ChevronDown,
 } from 'lucide-react';
 
 // Highlight query matches in text
@@ -90,10 +91,17 @@ function ColumnControl({ label, value, direction, onSort, onFilter }: {
   label: string; value: string; direction?: 'asc' | 'desc'; onSort: () => void; onFilter: (value: string) => void;
 }) {
   return <div className="min-w-20">
-    <button type="button" onClick={onSort} className="whitespace-nowrap" aria-label={`Sort by ${label}`}>{label} {direction === 'asc' ? '↑' : direction === 'desc' ? '↓' : '↕'}</button>
+    <button type="button" onClick={onSort} className="whitespace-nowrap cursor-pointer hover:text-[#FFE066]" aria-label={`Sort by ${label}`}>{label} {direction === 'asc' ? '↑' : direction === 'desc' ? '↓' : '↕'}</button>
     <details className="mt-1 text-[10px] font-normal normal-case tracking-normal">
-      <summary className="cursor-pointer">{value ? 'Filtered' : 'Filter'}</summary>
-      <input aria-label={`Filter ${label}`} value={value} onChange={event => onFilter(event.target.value)} className="mt-1 w-24 rounded border px-1 py-1 text-black" placeholder="Contains…" />
+      <summary className={`cursor-pointer select-none ${value ? 'font-bold text-[#FFE066]' : 'text-[#FAF6EE]/70 hover:text-white'}`}>{value ? `Filtered: "${value}"` : 'Filter'}</summary>
+      <div className="mt-1 flex items-center gap-1">
+        <input aria-label={`Filter ${label}`} value={value} onChange={event => onFilter(event.target.value)} className="w-24 rounded border border-[#FAF6EE]/40 bg-white px-1.5 py-1 text-black" placeholder="Contains…" />
+        {value && (
+          <button type="button" onClick={() => onFilter('')} className="rounded border border-white/30 px-1 py-0.5 text-[10px] text-[#FAF6EE] hover:bg-white/15" aria-label={`Clear ${label} filter`}>
+            ×
+          </button>
+        )}
+      </div>
     </details>
   </div>;
 }
@@ -124,11 +132,18 @@ export default function RecordsPage() {
   const [columnSort, setColumnSort] = useState<{ column: TableColumn; direction: 'asc' | 'desc' } | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
 
-  // Bulk Selection
+  // Bulk Selection & Dashboard View
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [bulkNotice, setBulkNotice] = useState<string | null>(null);
+  const [bulkNoticeTone, setBulkNoticeTone] = useState<CheckmarkTone | null>(null);
   const [bulkGenerating, setBulkGenerating] = useState(false);
   const [selectedClientForAssign, setSelectedClientForAssign] = useState<string>('');
+  const [showAnalytics, setShowAnalytics] = useState(true);
+  const [recentlyCompletedWorkflow, setRecentlyCompletedWorkflow] = useState<{
+    ids: number[];
+    stage: 'APPROVED' | 'REJECTED' | 'DISPATCHED' | 'DELIVERED';
+    nonce: number;
+  } | null>(null);
 
   // Floating Action Button & Modals
   const [fabOpen, setFabOpen] = useState(false);
@@ -373,16 +388,43 @@ export default function RecordsPage() {
     onSort={() => { setColumnSort(current => ({ column, direction: current?.column === column && current.direction === 'asc' ? 'desc' : 'asc' })); setCurrentPage(1); }}
     onFilter={value => { setColumnFilters(current => ({ ...current, [column]: value })); setCurrentPage(1); }} />;
 
-  const caseSummary = useMemo(() => displayRecords.reduce((summary, record) => {
-    const status = String(record.status || '').toUpperCase();
-    summary.total++;
-    if (status.includes('DELIVERED')) summary.delivered++;
-    else if (status.includes('DISPATCHED')) summary.dispatched++;
-    else if (status.includes('APPROVED')) summary.approved++;
-    else if (status.includes('REJECT')) summary.rejected++;
-    else summary.review++;
-    return summary;
-  }, { total: 0, review: 0, approved: 0, rejected: 0, dispatched: 0, delivered: 0 }), [displayRecords]);
+  const caseSummary = useMemo(() => workflowPipelineAnalytics(displayRecords), [displayRecords]);
+
+  const activeColumnFilterEntries = useMemo(
+    () => Object.entries(columnFilters).filter(([, value]) => Boolean((value || '').trim())),
+    [columnFilters]
+  );
+  const hasAnyActiveFilter =
+    filterStatus !== 'ALL' ||
+    Boolean(searchQuery.trim()) ||
+    Boolean(filterYear) ||
+    selectedConsultants.length > 0 ||
+    activeColumnFilterEntries.length > 0;
+
+  const clearAllFilters = () => {
+    setFilterStatus('ALL');
+    setSearchQuery('');
+    setFilterYear('');
+    setSelectedConsultants([]);
+    setColumnFilters({});
+    setCurrentPage(1);
+  };
+
+  const triggerWorkflowCompletion = (ids: number[], stage: 'APPROVED' | 'REJECTED' | 'DISPATCHED' | 'DELIVERED') => {
+    const tone: CheckmarkTone =
+      stage === 'DELIVERED'
+        ? 'delivered'
+        : stage === 'DISPATCHED'
+        ? 'dispatched'
+        : stage === 'REJECTED'
+        ? 'rejected'
+        : 'approved';
+    setBulkNoticeTone(tone);
+    setRecentlyCompletedWorkflow({ ids, stage, nonce: Date.now() });
+    setTimeout(() => {
+      setRecentlyCompletedWorkflow(current => (current && Date.now() - current.nonce >= 3000 ? null : current));
+    }, 3200);
+  };
 
   // Pagination
   const totalPages = Math.max(1, Math.ceil(filteredAndSortedRecords.length / pageSize));
@@ -490,21 +532,25 @@ export default function RecordsPage() {
   // Submit Approved or Rejected Decision
   const handleSaveApproveReject = async () => {
     try {
+    let completedIds: number[] = [];
     if (approveRejectModal.record) {
       const r = approveRejectModal.record;
       await supabaseDB.updateRecord(r.id, {
         status: approveRejectModal.decision,
         notes: approveRejectModal.notes ? `${r.notes || ''} [Decision: ${approveRejectModal.notes}]` : r.notes
       });
-      setBulkNotice(`✓ Case ${r.folder} marked as ${approveRejectModal.decision}`);
+      completedIds = [r.id];
+      setBulkNotice(`Case ${r.folder} marked as ${approveRejectModal.decision}`);
     } else if (approveRejectModal.isBulk && selectedIds.length > 0) {
       await supabaseDB.bulkUpdateStatus(selectedIds, approveRejectModal.decision, approveRejectModal.notes || `Bulk marked as ${approveRejectModal.decision}`);
-      setBulkNotice(`✓ Marked ${selectedIds.length} cases as ${approveRejectModal.decision}`);
+      completedIds = [...selectedIds];
+      setBulkNotice(`Marked ${selectedIds.length} cases as ${approveRejectModal.decision}`);
       setSelectedIds([]);
     }
+    triggerWorkflowCompletion(completedIds, approveRejectModal.decision);
     setApproveRejectModal({ open: false, decision: 'APPROVED', notes: '' });
     await loadAllRecords();
-    setTimeout(() => setBulkNotice(null), 4000);
+    setTimeout(() => { setBulkNotice(null); setBulkNoticeTone(null); }, 4000);
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to update case status');
     }
@@ -513,6 +559,7 @@ export default function RecordsPage() {
   // Submit Dispatch Details (Including courier tracking and proof of sending)
   const handleSaveDispatch = async () => {
     try {
+    let completedIds: number[] = [];
     if (dispatchModal.record) {
       const r = dispatchModal.record;
       await supabaseDB.updateRecord(r.id, {
@@ -524,7 +571,8 @@ export default function RecordsPage() {
         dispatchedDocName: dispatchModal.dispatchedDocName,
         dispatchedDocType: dispatchModal.dispatchedDocType
       });
-      setBulkNotice(`✓ Case ${r.folder} marked as DISPATCHED.`);
+      completedIds = [r.id];
+      setBulkNotice(`Case ${r.folder} marked as DISPATCHED.`);
     } else if (dispatchModal.isBulk && selectedIds.length > 0) {
       await supabaseDB.bulkUpdateStatus(selectedIds, 'DISPATCHED', `Bulk dispatched on ${dispatchModal.date}. ${dispatchModal.note}`, {
         dispatchedDate: dispatchModal.date,
@@ -534,9 +582,11 @@ export default function RecordsPage() {
         dispatchedDocName: dispatchModal.dispatchedDocName,
         dispatchedDocType: dispatchModal.dispatchedDocType
       });
-      setBulkNotice(`✓ Marked ${selectedIds.length} cases as DISPATCHED.`);
+      completedIds = [...selectedIds];
+      setBulkNotice(`Marked ${selectedIds.length} cases as DISPATCHED.`);
       setSelectedIds([]);
     }
+    triggerWorkflowCompletion(completedIds, 'DISPATCHED');
     setDispatchModal({
       open: false,
       date: '',
@@ -547,7 +597,7 @@ export default function RecordsPage() {
       dispatchedDocType: ''
     });
     await loadAllRecords();
-    setTimeout(() => setBulkNotice(null), 4000);
+    setTimeout(() => { setBulkNotice(null); setBulkNoticeTone(null); }, 4000);
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to save dispatch details');
     }
@@ -556,6 +606,7 @@ export default function RecordsPage() {
   // Submit Delivered Details
   const handleSaveDelivered = async () => {
     try {
+    let completedIds: number[] = [];
     if (deliveredModal.record) {
       const r = deliveredModal.record;
       await supabaseDB.updateRecord(r.id, {
@@ -564,19 +615,22 @@ export default function RecordsPage() {
         receiverName: deliveredModal.receiverName,
         receiptImage: deliveredModal.receiptImage
       });
-      setBulkNotice(`✓ Case ${r.folder} marked as DELIVERED to ${deliveredModal.receiverName}`);
+      completedIds = [r.id];
+      setBulkNotice(`Case ${r.folder} marked as DELIVERED to ${deliveredModal.receiverName}`);
     } else if (deliveredModal.isBulk && selectedIds.length > 0) {
       await supabaseDB.bulkUpdateStatus(selectedIds, 'DELIVERED', `Bulk delivered on ${deliveredModal.date}. Receiver: ${deliveredModal.receiverName}`, {
         deliveredDate: deliveredModal.date,
         receiverName: deliveredModal.receiverName,
         receiptImage: deliveredModal.receiptImage
       });
-      setBulkNotice(`✓ Marked ${selectedIds.length} cases as DELIVERED.`);
+      completedIds = [...selectedIds];
+      setBulkNotice(`Marked ${selectedIds.length} cases as DELIVERED.`);
       setSelectedIds([]);
     }
+    triggerWorkflowCompletion(completedIds, 'DELIVERED');
     setDeliveredModal({ open: false, date: '', receiverName: '', receiptImage: '' });
     await loadAllRecords();
-    setTimeout(() => setBulkNotice(null), 4000);
+    setTimeout(() => { setBulkNotice(null); setBulkNoticeTone(null); }, 4000);
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to save delivery details');
     }
@@ -742,7 +796,19 @@ export default function RecordsPage() {
             </h1>
           </div>
 
-          <div className="flex gap-2.5 flex-wrap items-center">
+          <div className="flex gap-2 flex-wrap items-center">
+            <button
+              type="button"
+              onClick={() => setShowAnalytics(prev => !prev)}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 border-[2px] border-[#0C0C0C] rounded-[4px] shadow-[2px_2px_0_#0C0C0C] font-['DM_Mono',monospace] text-[0.72rem] font-bold cursor-pointer transition ${
+                showAnalytics ? 'bg-[#0C0C0C] text-[#FAF6EE]' : 'bg-[#FAF6EE] text-[#0C0C0C] hover:bg-white'
+              }`}
+              aria-expanded={showAnalytics}
+            >
+              <BarChart3 className="w-3.5 h-3.5" />
+              <span>Analytics</span>
+              {showAnalytics ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+            </button>
             <button
               onClick={loadAllRecords}
               className="p-2 border-[2px] border-[#0C0C0C] bg-[#FAF6EE] hover:bg-white rounded-[4px] shadow-[2px_2px_0_#0C0C0C] cursor-pointer"
@@ -760,136 +826,309 @@ export default function RecordsPage() {
           </button>
         </div>}
 
-        <section aria-label="Case summary" className="mb-4 flex flex-wrap gap-x-5 gap-y-2 border-y border-[#0C0C0C]/20 py-3 text-xs text-[#444]">
-          <span><strong className="text-[#0C0C0C]">{caseSummary.total}</strong> total cases</span>
-          <span><strong className="text-[#0C0C0C]">{caseSummary.review}</strong> pending or in review</span>
-          <span><strong className="text-[#0D9970]">{caseSummary.approved}</strong> approved</span>
-          <span><strong className="text-[#DC2626]">{caseSummary.rejected}</strong> rejected</span>
-          <span><strong className="text-[#0284c7]">{caseSummary.dispatched}</strong> dispatched</span>
-          <span><strong className="text-[#0D9970]">{caseSummary.delivered}</strong> delivered</span>
-        </section>
-
-        <MonthlyCaseChart records={displayRecords} />
-
         {/* =========================================================================
-            CONTROLS, SHORT FILTER BUTTONS & MULTI-SELECT CONSULTANT
+            KPI SUMMARY BOXES (CLICK TO FILTER STAGE)
            ========================================================================= */}
-        <details className="bg-[#FAF6EE] border-[3px] border-[#0C0C0C] shadow-[5px_5px_0_#0C0C0C] p-4 rounded-[6px] mb-6">
-          <summary className="cursor-pointer text-right font-bold">Filters</summary>
-          <div className="flex flex-col gap-3">
-            {/* Short Filter Buttons */}
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="font-['DM_Mono',monospace] text-[0.7rem] font-bold tracking-[1px] uppercase text-[#666] flex items-center gap-1">
-                <Filter className="w-3.5 h-3.5" /> Stage:
-              </span>
-
-              {[
-                { label: 'PENDING & IN REVIEW (Default)', value: 'PENDING_IN_REVIEW' },
-                { label: 'GENERATING APPLICATION', value: 'GENERATING APPLICATION' },
-                { label: 'ALL', value: 'ALL' },
-                { label: 'APPROVED', value: 'APPROVED' },
-                { label: 'REJECTED', value: 'REJECT' },
-                { label: 'DISPATCHED', value: 'DISPATCHED' },
-                { label: 'DELIVERED', value: 'DELIVERED' }
-              ].map(st => (
+        <section aria-label="Case summary" className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          {loading && allRecords.length === 0 ? (
+            Array.from({ length: 6 }).map((_, index) => (
+              <div
+                key={index}
+                className="rounded-[6px] border-2 border-[#0C0C0C]/30 bg-[#FAF6EE] p-3"
+                aria-hidden="true"
+              >
+                <div className="h-3 w-20 rounded bg-[#E8DFC7]" />
+                <div className="mt-2 h-8 w-16 rounded bg-[#E8DFC7]" />
+                <div className="mt-2 h-2.5 w-24 rounded bg-[#F0E8D0]" />
+              </div>
+            ))
+          ) : (
+            [
+              {
+                key: 'ALL',
+                label: 'Total Cases',
+                value: caseSummary.total,
+                sub: `${savedClients.length} clients · ${caseSummary.withTm} TM #`,
+                bar: 'bg-[#0C0C0C]',
+                valueColor: 'text-[#0C0C0C]',
+                activeBg: 'bg-[#0C0C0C] text-[#FAF6EE]',
+              },
+              {
+                key: 'PENDING_IN_REVIEW',
+                label: 'Pending / Review',
+                value: caseSummary.review,
+                sub: caseSummary.generating > 0
+                  ? `${caseSummary.generating} generating docs`
+                  : `${caseSummary.total > 0 ? Math.round((caseSummary.review / caseSummary.total) * 100) : 0}% in queue`,
+                bar: 'bg-[#D97706]',
+                valueColor: 'text-[#D97706]',
+                activeBg: 'bg-[#0C0C0C] text-[#FAF6EE]',
+              },
+              {
+                key: 'APPROVED',
+                label: 'Approved',
+                value: caseSummary.approved,
+                sub: 'Ready to dispatch',
+                bar: 'bg-[#15803D]',
+                valueColor: 'text-[#15803D]',
+                activeBg: 'bg-[#0C0C0C] text-[#FAF6EE]',
+              },
+              {
+                key: 'REJECT',
+                label: 'Rejected',
+                value: caseSummary.rejected,
+                sub: `${caseSummary.total > 0 ? Math.round((caseSummary.rejected / caseSummary.total) * 100) : 0}% of total`,
+                bar: 'bg-[#DC2626]',
+                valueColor: 'text-[#DC2626]',
+                activeBg: 'bg-[#0C0C0C] text-[#FAF6EE]',
+              },
+              {
+                key: 'DISPATCHED',
+                label: 'Dispatched',
+                value: caseSummary.dispatched,
+                sub: `${caseSummary.total > 0 ? Math.round((caseSummary.dispatched / caseSummary.total) * 100) : 0}% in transit`,
+                bar: 'bg-[#0284C7]',
+                valueColor: 'text-[#0284C7]',
+                activeBg: 'bg-[#0C0C0C] text-[#FAF6EE]',
+              },
+              {
+                key: 'DELIVERED',
+                label: 'Delivered',
+                value: caseSummary.delivered,
+                sub: `${caseSummary.deliveryRate}% completed`,
+                bar: 'bg-[#0D9970]',
+                valueColor: 'text-[#0D9970]',
+                activeBg: 'bg-[#0C0C0C] text-[#FAF6EE]',
+                hasCheckmark: true,
+              },
+            ].map(card => {
+              const isActive = filterStatus === card.key;
+              return (
                 <button
-                  key={st.value}
+                  key={card.key}
                   type="button"
                   onClick={() => {
-                    setFilterStatus(st.value);
+                    setFilterStatus(card.key);
                     setCurrentPage(1);
                   }}
-                  className={`font-['DM_Mono',monospace] text-[0.7rem] font-bold py-1.5 px-3 border-[1.5px] border-[#0C0C0C] rounded-[3px] cursor-pointer transition-all ${filterStatus === st.value
-                      ? 'bg-[#0C0C0C] text-[#FAF6EE] shadow-[2px_2px_0_#C94A00]'
-                      : 'bg-[#FAF6EE] text-[#0C0C0C] hover:bg-white'
-                    }`}
+                  aria-pressed={isActive}
+                  className={`group relative flex cursor-pointer flex-col justify-between overflow-hidden rounded-[6px] border-[2.5px] border-[#0C0C0C] p-3 text-left transition ${
+                    isActive
+                      ? `${card.activeBg} shadow-[4px_4px_0_#C94A00]`
+                      : 'bg-[#FAF6EE] text-[#0C0C0C] shadow-[3px_3px_0_#0C0C0C] hover:bg-white'
+                  }`}
                 >
-                  {st.label}
-                </button>
-              ))}
-            </div>
-
-            {/* Multi-select filter for Legal Consultant / Law Firm */}
-            <div className="flex items-center gap-2 flex-wrap pt-2 border-t border-[#ddd]">
-              <span className="font-['DM_Mono',monospace] text-[0.7rem] font-bold tracking-[1px] uppercase text-[#666]">
-                Consultant Filter:
-              </span>
-              {allConsultantsList.map(cName => {
-                const isSelected = selectedConsultants.includes(cName);
-                return (
-                  <button
-                    key={cName}
-                    type="button"
-                    onClick={() => {
-                      setSelectedConsultants(prev =>
-                        isSelected ? prev.filter(c => c !== cName) : [...prev, cName]
-                      );
-                      setCurrentPage(1);
-                    }}
-                    className={`font-['DM_Mono',monospace] text-[0.68rem] font-bold py-1 px-2.5 border border-[#0C0C0C] rounded-[3px] cursor-pointer transition-all ${isSelected ? 'bg-[#C94A00] text-white' : 'bg-white text-[#0C0C0C] hover:bg-[#F0E8D0]'
+                  <span aria-hidden="true" className={`absolute inset-x-0 top-0 h-1 ${card.bar}`} />
+                  <div className="flex items-center justify-between gap-1 pt-0.5">
+                    <span
+                      className={`font-['DM_Mono',monospace] text-[10px] font-bold tracking-[0.8px] uppercase ${
+                        isActive ? 'text-[#FAF6EE]/80' : 'text-[#555]'
                       }`}
+                    >
+                      {card.label}
+                    </span>
+                    {card.hasCheckmark && (
+                      <AnimatedCheckmark size={16} tone="delivered" animate={false} />
+                    )}
+                  </div>
+                  <div
+                    className={`mt-1 font-['Bebas_Neue'] text-[2rem] leading-none tracking-[1px] tabular-nums ${
+                      isActive ? 'text-[#FFE066]' : card.valueColor
+                    }`}
                   >
-                    {isSelected ? '✓ ' : '+ '}
-                    {cName.length > 22 ? cName.substring(0, 22) + '...' : cName}
-                  </button>
-                );
-              })}
-              {selectedConsultants.length > 0 && (
+                    {card.value}
+                  </div>
+                  <div
+                    className={`mt-1 truncate font-['DM_Mono',monospace] text-[10px] tabular-nums ${
+                      isActive ? 'text-[#FAF6EE]/75' : 'text-[#666]'
+                    }`}
+                  >
+                    {card.sub}
+                  </div>
+                </button>
+              );
+            })
+          )}
+        </section>
+
+        {/* =========================================================================
+            ANALYTICS DECK: MONTHLY ACTIVITY + CLIENTS / STAGES / CLASSES CHARTS
+           ========================================================================= */}
+        {showAnalytics && (
+          <div className="mb-5 grid grid-cols-1 gap-4 xl:grid-cols-12">
+            <div className="xl:col-span-7">
+              <MonthlyCaseChart records={displayRecords} loading={loading} />
+            </div>
+            <div className="xl:col-span-5">
+              <DashboardPortfolioCharts
+                records={displayRecords}
+                clients={savedClients}
+                loading={loading}
+                selectedConsultants={selectedConsultants}
+                onFilterByClient={token => {
+                  setSearchQuery(token);
+                  setFilterStatus('ALL');
+                  setCurrentPage(1);
+                }}
+                onFilterByLegalStage={stage => {
+                  setColumnFilters(prev => ({ ...prev, filingProcess: stage }));
+                  setFilterStatus('ALL');
+                  setCurrentPage(1);
+                }}
+                onToggleConsultant={firm => {
+                  setSelectedConsultants(prev =>
+                    prev.some(c => c.toUpperCase() === firm.toUpperCase())
+                      ? prev.filter(c => c.toUpperCase() !== firm.toUpperCase())
+                      : [...prev, firm]
+                  );
+                  setCurrentPage(1);
+                }}
+                onFilterByClass={classDigits => {
+                  setColumnFilters(prev => ({ ...prev, classNo: classDigits }));
+                  setFilterStatus('ALL');
+                  setCurrentPage(1);
+                }}
+              />
+            </div>
+          </div>
+        )}
+
+        {/* =========================================================================
+            STREAMLINED SEARCH & TABLE TOOLBAR (NO REDUNDANT FILTER ACCORDION)
+           ========================================================================= */}
+        <div className="mb-4 rounded-[6px] border-[2.5px] border-[#0C0C0C] bg-[#FAF6EE] p-3 shadow-[4px_4px_0_#0C0C0C]">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="relative min-w-[220px] flex-1">
+              <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#666]" />
+              <input
+                type="text"
+                aria-label="Search cases"
+                placeholder="SEARCH CASE NAME, APPLICANT, LAW FIRM, REF, TM NO..."
+                value={searchQuery}
+                onChange={e => {
+                  setSearchQuery(e.target.value);
+                  setCurrentPage(1);
+                }}
+                className="w-full rounded-[4px] border-2 border-[#0C0C0C] bg-white py-2 pr-8 pl-9 font-['Space_Grotesk'] text-[0.82rem] uppercase"
+              />
+              {searchQuery && (
                 <button
                   type="button"
-                  onClick={() => setSelectedConsultants([])}
-                  className="font-['DM_Mono',monospace] text-[0.65rem] text-[#dc2626] underline cursor-pointer"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setCurrentPage(1);
+                  }}
+                  className="absolute top-1/2 right-2 -translate-y-1/2 cursor-pointer rounded p-0.5 text-[#666] hover:text-[#0C0C0C]"
+                  aria-label="Clear search"
                 >
-                  Clear Filters
+                  <X className="h-3.5 w-3.5" />
                 </button>
               )}
             </div>
 
-            {/* Search Input & Sorters */}
-            <div className="flex gap-3 flex-wrap items-center pt-2 border-t border-[#ddd]">
-              <div className="flex-1 min-w-[220px]">
-                <input
-                  type="text"
-                  placeholder="SEARCH CASE NAME, APPLICANT, LAW FIRM, REF, TM NO..."
-                  value={searchQuery}
-                  onChange={e => {
-                    setSearchQuery(e.target.value);
-                    setCurrentPage(1);
-                  }}
-                  className="w-full p-2.5 border-2 border-[#0C0C0C] bg-white font-['Space_Grotesk'] text-[0.85rem] uppercase rounded-[4px]"
-                />
-              </div>
+            <select
+              aria-label="Filter by consultant or law firm"
+              value={selectedConsultants[0] || ''}
+              onChange={e => {
+                setSelectedConsultants(e.target.value ? [e.target.value] : []);
+                setCurrentPage(1);
+              }}
+              className="max-w-[220px] cursor-pointer rounded-[4px] border-2 border-[#0C0C0C] bg-white p-2 font-['Space_Grotesk'] text-[0.78rem] font-bold"
+            >
+              <option value="">ALL LAW FIRMS ({allConsultantsList.length})</option>
+              {allConsultantsList.map(cName => (
+                <option key={cName} value={cName}>
+                  {cName}
+                </option>
+              ))}
+            </select>
 
-              {/* Year Filter */}
-              <select
-                value={filterYear}
-                onChange={e => {
-                  setFilterYear(e.target.value);
-                  setCurrentPage(1);
-                }}
-                className="p-2.5 border-2 border-[#0C0C0C] bg-white font-['Space_Grotesk'] text-[0.8rem] rounded-[4px] cursor-pointer font-bold"
-              >
-                <option value="">ALL YEARS</option>
-                {yearsList.map(y => (
-                  <option key={y} value={y}>{y}</option>
-                ))}
-              </select>
+            <select
+              aria-label="Filter by year"
+              value={filterYear}
+              onChange={e => {
+                setFilterYear(e.target.value);
+                setCurrentPage(1);
+              }}
+              className="cursor-pointer rounded-[4px] border-2 border-[#0C0C0C] bg-white p-2 font-['Space_Grotesk'] text-[0.78rem] font-bold"
+            >
+              <option value="">ALL YEARS</option>
+              {yearsList.map(y => (
+                <option key={y} value={y}>{y}</option>
+              ))}
+            </select>
 
-              {/* Sort By */}
-              <select
-                value={sortBy}
-                onChange={e => { setSortBy(e.target.value as typeof sortBy); setColumnSort(null); setCurrentPage(1); }}
-                className="p-2.5 border-2 border-[#0C0C0C] bg-white font-['Space_Grotesk'] text-[0.8rem] rounded-[4px] cursor-pointer font-bold"
-              >
-                <option value="date-desc">Recent Date (Newest)</option>
-                <option value="date-asc">Oldest Date First</option>
-                <option value="mark">Case Name (A–Z)</option>
-                <option value="status">Workflow Stage</option>
-              </select>
-
-            </div>
+            <select
+              aria-label="Sort cases"
+              value={sortBy}
+              onChange={e => { setSortBy(e.target.value as typeof sortBy); setColumnSort(null); setCurrentPage(1); }}
+              className="cursor-pointer rounded-[4px] border-2 border-[#0C0C0C] bg-white p-2 font-['Space_Grotesk'] text-[0.78rem] font-bold"
+            >
+              <option value="date-desc">Recent Date (Newest)</option>
+              <option value="date-asc">Oldest Date First</option>
+              <option value="mark">Case Name (A–Z)</option>
+              <option value="status">Workflow Stage</option>
+            </select>
           </div>
-        </details>
+
+          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-[#0C0C0C]/15 pt-2 text-[11px] font-['DM_Mono',monospace] tabular-nums">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="font-bold text-[#444]">
+                Showing {filteredAndSortedRecords.length} of {displayRecords.length} cases
+              </span>
+              {filterStatus !== 'ALL' && (
+                <button
+                  type="button"
+                  onClick={() => { setFilterStatus('ALL'); setCurrentPage(1); }}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-[3px] border border-[#0C0C0C] bg-[#0C0C0C] px-2 py-0.5 text-[10px] font-bold text-[#FAF6EE] hover:bg-[#333]"
+                >
+                  Stage: {filterStatus.replace(/_/g, ' ')} <X className="h-3 w-3" />
+                </button>
+              )}
+              {selectedConsultants.map(c => (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => { setSelectedConsultants(prev => prev.filter(item => item !== c)); setCurrentPage(1); }}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-[3px] border border-[#0C0C0C] bg-[#C94A00] px-2 py-0.5 text-[10px] font-bold text-white"
+                >
+                  Firm: {c.length > 18 ? `${c.slice(0, 18)}…` : c} <X className="h-3 w-3" />
+                </button>
+              ))}
+              {filterYear && (
+                <button
+                  type="button"
+                  onClick={() => { setFilterYear(''); setCurrentPage(1); }}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-[3px] border border-[#0C0C0C] bg-white px-2 py-0.5 text-[10px] font-bold text-[#0C0C0C]"
+                >
+                  Year: {filterYear} <X className="h-3 w-3" />
+                </button>
+              )}
+              {activeColumnFilterEntries.map(([col, val]) => (
+                <button
+                  key={col}
+                  type="button"
+                  onClick={() => { setColumnFilters(prev => ({ ...prev, [col]: '' })); setCurrentPage(1); }}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-[3px] border border-[#0C0C0C] bg-[#FFE066] px-2 py-0.5 text-[10px] font-bold text-[#0C0C0C]"
+                >
+                  {col}: &ldquo;{val}&rdquo; <X className="h-3 w-3" />
+                </button>
+              ))}
+              {hasAnyActiveFilter && (
+                <button
+                  type="button"
+                  onClick={clearAllFilters}
+                  className="cursor-pointer px-1.5 py-0.5 text-[10px] font-bold text-[#DC2626] underline"
+                >
+                  Reset All
+                </button>
+              )}
+            </div>
+            <span className="normal-case text-[10px] text-[#666]">
+              Tip: Click column headers to sort or filter per column.
+            </span>
+          </div>
+        </div>
 
         {/* =========================================================================
             BULK ACTIONS TOOLBAR (WHEN ROWS ARE CHECKED)
@@ -1079,13 +1318,14 @@ export default function RecordsPage() {
                 ) : (
                   pageRecords.map((r, idx) => {
                     const isSelected = selectedIds.includes(r.id);
+                    const isJustCompleted = Boolean(recentlyCompletedWorkflow?.ids.includes(r.id));
                     const classPure = formatClassPure(r.classNo);
                     const shortDate = formatShortDate(r.date);
 
                     return (
                       <tr
                         key={r.id || idx}
-                        className={`border-b border-[#ddd] transition-colors ${isSelected ? 'bg-[#FFE066]/30' : idx % 2 === 0 ? 'bg-[#FAF6EE]' : 'bg-[#F5EEDC]'
+                        className={`border-b border-[#ddd] transition-colors ${isJustCompleted ? 'animate-brandex-row-complete ' : ''}${isSelected ? 'bg-[#FFE066]/30' : idx % 2 === 0 ? 'bg-[#FAF6EE]' : 'bg-[#F5EEDC]'
                           } hover:bg-[#E8DFC7]`}
                       >
                         {/* Col 1: Tickmark Checkbox */}
@@ -1137,10 +1377,27 @@ export default function RecordsPage() {
 
                         {/* Col 7: Workflow Stage */}
                         <td className="p-2.5 text-center whitespace-nowrap">
-                          <div className="flex flex-col items-center gap-1">
-                            <span className={`inline-block font-['DM_Mono',monospace] text-[0.68rem] font-bold py-1 px-2.5 rounded-[3px] border border-[#0C0C0C] shadow-[1px_1px_0_#0C0C0C] uppercase ${statusBadge(r.status)}`}>
+                          <div className="flex flex-col items-center gap-0.5">
+                            <span className={`inline-flex items-center gap-1.5 font-['DM_Mono',monospace] text-[0.68rem] font-bold py-1 px-2.5 rounded-[3px] border border-[#0C0C0C] shadow-[1px_1px_0_#0C0C0C] uppercase ${statusBadge(r.status)}`}>
+                              {String(r.status || '').toUpperCase().includes('DELIVERED') && (
+                                <AnimatedCheckmark size={14} tone="delivered" animate={isJustCompleted} />
+                              )}
+                              {String(r.status || '').toUpperCase().includes('DISPATCHED') && (
+                                <AnimatedCheckmark size={14} tone="dispatched" animate={isJustCompleted} />
+                              )}
+                              {String(r.status || '').toUpperCase().includes('APPROVED') && (
+                                <AnimatedCheckmark size={14} tone="approved" animate={isJustCompleted} />
+                              )}
+                              {String(r.status || '').toUpperCase().includes('REJECT') && (
+                                <AnimatedCheckmark size={14} tone="rejected" isReject animate={isJustCompleted} />
+                              )}
                               {r.status || 'PENDING'}
                             </span>
+                            <WorkflowStageProgress
+                              compact
+                              status={r.status}
+                              animateKey={isJustCompleted ? recentlyCompletedWorkflow?.nonce : undefined}
+                            />
                           </div>
                         </td>
 
@@ -1320,6 +1577,13 @@ export default function RecordsPage() {
               </button>
             </div>
 
+            <div className="mb-3">
+              <WorkflowStageProgress
+                status={approveRejectModal.record?.status || 'IN REVIEW'}
+                targetStage={approveRejectModal.decision}
+              />
+            </div>
+
             <p className="font-['Space_Grotesk'] text-[0.85rem] text-[#333] mb-4">
               Please specify whether this case ({approveRejectModal.record ? approveRejectModal.record.folder : `${selectedIds.length} selected cases`}) has been officially <strong>APPROVED</strong> or <strong>REJECTED</strong> by the IPO Examiner.
             </p>
@@ -1399,6 +1663,10 @@ export default function RecordsPage() {
               >
                 <X className="w-4 h-4" />
               </button>
+            </div>
+
+            <div className="mb-3">
+              <WorkflowStageProgress status={dispatchModal.record?.status || 'APPROVED'} targetStage="DISPATCHED" />
             </div>
 
             <div className="flex flex-col gap-3 font-['Space_Grotesk'] text-[0.85rem]">
@@ -1552,6 +1820,10 @@ export default function RecordsPage() {
               </button>
             </div>
 
+            <div className="mb-3">
+              <WorkflowStageProgress status={deliveredModal.record?.status || 'DISPATCHED'} targetStage="DELIVERED" />
+            </div>
+
             <div className="flex flex-col gap-3 font-['Space_Grotesk'] text-[0.85rem]">
               <div>
                 <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">
@@ -1655,6 +1927,10 @@ export default function RecordsPage() {
               >
                 <X className="w-4 h-4" />
               </button>
+            </div>
+
+            <div className="mb-4">
+              <WorkflowStageProgress status={editingRecord.status} />
             </div>
 
             <form onSubmit={handleSaveRecord} className="flex flex-col gap-3 font-['Space_Grotesk'] text-[0.85rem]">
@@ -2140,7 +2416,23 @@ export default function RecordsPage() {
       <Footer />
       {(errorMsg || bulkNotice) && <div className="fixed bottom-20 right-4 left-4 z-[1300] flex flex-col gap-2 sm:left-auto sm:w-full sm:max-w-md" aria-live="polite">
         {errorMsg && <div role="alert" className="flex items-start justify-between gap-3 rounded border-2 border-[#991B1B] bg-[#FEE2E2] p-3 text-sm font-semibold text-[#991B1B] shadow-[4px_4px_0_#0C0C0C]"><span className="min-w-0 break-words">{errorMsg}</span><button type="button" aria-label="Dismiss error" onClick={() => setErrorMsg('')} className="shrink-0 rounded border border-[#991B1B] p-1"><X className="h-4 w-4" /></button></div>}
-        {bulkNotice && <div role="status" className="flex items-start justify-between gap-3 rounded border-2 border-[#0D9970] bg-[#EBF7F2] p-3 text-sm font-semibold text-[#08734F] shadow-[4px_4px_0_#0C0C0C]"><span className="min-w-0 break-words">{bulkNotice}</span><button type="button" aria-label="Dismiss message" onClick={() => setBulkNotice(null)} className="shrink-0 rounded border border-[#0D9970] p-1"><X className="h-4 w-4" /></button></div>}
+        {bulkNotice && (
+          <div role="status" className="flex items-center justify-between gap-3 rounded border-2 border-[#0D9970] bg-[#EBF7F2] p-3 text-sm font-semibold text-[#08734F] shadow-[4px_4px_0_#0C0C0C]">
+            <span className="flex min-w-0 items-center gap-2.5">
+              <AnimatedCheckmark
+                key={bulkNotice}
+                size={22}
+                tone={bulkNoticeTone || 'delivered'}
+                isReject={bulkNoticeTone === 'rejected'}
+                animate
+              />
+              <span className="min-w-0 break-words">{bulkNotice}</span>
+            </span>
+            <button type="button" aria-label="Dismiss message" onClick={() => { setBulkNotice(null); setBulkNoticeTone(null); }} className="shrink-0 rounded border border-[#0D9970] p-1">
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        )}
       </div>}
     </div>
   );
