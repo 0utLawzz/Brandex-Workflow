@@ -39,6 +39,18 @@ test('case numbering is independent for each client and series', () => {
   assert.equal(getNextCaseNumber(records, '009', 'A'), '001');
 });
 
+test('case numbering normalizes formatted legacy case numbers and ignores blank client codes', () => {
+  const records = [
+    { clientCode: '', selectionMenu: 'A', caseNo: '050' },
+    { clientCode: '10', selectionMenu: 'A', caseNo: '#010' },
+    { clientCode: '010', selectionMenu: 'A', caseNo: 'A-009' },
+    { clientCode: 'A-010', selectionMenu: 'A', caseNo: '008 ' },
+  ];
+  assert.equal(getNextCaseNumber(records, '010', 'A'), '011');
+  assert.equal(getNextCaseNumber(records, '10', 'A'), '011');
+  assert.throws(() => getNextCaseNumber(records, '', 'A'), /at least one digit/);
+});
+
 test('Pakistani CNIC is formatted and requires exactly 13 digits', () => {
   assert.equal(formatPakistaniCnic('3520212345671'), '35202-1234567-1');
   assert.equal(isValidPakistaniCnic('35202-1234567-1'), true);

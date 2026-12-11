@@ -23,15 +23,19 @@ export function getNextCaseNumber(
   clientCode: string,
   series: string
 ): string {
-  const code = String(clientCode || '').replace(/\D/g, '').padStart(3, '0');
+  const targetDigits = String(clientCode || '').replace(/\D/g, '');
+  if (!targetDigits) throw new Error('Client code must contain at least one digit.');
+  const code = targetDigits.padStart(3, '0');
   const prefix = normalizeCaseSeries(series);
   let max = 0;
   for (const record of records) {
-    if (String(record.clientCode || '').replace(/\D/g, '').padStart(3, '0') !== code) continue;
+    const recordCodeDigits = String(record.clientCode || '').replace(/\D/g, '');
+    if (!recordCodeDigits || recordCodeDigits.padStart(3, '0') !== code) continue;
     let recordSeries = '';
     try { recordSeries = normalizeCaseSeries(record.selectionMenu); } catch { continue; }
     if (recordSeries !== prefix) continue;
-    const number = Number.parseInt(String(record.caseNo || ''), 10);
+    const caseDigits = String(record.caseNo || '').replace(/\D/g, '');
+    const number = caseDigits ? Number.parseInt(caseDigits, 10) : Number.NaN;
     if (Number.isInteger(number) && number > max) max = number;
   }
   if (max >= 999) throw new Error(`Case numbering limit reached for ${prefix}${code}.`);

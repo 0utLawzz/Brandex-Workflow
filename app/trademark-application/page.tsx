@@ -30,6 +30,7 @@ export default function TrademarkApplicationPage() {
   const [caseNo, setCaseNo] = useState('');
   const [numberingLoading, setNumberingLoading] = useState(false);
   const [numberingError, setNumberingError] = useState('');
+  const [numberingReload, setNumberingReload] = useState(0);
 
   const [savedClients, setSavedClients] = useState<any[]>([]);
   const [clientsLoading, setClientsLoading] = useState(true);
@@ -246,8 +247,14 @@ export default function TrademarkApplicationPage() {
 
   useEffect(() => {
     if (seriesLoading || generationPending || new URLSearchParams(window.location.search).has('retryId')) { setNumberingLoading(false); return; }
-    if (!/^\d{1,3}$/.test(clientCode) || !/^[A-Z][A-Z0-9]{0,7}$/.test(selectionMenu)) { setCaseNo(''); setNumberingLoading(false); setNumberingError(''); return; }
+    if (!/^\d{1,3}$/.test(clientCode) || !/^[A-Z][A-Z0-9]{0,7}$/.test(selectionMenu)) {
+      setCaseNo('');
+      setNumberingLoading(false);
+      setNumberingError('');
+      return;
+    }
     let active = true;
+    setCaseNo('');
     setNumberingLoading(true);
     setNumberingError('');
     supabaseDB.getCaseNumberRecords().then(result => {
@@ -260,7 +267,17 @@ export default function TrademarkApplicationPage() {
       setNumberingError(error instanceof Error ? error.message : 'Could not calculate the next case number.');
     }).finally(() => { if (active) setNumberingLoading(false); });
     return () => { active = false; };
-  }, [clientCode, selectionMenu, seriesLoading, generationPending]);
+  }, [clientCode, selectionMenu, seriesLoading, generationPending, numberingReload]);
+
+  useEffect(() => {
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (event.persisted && !generationPending && !new URLSearchParams(window.location.search).has('retryId')) {
+        setNumberingReload(current => current + 1);
+      }
+    };
+    window.addEventListener('pageshow', handlePageShow);
+    return () => window.removeEventListener('pageshow', handlePageShow);
+  }, [generationPending]);
 
   const handleSeriesChange = (value: string) => {
     const normalized = value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
@@ -312,6 +329,7 @@ export default function TrademarkApplicationPage() {
       setAppTrade(client.trading_as || '');
       setAppCnic(client.cnic || '');
       setAppAdd(client.address || '');
+      setNumberingReload(current => current + 1);
     }
   };
 
@@ -444,6 +462,7 @@ export default function TrademarkApplicationPage() {
         : (seriesLoadError || 'Select an active shared case series before creating a new case.'));
       return;
     }
+    let resolvedClientId: number | undefined = selectedClientId ? Number(selectedClientId) : undefined;
     if (!retryGeneration) {
       const matchedClient = findUniqueClientByCode(savedClients, clientCode);
       if (!matchedClient) {
@@ -456,6 +475,7 @@ export default function TrademarkApplicationPage() {
         setStatusMsg('The selected client and client code do not match. Select the client again before creating the case.');
         return;
       }
+      resolvedClientId = matchedClient.id;
     }
     if (retryGeneration) {
       if (!isValidPakistaniCnic(appCnic)) {
@@ -563,7 +583,7 @@ export default function TrademarkApplicationPage() {
         setProgressPercent(30);
         setProgressLabel('Saving record in Supabase Database');
         const newRec = await supabaseDB.addRecord({
-        clientId: selectedClientId ? Number(selectedClientId) : undefined,
+        clientId: resolvedClientId,
         category: selectedCategory,
         selectionMenu: normalizeCaseSeries(selectionMenu),
         clientCode: String(clientCode).replace(/\D/g, '').padStart(3, '0'),
@@ -699,8 +719,14 @@ export default function TrademarkApplicationPage() {
       setProgressLabel('Failed — review the error and retry');
 
       const errText = String(err?.message || err || '');
+      const isDuplicateRef = !retryGeneration && /already exists|duplicate case reference|uq_trademark_records_client_series_case/i.test(errText);
+      if (isDuplicateRef) {
+        setNumberingReload(current => current + 1);
+      }
       setStatusType('error');
-      setStatusMsg('❌ Submission error: ' + errText);
+      setStatusMsg(isDuplicateRef
+        ? `❌ Submission error: ${errText} Refreshing the Case No field to the next available number now.`
+        : '❌ Submission error: ' + errText);
       notifyResult(false, errText);
     } finally {
       setSubmitting(false);
@@ -721,6 +747,8 @@ export default function TrademarkApplicationPage() {
     setGenerationPending(false);
     setLastSavedCaseId(null);
     setLastSavedToSupabase(false);
+    setCaseNo('');
+    setNumberingError('');
     setFolder('');
     setTm('');
     onClassChange('3');
@@ -741,6 +769,7 @@ export default function TrademarkApplicationPage() {
     setStatusMsg('');
     setStatusType('');
     setShowProgress(false);
+    setNumberingReload(current => current + 1);
   };
 
   return (
@@ -902,6 +931,17 @@ export default function TrademarkApplicationPage() {
                     onChange={e => {
                       const code = e.target.value.replace(/\D/g, '').slice(0, 3);
                       setClientCode(code);
+                      if (selectedClientId) {
+                        const selected = savedClients.find(c => String(c.id) === selectedClientId);
+                        const selectedNormalized = String(selected?.client_code || '').replace(/\D/g, '').padStart(3, '0');
+                        if (!code || (code.length === 3 && code.padStart(3, '0') !== selectedNormalized)) {
+                          setSelectedClientId('');
+                          setSelectedClientName('');
+                          setSelectedClientPrefix('A');
+                          setSelectedClientCity('');
+                          setSelectedClientFolderReference('');
+                        }
+                      }
                     }}
                     className="w-full p-2.5 border-[2.5px] border-[#0C0C0C] bg-[#FAF6EE] font-['Space_Grotesk'] text-[0.9rem] uppercase rounded-[4px]"
                   />

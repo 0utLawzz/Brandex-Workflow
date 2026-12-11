@@ -408,6 +408,9 @@ class SupabaseDBService {
         const { data, error } = await withSupabaseTimeout(client.rpc('create_case_record', { p_row: row }));
         if (!error && data) return mapRowToRecord(data);
         if (error && !isMissingSchemaFunction(error, 'create_case_record')) {
+          if (error.code === '23505' || /duplicate case reference|uq_trademark_records_client_series_case|duplicate key/i.test(error.message || '')) {
+            throw new Error(`Case reference ${row.selection_menu}-${row.client_code}-${row.case_no} already exists for this client and series. Choose the next available number.`);
+          }
           throw new Error(`Atomic case creation failed: ${error.message}`);
         }
         if (!error && !data) {
@@ -438,7 +441,11 @@ class SupabaseDBService {
           'trademark_records'
         );
         if (inserted.error || !inserted.data) {
-          throw new Error(`Supabase case save failed: ${getSupabaseErrorInfo(inserted.error).message || 'No saved case returned'}`);
+          const errorInfo = getSupabaseErrorInfo(inserted.error);
+          if (errorInfo.code === '23505' || /duplicate case reference|uq_trademark_records_client_series_case|duplicate key/i.test(errorInfo.message || '')) {
+            throw new Error(`Case reference ${row.selection_menu}-${row.client_code}-${row.case_no} already exists for this client and series. Choose the next available number.`);
+          }
+          throw new Error(`Supabase case save failed: ${errorInfo.message || 'No saved case returned'}`);
         }
         try {
           await withSupabaseTimeout(client.from('trademark_history').insert([{
