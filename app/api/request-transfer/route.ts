@@ -23,8 +23,15 @@ const reply = (result: unknown) => Response.json({ ok: true, result }, { headers
 
 async function handlePost(request: Request) {
   if (!hasSameOrigin(request)) return Response.json({ ok: false, error: 'Cross-site request rejected.' }, { status: 403, headers });
-  if (!getSupabaseCredentials().isConfigured) return Response.json({ ok: false, error: 'Database access is not configured.' }, { status: 503, headers });
-  const isolationError = previewWriteError(process.env, getSupabaseCredentials().url);
+  const { url, isConfigured, configError } = getSupabaseCredentials();
+  if (configError) return Response.json({ ok: false, error: configError }, { status: 503, headers });
+  if (!isConfigured || !process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) {
+    return Response.json(
+      { ok: false, error: 'Database access is not configured. Add NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in AI Studio Secrets (or Vercel Environment Variables) and restart/redeploy.' },
+      { status: 503, headers },
+    );
+  }
+  const isolationError = previewWriteError(process.env, url);
   if (isolationError) return Response.json({ ok: false, error: isolationError }, { status: 503, headers });
   let executionStarted = false;
   try {
