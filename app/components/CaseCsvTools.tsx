@@ -58,18 +58,21 @@ export default function CaseCsvTools() {
   };
 
   return (
-    <section className="rounded-lg border-2 border-[#0C0C0C] bg-[#FAF6EE] p-4 shadow-[3px_3px_0_#0C0C0C] sm:p-5">
-      <h2 className="mb-2 flex items-center gap-2 text-lg font-bold"><FileSpreadsheet className="h-5 w-5 text-[#C94A00]" /> Case CSV tools</h2>
-      <p className="mb-4 text-xs text-[#666]">Review a CSV before importing. Series, client code and case number identify each case. Clients must already exist; conflicts stop the entire file. CSV transfers case rows only; workflow history and Drive files remain in their systems of record.</p>
-      <div className="flex flex-wrap gap-2">
-        <button type="button" disabled={busy} onClick={downloadTemplate} className="inline-flex items-center gap-2 rounded border-2 border-[#0C0C0C] bg-[#E8DFC7] px-3 py-2 text-xs font-bold disabled:opacity-50"><FileSpreadsheet className="h-4 w-4" /> Template</button>
-        <label className="inline-flex items-center gap-2 rounded border-2 border-[#0C0C0C] bg-[#E8DFC7] px-3 py-2 text-xs font-bold">Review CSV<input type="file" accept=".csv,text/csv" disabled={busy} onChange={event => { void inspectFile(event.target.files?.[0]).catch(() => setError('CSV file could not be read.')); event.target.value = ''; }} className="max-w-48 text-xs" /></label>
-        <button type="button" disabled={busy} onClick={exportCases} className="inline-flex items-center gap-2 rounded border-2 border-[#0C0C0C] bg-[#C94A00] px-3 py-2 text-xs font-bold text-white disabled:opacity-50"><Download className="h-4 w-4" /> Export CSV</button>
+    <section className="bx-card-sm p-4 sm:p-5">
+      <h2 className="bx-display mb-1.5 flex items-center gap-2 text-2xl"><FileSpreadsheet className="h-5 w-5 text-[var(--accent)]" /> Case CSV Tools</h2>
+      <p className="mb-4 text-xs text-[var(--muted)]">Review a CSV before importing. Series, client code and case number identify each case. Clients must already exist; conflicts stop the entire file. CSV transfers case rows only; workflow history and Drive files remain in their systems of record.</p>
+      <div className="flex flex-wrap items-center gap-2.5">
+        <button type="button" disabled={busy} onClick={downloadTemplate} className="bx-btn bx-btn-secondary px-3 py-2 text-xs"><FileSpreadsheet className="h-4 w-4" /> Template</button>
+        <label className="bx-btn bx-btn-secondary px-3 py-2 text-xs">
+          <span>Review CSV</span>
+          <input type="file" accept=".csv,text/csv" disabled={busy} onChange={event => { void inspectFile(event.target.files?.[0]).catch(() => setError('CSV file could not be read.')); event.target.value = ''; }} className="max-w-44 text-[11px] normal-case" />
+        </label>
+        <button type="button" disabled={busy} onClick={exportCases} className="bx-btn bx-btn-primary px-3 py-2 text-xs"><Download className="h-4 w-4" /> Export CSV</button>
       </div>
-      {pending.length > 0 && <div className="mt-3 flex gap-3"><button type="button" disabled={busy} onClick={() => void importCases()} className="rounded border-2 bg-[#C94A00] px-3 py-2 text-xs font-bold text-white">Confirm import of {pending.length} cases</button><button type="button" disabled={busy} onClick={() => { setPending([]); setMessage('Import cancelled; no data changed.'); }} className="text-xs underline">Cancel</button></div>}
-      {busy && <p role="status" className="mt-3 text-xs text-[#666]">Working…</p>}
-      {message && <p role="status" className="mt-3 text-xs font-semibold text-[#08734F]">{message}</p>}
-      {error && <p role="alert" className="mt-3 text-xs font-semibold text-[#991B1B]">{error}</p>}
+      {pending.length > 0 && <div className="mt-3 flex flex-wrap items-center gap-3"><button type="button" disabled={busy} onClick={() => void importCases()} className="bx-btn bx-btn-primary px-3 py-2 text-xs">Confirm import of {pending.length} cases</button><button type="button" disabled={busy} onClick={() => { setPending([]); setMessage('Import cancelled; no data changed.'); }} className="text-xs font-bold underline">Cancel</button></div>}
+      {busy && <p role="status" className="mt-3 text-xs text-[var(--muted)]">Working…</p>}
+      {message && <p role="status" className="mt-3 text-xs font-semibold text-[var(--accent4)]">{message}</p>}
+      {error && <p role="alert" className="mt-3 text-xs font-semibold text-[var(--danger)]">{error}</p>}
     </section>
   );
 }

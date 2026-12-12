@@ -1,35 +1,352 @@
-@import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Space+Grotesk:wght@400;500;700&family=DM+Mono:wght@500&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Space+Grotesk:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap');
 @import "tailwindcss";
 
 :root {
+  /* Core BrandEx Neo-Brutalist Palette */
   --bg: #F0E8D0;
   --bg-alt: #E8DFC7;
+  --bg-alt-subtle: #F5EEDC;
   --bg2: #0C0C0C;
   --panel: #FAF6EE;
+  --surface: #FFFFFF;
   --black: #0C0C0C;
+  --muted: #59554C;
+
+  /* Brand & Workflow Accents */
   --accent: #C94A00;
+  --accent-hover: #A83D00;
   --accent2: #0D9970;
   --accent3: #D4A800;
+  --accent3-soft: #FBF1C7;
+  --accent4: #0A6B52;
+  --accent4-soft: #E5F3EE;
+
+  /* Emblem Mark Tokens */
+  --brand-maroon: #7A1F1F;
+  --brand-gold: #C9A227;
+
+  /* Semantic Workflow & Status Tokens */
+  --danger: #B91C1C;
+  --danger-soft: #FEE2E2;
+  --info: #0369A1;
+  --info-soft: #E0F2FE;
+  --filed: #6D28D9;
+
+  /* Borders, Hard Offset Shadows & Radii (Zero Blur) */
+  --border-thin: 2px solid #0C0C0C;
+  --border-thick: 3px solid #0C0C0C;
   --shadow: 5px 5px 0 #0C0C0C;
   --shadow-sm: 3px 3px 0 #0C0C0C;
+  --shadow-xs: 2px 2px 0 #0C0C0C;
+  --shadow-lg: 8px 8px 0 #0C0C0C;
+  --shadow-accent: 4px 4px 0 #C94A00;
+  --radius-input: 0px;
+  --radius-sm: 4px;
   --radius: 6px;
+
+  /* Font Stacks */
+  --font-display: 'Bebas Neue', Impact, sans-serif;
+  --font-sans: 'Space Grotesk', Arial, sans-serif;
+  --font-mono: 'DM Mono', ui-monospace, monospace;
+}
+
+@theme inline {
+  --font-sans: var(--font-sans);
+  --font-display: var(--font-display);
+  --font-mono: var(--font-mono);
+  --color-cream: var(--bg);
+  --color-deep-cream: var(--bg-alt);
+  --color-panel: var(--panel);
+  --color-ink: var(--black);
+  --color-muted: var(--muted);
+  --color-orange: var(--accent);
+  --color-teal: var(--accent2);
+  --color-dark-teal: var(--accent4);
+  --color-yellow: var(--accent3);
+  --color-maroon: var(--brand-maroon);
+  --color-gold: var(--brand-gold);
+}
+
+html {
+  scroll-behavior: smooth;
 }
 
 body {
-  font-family: 'Space Grotesk', Arial, sans-serif;
-  background: var(--bg);
+  font-family: var(--font-sans);
+  background-color: var(--bg);
   color: var(--black);
   min-height: 100vh;
   line-height: 1.5;
-  text-transform: uppercase;
+  overflow-x: hidden;
 }
 
+button,
+a,
+input,
+select,
+textarea {
+  -webkit-tap-highlight-color: transparent;
+}
 
-/* Shared responsive workspace refinements */
-html { scroll-behavior: smooth; }
-body { overflow-x: hidden; }
-button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
-input, select, textarea { max-width: 100%; }
+input,
+select,
+textarea {
+  max-width: 100%;
+}
+
+@layer components {
+  /* Standard Chrome */
+  .bx-nav {
+    position: sticky;
+    top: 0;
+    z-index: 1000;
+    min-height: 58px;
+    background-color: var(--bg2);
+    color: var(--panel);
+    border-bottom: var(--border-thick);
+    border-bottom-color: var(--accent);
+    box-shadow: 0 4px 0 var(--black);
+  }
+
+  .bx-footer {
+    background-color: var(--bg2);
+    color: var(--panel);
+    border-top: var(--border-thick);
+    border-top-color: var(--accent);
+  }
+
+  /* Typography Helpers */
+  .bx-display {
+    font-family: var(--font-display);
+    letter-spacing: 0.04em;
+    line-height: 1.05;
+  }
+
+  .bx-label {
+    font-family: var(--font-mono);
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+
+  /* Surfaces & Modals */
+  .bx-card {
+    background-color: var(--panel);
+    border: var(--border-thick);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+  }
+
+  .bx-card-sm {
+    background-color: var(--panel);
+    border: var(--border-thin);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-sm);
+  }
+
+  .bx-modal-backdrop {
+    background-color: rgba(12, 12, 12, 0.72);
+  }
+
+  .bx-modal {
+    background-color: var(--panel);
+    border: var(--border-thick);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-lg);
+  }
+
+  /* Inputs (Strict 0px radius per BrandEx Neo-Brutalism spec) */
+  .bx-input {
+    border: var(--border-thin);
+    border-radius: var(--radius-input);
+    background-color: var(--surface);
+    color: var(--black);
+    transition: border-color 120ms ease, box-shadow 120ms ease, background-color 120ms ease;
+  }
+
+  .bx-input:focus-visible {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: var(--shadow-xs);
+  }
+
+  .bx-input:disabled,
+  .bx-input[readonly] {
+    background-color: var(--bg-alt);
+    color: var(--black);
+  }
+
+  .bx-input:disabled {
+    opacity: 0.65;
+    cursor: not-allowed;
+  }
+
+  /* Buttons (Hard Offset Shadow + Tactile Press) */
+  .bx-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    font-family: var(--font-mono);
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    border: var(--border-thin);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-sm);
+    cursor: pointer;
+    transition: transform 120ms ease, box-shadow 120ms ease, background-color 120ms ease;
+  }
+
+  .bx-btn:hover:not(:disabled) {
+    transform: translate(-2px, -2px);
+    box-shadow: var(--shadow);
+  }
+
+  .bx-btn:active:not(:disabled) {
+    transform: translate(2px, 2px);
+    box-shadow: none;
+  }
+
+  .bx-btn:focus-visible,
+  .bx-btn-icon:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .bx-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+    box-shadow: none;
+    transform: none;
+  }
+
+  .bx-btn-primary {
+    background-color: var(--accent);
+    color: #FFFFFF;
+  }
+
+  .bx-btn-primary:hover:not(:disabled) {
+    background-color: var(--accent-hover);
+  }
+
+  .bx-btn-secondary {
+    background-color: var(--bg-alt);
+    color: var(--black);
+  }
+
+  .bx-btn-secondary:hover:not(:disabled) {
+    background-color: var(--surface);
+  }
+
+  .bx-btn-panel {
+    background-color: var(--panel);
+    color: var(--black);
+  }
+
+  .bx-btn-panel:hover:not(:disabled) {
+    background-color: var(--surface);
+  }
+
+  .bx-btn-dark {
+    background-color: var(--black);
+    color: var(--panel);
+  }
+
+  .bx-btn-success {
+    background-color: var(--accent4);
+    color: #FFFFFF;
+  }
+
+  .bx-btn-teal {
+    background-color: var(--accent2);
+    color: #FFFFFF;
+  }
+
+  .bx-btn-info {
+    background-color: var(--info);
+    color: #FFFFFF;
+  }
+
+  .bx-btn-danger {
+    background-color: var(--danger);
+    color: #FFFFFF;
+  }
+
+  .bx-btn-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1.5px solid var(--black);
+    border-radius: var(--radius-sm);
+    box-shadow: var(--shadow-xs);
+    cursor: pointer;
+    transition: transform 100ms ease, box-shadow 100ms ease, background-color 100ms ease;
+  }
+
+  .bx-btn-icon:hover:not(:disabled) {
+    transform: translate(-1px, -1px);
+    box-shadow: var(--shadow-sm);
+  }
+
+  .bx-btn-icon:active:not(:disabled) {
+    transform: translate(1px, 1px);
+    box-shadow: none;
+  }
+
+  .bx-btn-icon:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+    box-shadow: none;
+    transform: none;
+  }
+
+  /* Badges & Alerts */
+  .bx-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-family: var(--font-mono);
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    border: 1.5px solid var(--black);
+    border-radius: var(--radius-sm);
+    box-shadow: 1px 1px 0 var(--black);
+  }
+
+  .bx-alert-success {
+    border: var(--border-thin);
+    border-color: var(--accent4);
+    background-color: var(--accent4-soft);
+    color: var(--accent4);
+    border-radius: var(--radius-sm);
+  }
+
+  .bx-alert-error {
+    border: var(--border-thin);
+    border-color: var(--danger);
+    background-color: var(--danger-soft);
+    color: var(--danger);
+    border-radius: var(--radius-sm);
+  }
+
+  .bx-alert-warning {
+    border: var(--border-thin);
+    border-color: var(--black);
+    background-color: var(--accent3-soft);
+    color: var(--black);
+    border-radius: var(--radius-sm);
+  }
+
+  .bx-alert-info {
+    border: var(--border-thin);
+    border-color: var(--info);
+    background-color: var(--info-soft);
+    color: var(--info);
+    border-radius: var(--radius-sm);
+  }
+}
 
 /* Workflow stage completion checkmark animations */
 @keyframes brandex-check-pop {
@@ -69,7 +386,7 @@ input, select, textarea { max-width: 100%; }
 
 @keyframes brandex-row-complete {
   0% {
-    background-color: rgba(13, 153, 112, 0.24);
+    background-color: rgba(10, 107, 82, 0.24);
   }
   100% {
     background-color: transparent;

@@ -6,33 +6,33 @@ export type CheckmarkTone = 'delivered' | 'dispatched' | 'approved' | 'rejected'
 
 const TONE_STYLES: Record<CheckmarkTone, { bg: string; border: string; ring: string; stroke: string }> = {
   delivered: {
-    bg: 'bg-[#0D9970]',
-    border: 'border-[#0C0C0C]',
-    ring: 'border-[#0D9970]',
+    bg: 'bg-[var(--accent4)]',
+    border: 'border-[var(--black)]',
+    ring: 'border-[var(--accent4)]',
     stroke: '#FFFFFF',
   },
   dispatched: {
-    bg: 'bg-[#0284C7]',
-    border: 'border-[#0C0C0C]',
-    ring: 'border-[#0284C7]',
+    bg: 'bg-[var(--info)]',
+    border: 'border-[var(--black)]',
+    ring: 'border-[var(--info)]',
     stroke: '#FFFFFF',
   },
   approved: {
-    bg: 'bg-[#15803D]',
-    border: 'border-[#0C0C0C]',
-    ring: 'border-[#15803D]',
+    bg: 'bg-[var(--accent2)]',
+    border: 'border-[var(--black)]',
+    ring: 'border-[var(--accent2)]',
     stroke: '#FFFFFF',
   },
   rejected: {
-    bg: 'bg-[#DC2626]',
-    border: 'border-[#0C0C0C]',
-    ring: 'border-[#DC2626]',
+    bg: 'bg-[var(--danger)]',
+    border: 'border-[var(--black)]',
+    ring: 'border-[var(--danger)]',
     stroke: '#FFFFFF',
   },
   default: {
-    bg: 'bg-[#0C0C0C]',
-    border: 'border-[#0C0C0C]',
-    ring: 'border-[#0C0C0C]',
+    bg: 'bg-[var(--black)]',
+    border: 'border-[var(--black)]',
+    ring: 'border-[var(--black)]',
     stroke: '#FAF6EE',
   },
 };
@@ -56,7 +56,7 @@ export function AnimatedCheckmark({
 
   return (
     <span
-      className={`relative inline-flex shrink-0 items-center justify-center rounded-full border ${palette.bg} ${palette.border} ${
+      className={`relative inline-flex shrink-0 items-center justify-center rounded-[3px] border ${palette.bg} ${palette.border} ${
         animate ? 'animate-brandex-check-pop' : ''
       } ${className}`}
       style={{ width: size, height: size }}
@@ -66,13 +66,13 @@ export function AnimatedCheckmark({
       {animate && (
         <span
           aria-hidden="true"
-          className={`pointer-events-none absolute inset-0 rounded-full border-2 ${palette.ring} animate-brandex-check-ring`}
+          className={`pointer-events-none absolute inset-0 rounded-[3px] border-2 ${palette.ring} animate-brandex-check-ring`}
         />
       )}
       <svg
         viewBox="0 0 24 24"
         fill="none"
-        className="h-[66%] w-[66%]"
+        className="h-[68%] w-[68%]"
         aria-hidden="true"
       >
         {isReject ? (
@@ -164,9 +164,9 @@ export function WorkflowStageProgress({
                   className={`h-[2px] w-2.5 transition-colors duration-300 ${
                     idx <= effectiveIndex
                       ? isRejected && idx === 1
-                        ? 'bg-[#DC2626]'
-                        : 'bg-[#0D9970]'
-                      : 'bg-[#0C0C0C]/20'
+                        ? 'bg-[var(--danger)]'
+                        : 'bg-[var(--accent4)]'
+                      : 'bg-[var(--black)]/20'
                   }`}
                 />
               )}
@@ -180,7 +180,7 @@ export function WorkflowStageProgress({
               ) : (
                 <span
                   aria-hidden="true"
-                  className="h-2.5 w-2.5 rounded-full border border-[#0C0C0C]/40 bg-white"
+                  className="h-2.5 w-2.5 rounded-[2px] border border-[var(--black)]/40 bg-white"
                 />
               )}
             </React.Fragment>
@@ -191,7 +191,7 @@ export function WorkflowStageProgress({
   }
 
   return (
-    <ol className="grid grid-cols-4 gap-1.5 rounded border-2 border-[#0C0C0C] bg-white p-2.5" aria-label="Workflow stages">
+    <ol className="grid grid-cols-4 gap-1.5 rounded-[4px] border-2 border-[var(--black)] bg-white p-2.5" aria-label="Workflow stages">
       {STAGE_STEPS.map((step, idx) => {
         const completed = idx <= effectiveIndex;
         const isTarget = Boolean(targetStage) && idx === effectiveIndex;
@@ -218,18 +218,18 @@ export function WorkflowStageProgress({
                   animate={isTarget || Boolean(animateKey && idx === effectiveIndex)}
                 />
               ) : (
-                <span className="inline-flex h-[18px] w-[18px] items-center justify-center rounded-full border border-[#0C0C0C]/40 bg-[#FAF6EE] font-['DM_Mono',monospace] text-[9px] font-bold text-[#666]">
+                <span className="inline-flex h-[18px] w-[18px] items-center justify-center rounded-[3px] border border-[var(--black)]/40 bg-[var(--panel)] font-['DM_Mono',monospace] text-[9px] font-bold text-[var(--muted)]">
                   {idx + 1}
                 </span>
               )}
             </div>
             <span
-              className={`font-['DM_Mono',monospace] text-[10px] font-bold tracking-tight ${
+              className={`font-['DM_Mono',monospace] text-[10px] font-bold tracking-tight uppercase ${
                 completed
                   ? idx === 1 && isRejected
-                    ? 'text-[#DC2626]'
-                    : 'text-[#0C0C0C]'
-                  : 'text-[#888]'
+                    ? 'text-[var(--danger)]'
+                    : 'text-[var(--black)]'
+                  : 'text-[var(--muted)]'
               }`}
             >
               {stageLabel}

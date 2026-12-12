@@ -7,11 +7,11 @@ import { BarChart3, Table2 } from 'lucide-react';
 
 type MetricKey = 'filed' | 'created' | 'dispatched' | 'delivered';
 
-const METRICS: { key: MetricKey; label: string; color: string; bgClass: string }[] = [
-  { key: 'filed', label: 'Filed', color: '#7C3AED', bgClass: 'bg-[#7C3AED]' },
-  { key: 'created', label: 'Created', color: '#C94A00', bgClass: 'bg-[#C94A00]' },
-  { key: 'dispatched', label: 'Dispatched', color: '#0284C7', bgClass: 'bg-[#0284C7]' },
-  { key: 'delivered', label: 'Delivered', color: '#0D9970', bgClass: 'bg-[#0D9970]' },
+const METRICS: { key: MetricKey; label: string; color: string; bgClass: string; textClass: string }[] = [
+  { key: 'filed', label: 'Filed', color: '#6D28D9', bgClass: 'bg-[var(--filed)]', textClass: 'text-[var(--filed)]' },
+  { key: 'created', label: 'Created', color: '#C94A00', bgClass: 'bg-[var(--accent)]', textClass: 'text-[var(--accent)]' },
+  { key: 'dispatched', label: 'Dispatched', color: '#0369A1', bgClass: 'bg-[var(--info)]', textClass: 'text-[var(--info)]' },
+  { key: 'delivered', label: 'Delivered', color: '#0A6B52', bgClass: 'bg-[var(--accent4)]', textClass: 'text-[var(--accent4)]' },
 ];
 
 const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -63,15 +63,15 @@ export default function MonthlyCaseChart({
   return (
     <section
       aria-label="Monthly case activity"
-      className="flex flex-col justify-between rounded-[6px] border-[2.5px] border-[#0C0C0C] bg-[#FAF6EE] p-4 shadow-[4px_4px_0_#0C0C0C]"
+      className="bx-card-sm flex h-full flex-col justify-between p-4"
     >
       <div>
         <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
           <div>
-            <h2 className="font-['Bebas_Neue'] text-[1.4rem] leading-none tracking-[1px] text-[#0C0C0C]">
+            <h2 className="bx-display text-[1.45rem] text-[var(--black)]">
               Monthly Case Activity
             </h2>
-            <p className="mt-1 text-[11px] normal-case text-[#555]">
+            <p className="mt-1 text-[11px] text-[var(--muted)]">
               12-month timeline using Filing, Created, Dispatch &amp; Delivery dates (PKT).
             </p>
           </div>
@@ -80,8 +80,8 @@ export default function MonthlyCaseChart({
             <button
               type="button"
               onClick={() => setActiveMetric('all')}
-              className={`cursor-pointer rounded-[3px] border border-[#0C0C0C] px-2 py-1 font-['DM_Mono',monospace] text-[10px] font-bold transition ${
-                activeMetric === 'all' ? 'bg-[#0C0C0C] text-[#FAF6EE]' : 'bg-white text-[#0C0C0C] hover:bg-[#E8DFC7]'
+              className={`cursor-pointer rounded-[4px] border border-[var(--black)] px-2 py-1 font-['DM_Mono',monospace] text-[10px] font-bold uppercase transition ${
+                activeMetric === 'all' ? 'bg-[var(--black)] text-[var(--panel)]' : 'bg-white text-[var(--black)] hover:bg-[var(--bg-alt)]'
               }`}
             >
               All
@@ -91,11 +91,11 @@ export default function MonthlyCaseChart({
                 key={m.key}
                 type="button"
                 onClick={() => setActiveMetric(current => (current === m.key ? 'all' : m.key))}
-                className={`inline-flex cursor-pointer items-center gap-1 rounded-[3px] border border-[#0C0C0C] px-2 py-1 font-['DM_Mono',monospace] text-[10px] font-bold transition ${
-                  activeMetric === m.key ? 'bg-[#0C0C0C] text-[#FAF6EE]' : 'bg-white text-[#0C0C0C] hover:bg-[#E8DFC7]'
+                className={`inline-flex cursor-pointer items-center gap-1 rounded-[4px] border border-[var(--black)] px-2 py-1 font-['DM_Mono',monospace] text-[10px] font-bold uppercase transition ${
+                  activeMetric === m.key ? 'bg-[var(--black)] text-[var(--panel)]' : 'bg-white text-[var(--black)] hover:bg-[var(--bg-alt)]'
                 }`}
               >
-                <span aria-hidden="true" className={`h-2 w-2 rounded-[1px] ${m.bgClass}`} />
+                <span aria-hidden="true" className={`h-2 w-2 ${m.bgClass}`} />
                 {m.label}
               </button>
             ))}
@@ -103,7 +103,7 @@ export default function MonthlyCaseChart({
             <button
               type="button"
               onClick={() => setViewMode(mode => (mode === 'chart' ? 'table' : 'chart'))}
-              className="ml-1 inline-flex cursor-pointer items-center gap-1 rounded-[3px] border border-[#0C0C0C] bg-[#E8DFC7] px-2 py-1 font-['DM_Mono',monospace] text-[10px] font-bold text-[#0C0C0C] hover:bg-white"
+              className="ml-1 inline-flex cursor-pointer items-center gap-1 rounded-[4px] border border-[var(--black)] bg-[var(--bg-alt)] px-2 py-1 font-['DM_Mono',monospace] text-[10px] font-bold text-[var(--black)] uppercase transition hover:bg-white"
               title={viewMode === 'chart' ? 'Switch to table view' : 'Switch to bar chart'}
             >
               {viewMode === 'chart' ? <Table2 className="h-3 w-3" /> : <BarChart3 className="h-3 w-3" />}
@@ -113,17 +113,17 @@ export default function MonthlyCaseChart({
         </div>
 
         {/* 12-month totals strip */}
-        <div className="mb-3 grid grid-cols-4 gap-2">
+        <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
           {METRICS.map(m => (
             <div
               key={m.key}
-              className="rounded-[4px] border border-[#0C0C0C]/25 bg-white px-2.5 py-1.5"
+              className="rounded-[4px] border border-[var(--black)]/25 bg-white px-2.5 py-1.5"
             >
-              <div className="flex items-center gap-1.5 font-['DM_Mono',monospace] text-[10px] font-bold text-[#555]">
-                <span aria-hidden="true" className={`h-2 w-2 rounded-[1px] ${m.bgClass}`} />
+              <div className="flex items-center gap-1.5 font-['DM_Mono',monospace] text-[10px] font-bold uppercase text-[var(--muted)]">
+                <span aria-hidden="true" className={`h-2 w-2 ${m.bgClass}`} />
                 {m.label}
               </div>
-              <div className="font-['Bebas_Neue'] text-[1.25rem] leading-tight text-[#0C0C0C] tabular-nums">
+              <div className="bx-display text-[1.3rem] leading-tight text-[var(--black)] tabular-nums">
                 {loading && records.length === 0 ? '—' : totals[m.key]}
               </div>
             </div>
@@ -131,26 +131,26 @@ export default function MonthlyCaseChart({
         </div>
 
         {loading && records.length === 0 ? (
-          <div className="grid h-44 grid-cols-12 items-end gap-2 rounded-[4px] border border-[#0C0C0C]/20 bg-white p-3">
+          <div className="grid h-44 grid-cols-12 items-end gap-2 rounded-[4px] border border-[var(--black)]/25 bg-white p-3">
             {Array.from({ length: 12 }).map((_, i) => (
               <div key={i} className="flex h-full items-end gap-0.5">
-                <div className="w-full rounded-t bg-[#E8DFC7]" style={{ height: `${25 + ((i * 19) % 60)}%` }} />
+                <div className="w-full bg-[var(--bg-alt)]" style={{ height: `${25 + ((i * 19) % 60)}%` }} />
               </div>
             ))}
           </div>
         ) : viewMode === 'chart' ? (
-          <div className="rounded-[4px] border border-[#0C0C0C]/25 bg-white p-3">
+          <div className="rounded-[4px] border border-[var(--black)]/25 bg-white p-3">
             {/* Inspected month readout */}
             {inspectedBucket && (
-              <div className="mb-2 flex flex-wrap items-center justify-between gap-2 border-b border-[#0C0C0C]/10 pb-2 font-['DM_Mono',monospace] text-[11px] tabular-nums">
-                <span className="font-bold text-[#0C0C0C]">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--black)]/15 pb-2 font-['DM_Mono',monospace] text-[11px] tabular-nums">
+                <span className="font-bold text-[var(--black)]">
                   {formatMonthLabel(inspectedBucket.month)} ({inspectedBucket.month})
                 </span>
                 <div className="flex flex-wrap gap-3 text-[10px] font-bold">
-                  <span className="text-[#7C3AED]">Filed: {inspectedBucket.filed}</span>
-                  <span className="text-[#C94A00]">Created: {inspectedBucket.created}</span>
-                  <span className="text-[#0284C7]">Dispatched: {inspectedBucket.dispatched}</span>
-                  <span className="text-[#0D9970]">Delivered: {inspectedBucket.delivered}</span>
+                  <span className="text-[var(--filed)]">Filed: {inspectedBucket.filed}</span>
+                  <span className="text-[var(--accent)]">Created: {inspectedBucket.created}</span>
+                  <span className="text-[var(--info)]">Dispatched: {inspectedBucket.dispatched}</span>
+                  <span className="text-[var(--accent4)]">Delivered: {inspectedBucket.delivered}</span>
                 </div>
               </div>
             )}
@@ -161,10 +161,10 @@ export default function MonthlyCaseChart({
               <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-3 bottom-6 flex flex-col justify-between">
                 {[maximum, Math.ceil(maximum / 2), 0].map((tick, idx) => (
                   <div key={idx} className="flex items-center gap-1.5">
-                    <span className="w-6 text-right font-['DM_Mono',monospace] text-[9px] text-[#777] tabular-nums">
+                    <span className="w-6 text-right font-['DM_Mono',monospace] text-[9px] text-[var(--muted)] tabular-nums">
                       {tick}
                     </span>
-                    <div className="h-px flex-1 border-b border-dashed border-[#0C0C0C]/15" />
+                    <div className="h-px flex-1 border-b border-dashed border-[var(--black)]/15" />
                   </div>
                 ))}
               </div>
@@ -181,7 +181,7 @@ export default function MonthlyCaseChart({
                       onClick={() => setHoveredMonth(bucket.month)}
                       aria-label={`${formatMonthLabel(bucket.month)}: Filed ${bucket.filed}, Created ${bucket.created}, Dispatched ${bucket.dispatched}, Delivered ${bucket.delivered}`}
                       className={`group flex h-full flex-1 cursor-pointer flex-col justify-end rounded-[3px] px-0.5 pt-1 pb-0.5 transition ${
-                        isFocused ? 'bg-[#F0E8D0]/80' : 'hover:bg-[#F0E8D0]/45'
+                        isFocused ? 'bg-[var(--bg)]/80' : 'hover:bg-[var(--bg)]/45'
                       }`}
                     >
                       <div className="flex flex-1 items-end justify-center gap-[2px] pb-1">
@@ -195,12 +195,12 @@ export default function MonthlyCaseChart({
                                 height: `${pct}%`,
                                 backgroundColor: val > 0 ? m.color : 'rgba(12,12,12,0.08)',
                               }}
-                              className="w-full max-w-[10px] rounded-t-[2px] transition-all duration-200"
+                              className="w-full max-w-[10px] transition-all duration-200"
                             />
                           );
                         })}
                       </div>
-                      <span className="block truncate text-center font-['DM_Mono',monospace] text-[9px] font-bold text-[#444]">
+                      <span className="block truncate text-center font-['DM_Mono',monospace] text-[9px] font-bold text-[var(--muted)]">
                         {SHORT_MONTHS[Number(bucket.month.slice(5, 7)) - 1]}
                       </span>
                     </button>
@@ -210,9 +210,9 @@ export default function MonthlyCaseChart({
             </div>
           </div>
         ) : (
-          <div className="max-h-56 overflow-auto rounded-[4px] border border-[#0C0C0C]/25 bg-white">
+          <div className="max-h-56 overflow-auto rounded-[4px] border border-[var(--black)]/25 bg-white">
             <table className="w-full text-left font-['DM_Mono',monospace] text-xs tabular-nums">
-              <thead className="sticky top-0 bg-[#E8DFC7] text-[10px] font-bold">
+              <thead className="sticky top-0 bg-[var(--bg-alt)] text-[10px] font-bold uppercase">
                 <tr>
                   <th className="p-2">Month</th>
                   <th className="p-2">Filed</th>
@@ -223,7 +223,7 @@ export default function MonthlyCaseChart({
               </thead>
               <tbody>
                 {buckets.map(bucket => (
-                  <tr key={bucket.month} className="border-t border-[#0C0C0C]/10">
+                  <tr key={bucket.month} className="border-t border-[var(--black)]/15">
                     <th scope="row" className="p-2 font-bold">
                       {formatMonthLabel(bucket.month)}
                     </th>
@@ -249,7 +249,7 @@ export default function MonthlyCaseChart({
       </div>
 
       {(missingFilingDates > 0 || missingCreatedDates > 0) && (
-        <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-[10px] normal-case text-[#666]">
+        <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-[10px] text-[var(--muted)]">
           {missingFilingDates > 0 && (
             <span>{missingFilingDates} cases have no filing date (excluded from Filed totals).</span>
           )}

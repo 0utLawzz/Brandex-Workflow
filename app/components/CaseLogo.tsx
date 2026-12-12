@@ -8,6 +8,6 @@ export default function CaseLogo({ id, value, name, size = 40 }: { id: number; v
   useEffect(() => setFailed(false), [id, value]);
   const source = caseLogoSource(id, value);
   const href = value === DEFERRED_CASE_IMAGE ? source : safeAssetHref(value);
-  if (!source || failed) return <span aria-label={value ? 'Logo preview unavailable' : 'No image'} title={value ? 'Logo preview unavailable; original reference is preserved.' : 'No image'}>—</span>;
-  return <a href={href || undefined} target="_blank" rel="noopener noreferrer" aria-label={`View logo for ${name}`}><Image src={source} alt={`${name} logo`} width={size} height={size} unoptimized onError={() => setFailed(true)} className="rounded border object-contain" style={{ width: size, height: size }} /></a>;
+  if (!source || failed) return <span className="text-[var(--muted)]" aria-label={value ? 'Logo preview unavailable' : 'No image'} title={value ? 'Logo preview unavailable; original reference is preserved.' : 'No image'}>—</span>;
+  return <a href={href || undefined} target="_blank" rel="noopener noreferrer" aria-label={`View logo for ${name}`}><Image src={source} alt={`${name} logo`} width={size} height={size} unoptimized onError={() => setFailed(true)} className="rounded-[4px] border-2 border-[var(--black)] bg-white object-contain" style={{ width: size, height: size }} /></a>;
 }

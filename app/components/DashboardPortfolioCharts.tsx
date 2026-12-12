@@ -56,15 +56,15 @@ export default function DashboardPortfolioCharts({
   return (
     <section
       aria-label="Portfolio analytics"
-      className="flex flex-col justify-between rounded-[6px] border-[2.5px] border-[#0C0C0C] bg-[#FAF6EE] p-4 shadow-[4px_4px_0_#0C0C0C]"
+      className="bx-card-sm flex h-full flex-col justify-between p-4"
     >
       <div>
         <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
           <div>
-            <h2 className="font-['Bebas_Neue'] text-[1.4rem] leading-none tracking-[1px] text-[#0C0C0C]">
+            <h2 className="bx-display text-[1.45rem] text-[var(--black)]">
               Portfolio Breakdown
             </h2>
-            <p className="mt-1 text-[11px] normal-case text-[#555]">
+            <p className="mt-1 text-[11px] text-[var(--muted)]">
               Click any bar to filter the case table below.
             </p>
           </div>
@@ -80,8 +80,8 @@ export default function DashboardPortfolioCharts({
                   role="tab"
                   aria-selected={active}
                   onClick={() => setTab(item.id)}
-                  className={`inline-flex cursor-pointer items-center gap-1 rounded-[3px] border border-[#0C0C0C] px-2 py-1 font-['DM_Mono',monospace] text-[10px] font-bold transition ${
-                    active ? 'bg-[#0C0C0C] text-[#FAF6EE]' : 'bg-white text-[#0C0C0C] hover:bg-[#E8DFC7]'
+                  className={`inline-flex cursor-pointer items-center gap-1 rounded-[4px] border border-[var(--black)] px-2 py-1 font-['DM_Mono',monospace] text-[10px] font-bold uppercase transition ${
+                    active ? 'bg-[var(--black)] text-[var(--panel)]' : 'bg-white text-[var(--black)] hover:bg-[var(--bg-alt)]'
                   }`}
                 >
                   <Icon className="h-3 w-3" />
@@ -93,31 +93,31 @@ export default function DashboardPortfolioCharts({
         </div>
 
         {loading && records.length === 0 ? (
-          <div className="space-y-2.5 rounded-[4px] border border-[#0C0C0C]/20 bg-white p-3">
+          <div className="space-y-2.5 rounded-[4px] border border-[var(--black)]/25 bg-white p-3">
             {Array.from({ length: 5 }).map((_, i) => (
               <div key={i} className="space-y-1">
-                <div className="h-3 w-1/2 rounded bg-[#E8DFC7]" />
-                <div className="h-3 w-full rounded bg-[#F0E8D0]" />
+                <div className="h-3 w-1/2 bg-[var(--bg-alt)]" />
+                <div className="h-3 w-full bg-[var(--bg)]" />
               </div>
             ))}
           </div>
         ) : records.length === 0 ? (
-          <div className="flex h-48 items-center justify-center rounded-[4px] border border-[#0C0C0C]/20 bg-white p-4 text-center font-['DM_Mono',monospace] text-xs text-[#666]">
+          <div className="flex h-48 items-center justify-center rounded-[4px] border border-[var(--black)]/25 bg-white p-4 text-center font-['DM_Mono',monospace] text-xs text-[var(--muted)]">
             No case data loaded yet.
           </div>
         ) : (
-          <div className="rounded-[4px] border border-[#0C0C0C]/25 bg-white p-3">
+          <div className="rounded-[4px] border border-[var(--black)]/25 bg-white p-3">
             {tab === 'clients' && (
               <div>
-                <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 border-b border-[#0C0C0C]/10 pb-2 font-['DM_Mono',monospace] text-[10px] font-bold text-[#555] tabular-nums">
+                <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--black)]/15 pb-2 font-['DM_Mono',monospace] text-[10px] font-bold text-[var(--muted)] tabular-nums">
                   <span>
-                    Saved Clients: <strong className="text-[#0C0C0C]">{portfolio.savedClientCount}</strong> · Active Accounts:{' '}
-                    <strong className="text-[#0C0C0C]">{portfolio.uniqueClientsInCases}</strong>
+                    Saved Clients: <strong className="text-[var(--black)]">{portfolio.savedClientCount}</strong> · Active Accounts:{' '}
+                    <strong className="text-[var(--black)]">{portfolio.uniqueClientsInCases}</strong>
                   </span>
-                  <span className="flex items-center gap-2">
-                    <span className="inline-flex items-center gap-1"><i aria-hidden="true" className="h-2 w-2 bg-[#0D9970]" />Delivered</span>
-                    <span className="inline-flex items-center gap-1"><i aria-hidden="true" className="h-2 w-2 bg-[#0284C7]" />Dispatched</span>
-                    <span className="inline-flex items-center gap-1"><i aria-hidden="true" className="h-2 w-2 bg-[#C94A00]" />Pending/Appr.</span>
+                  <span className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1"><i aria-hidden="true" className="h-2 w-2 bg-[var(--accent4)]" />Delivered</span>
+                    <span className="inline-flex items-center gap-1"><i aria-hidden="true" className="h-2 w-2 bg-[var(--info)]" />Dispatched</span>
+                    <span className="inline-flex items-center gap-1"><i aria-hidden="true" className="h-2 w-2 bg-[var(--accent)]" />Pending/Appr.</span>
                   </span>
                 </div>
                 <div className="space-y-2">
@@ -133,22 +133,22 @@ export default function DashboardPortfolioCharts({
                         key={client.key}
                         type="button"
                         onClick={() => onFilterByClient(filterToken)}
-                        className="block w-full cursor-pointer rounded-[3px] p-1 text-left transition hover:bg-[#FAF6EE]"
+                        className="block w-full cursor-pointer rounded-[3px] p-1 text-left transition hover:bg-[var(--panel)]"
                         title={`Filter cases by ${client.clientName}`}
                       >
                         <div className="mb-0.5 flex items-center justify-between gap-2 text-[11px]">
-                          <span className="truncate font-bold text-[#0C0C0C]">
+                          <span className="truncate font-bold text-[var(--black)]">
                             {client.clientCode ? `[${client.clientCode}] ` : ''}
                             {client.clientName}
                           </span>
-                          <span className="shrink-0 font-['DM_Mono',monospace] text-[10px] font-bold text-[#444] tabular-nums">
+                          <span className="shrink-0 font-['DM_Mono',monospace] text-[10px] font-bold text-[var(--muted)] tabular-nums">
                             {client.total} ({client.delivered} del)
                           </span>
                         </div>
-                        <div className="flex h-2.5 w-full overflow-hidden rounded-[2px] border border-[#0C0C0C]/20 bg-[#F0E8D0]">
-                          {deliveredW > 0 && <div className="h-full bg-[#0D9970]" style={{ width: `${deliveredW}%` }} />}
-                          {dispatchedW > 0 && <div className="h-full bg-[#0284C7]" style={{ width: `${dispatchedW}%` }} />}
-                          {activeW > 0 && <div className="h-full bg-[#C94A00]" style={{ width: `${activeW}%` }} />}
+                        <div className="flex h-2.5 w-full overflow-hidden border border-[var(--black)]/25 bg-[var(--bg)]">
+                          {deliveredW > 0 && <div className="h-full bg-[var(--accent4)]" style={{ width: `${deliveredW}%` }} />}
+                          {dispatchedW > 0 && <div className="h-full bg-[var(--info)]" style={{ width: `${dispatchedW}%` }} />}
+                          {activeW > 0 && <div className="h-full bg-[var(--accent)]" style={{ width: `${activeW}%` }} />}
                         </div>
                       </button>
                     );
@@ -159,7 +159,7 @@ export default function DashboardPortfolioCharts({
 
             {tab === 'stages' && (
               <div className="space-y-2">
-                <div className="mb-2 border-b border-[#0C0C0C]/10 pb-1.5 font-['DM_Mono',monospace] text-[10px] font-bold text-[#555]">
+                <div className="mb-2 border-b border-[var(--black)]/15 pb-1.5 font-['DM_Mono',monospace] text-[10px] font-bold text-[var(--muted)]">
                   Legal Case Stage Distribution ({legalStages.length} stages)
                 </div>
                 {legalStages.slice(0, 7).map(item => (
@@ -167,17 +167,17 @@ export default function DashboardPortfolioCharts({
                     key={item.stage}
                     type="button"
                     onClick={() => onFilterByLegalStage(item.stage)}
-                    className="block w-full cursor-pointer rounded-[3px] p-1 text-left transition hover:bg-[#FAF6EE]"
+                    className="block w-full cursor-pointer rounded-[3px] p-1 text-left transition hover:bg-[var(--panel)]"
                   >
                     <div className="mb-0.5 flex items-center justify-between gap-2 text-[11px]">
-                      <span className="truncate font-bold text-[#0C0C0C]">{item.stage}</span>
-                      <span className="shrink-0 font-['DM_Mono',monospace] text-[10px] font-bold text-[#444] tabular-nums">
+                      <span className="truncate font-bold text-[var(--black)]">{item.stage}</span>
+                      <span className="shrink-0 font-['DM_Mono',monospace] text-[10px] font-bold text-[var(--muted)] tabular-nums">
                         {item.count} ({item.share}%)
                       </span>
                     </div>
-                    <div className="h-2.5 w-full overflow-hidden rounded-[2px] border border-[#0C0C0C]/20 bg-[#F0E8D0]">
+                    <div className="h-2.5 w-full overflow-hidden border border-[var(--black)]/25 bg-[var(--bg)]">
                       <div
-                        className="h-full bg-[#D97706]"
+                        className="h-full border-r border-[var(--black)] bg-[var(--accent3)]"
                         style={{ width: `${Math.max(3, (item.count / maxStageCount) * 100)}%` }}
                       />
                     </div>
@@ -188,7 +188,7 @@ export default function DashboardPortfolioCharts({
 
             {tab === 'consultants' && (
               <div className="space-y-2">
-                <div className="mb-2 border-b border-[#0C0C0C]/10 pb-1.5 font-['DM_Mono',monospace] text-[10px] font-bold text-[#555]">
+                <div className="mb-2 border-b border-[var(--black)]/15 pb-1.5 font-['DM_Mono',monospace] text-[10px] font-bold text-[var(--muted)]">
                   Law Firms &amp; Consultants ({consultants.length} total)
                 </div>
                 {consultants.slice(0, 6).map(firm => {
@@ -199,22 +199,22 @@ export default function DashboardPortfolioCharts({
                       type="button"
                       onClick={() => onToggleConsultant(firm.name)}
                       className={`block w-full cursor-pointer rounded-[3px] p-1 text-left transition ${
-                        isSelected ? 'bg-[#FFE066]/40 ring-1 ring-[#0C0C0C]' : 'hover:bg-[#FAF6EE]'
+                        isSelected ? 'bg-[var(--accent3-soft)] ring-1 ring-[var(--black)]' : 'hover:bg-[var(--panel)]'
                       }`}
                     >
                       <div className="mb-0.5 flex items-center justify-between gap-2 text-[11px]">
-                        <span className="truncate font-bold text-[#0C0C0C]">
+                        <span className="truncate font-bold text-[var(--black)]">
                           {isSelected ? '✓ ' : ''}
                           {firm.name}
                         </span>
-                        <span className="shrink-0 font-['DM_Mono',monospace] text-[10px] font-bold text-[#444] tabular-nums">
+                        <span className="shrink-0 font-['DM_Mono',monospace] text-[10px] font-bold text-[var(--muted)] tabular-nums">
                           {firm.total} ({firm.delivered} del)
                         </span>
                       </div>
-                      <div className="flex h-2.5 w-full overflow-hidden rounded-[2px] border border-[#0C0C0C]/20 bg-[#F0E8D0]">
-                        <div className="h-full bg-[#0D9970]" style={{ width: `${(firm.delivered / maxConsultantTotal) * 100}%` }} />
-                        <div className="h-full bg-[#0284C7]" style={{ width: `${(firm.dispatched / maxConsultantTotal) * 100}%` }} />
-                        <div className="h-full bg-[#C94A00]" style={{ width: `${(firm.active / maxConsultantTotal) * 100}%` }} />
+                      <div className="flex h-2.5 w-full overflow-hidden border border-[var(--black)]/25 bg-[var(--bg)]">
+                        <div className="h-full bg-[var(--accent4)]" style={{ width: `${(firm.delivered / maxConsultantTotal) * 100}%` }} />
+                        <div className="h-full bg-[var(--info)]" style={{ width: `${(firm.dispatched / maxConsultantTotal) * 100}%` }} />
+                        <div className="h-full bg-[var(--accent)]" style={{ width: `${(firm.active / maxConsultantTotal) * 100}%` }} />
                       </div>
                     </button>
                   );
@@ -226,19 +226,19 @@ export default function DashboardPortfolioCharts({
               <div className="space-y-3">
                 {/* Goods vs Services split */}
                 <div>
-                  <div className="mb-1 flex items-center justify-between font-['DM_Mono',monospace] text-[10px] font-bold tabular-nums">
+                  <div className="mb-1 flex flex-wrap items-center justify-between gap-1 font-['DM_Mono',monospace] text-[10px] font-bold tabular-nums">
                     <span>Goods (Cl. 1–34): {classSeries.goodsCount} ({goodsPct}%)</span>
                     <span>Services (Cl. 35–45): {classSeries.servicesCount} ({servicesPct}%)</span>
                   </div>
-                  <div className="flex h-3 w-full overflow-hidden rounded-[2px] border border-[#0C0C0C]">
-                    <div className="h-full bg-[#C94A00]" style={{ width: `${goodsPct}%` }} />
-                    <div className="h-full bg-[#0284C7]" style={{ width: `${servicesPct}%` }} />
+                  <div className="flex h-3 w-full overflow-hidden border border-[var(--black)]">
+                    <div className="h-full bg-[var(--accent)]" style={{ width: `${goodsPct}%` }} />
+                    <div className="h-full bg-[var(--info)]" style={{ width: `${servicesPct}%` }} />
                   </div>
                 </div>
 
                 {/* Top Classes */}
                 <div>
-                  <div className="mb-1.5 font-['DM_Mono',monospace] text-[10px] font-bold text-[#555]">
+                  <div className="mb-1.5 font-['DM_Mono',monospace] text-[10px] font-bold text-[var(--muted)]">
                     Top Trademark Classes
                   </div>
                   <div className="grid grid-cols-2 gap-1.5">
@@ -247,15 +247,15 @@ export default function DashboardPortfolioCharts({
                         key={item.classNo}
                         type="button"
                         onClick={() => onFilterByClass(String(item.classNo))}
-                        className="cursor-pointer rounded-[3px] border border-[#0C0C0C]/25 bg-[#FAF6EE] p-1.5 text-left hover:border-[#0C0C0C]"
+                        className="cursor-pointer rounded-[3px] border border-[var(--black)]/30 bg-[var(--panel)] p-1.5 text-left transition hover:border-[var(--black)]"
                       >
                         <div className="flex items-center justify-between font-['DM_Mono',monospace] text-[10px] font-bold tabular-nums">
                           <span>Class {item.classNo}</span>
-                          <span className="text-[#C94A00]">{item.count}</span>
+                          <span className="text-[var(--accent)]">{item.count}</span>
                         </div>
-                        <div className="mt-1 h-1.5 w-full rounded-[1px] bg-[#E8DFC7]">
+                        <div className="mt-1 h-1.5 w-full bg-[var(--bg-alt)]">
                           <div
-                            className={`h-full rounded-[1px] ${item.type === 'GOODS' ? 'bg-[#C94A00]' : 'bg-[#0284C7]'}`}
+                            className={`h-full ${item.type === 'GOODS' ? 'bg-[var(--accent)]' : 'bg-[var(--info)]'}`}
                             style={{ width: `${Math.max(8, (item.count / maxClassCount) * 100)}%` }}
                           />
                         </div>
@@ -265,17 +265,17 @@ export default function DashboardPortfolioCharts({
                 </div>
 
                 {/* Series Breakdown */}
-                <div className="border-t border-[#0C0C0C]/10 pt-2">
-                  <div className="mb-1 font-['DM_Mono',monospace] text-[10px] font-bold text-[#555]">
+                <div className="border-t border-[var(--black)]/15 pt-2">
+                  <div className="mb-1 font-['DM_Mono',monospace] text-[10px] font-bold text-[var(--muted)]">
                     Case Series Distribution
                   </div>
                   <div className="flex flex-wrap gap-2 font-['DM_Mono',monospace] text-[11px] font-bold tabular-nums">
                     {classSeries.seriesBreakdown.map(s => (
                       <span
                         key={s.series}
-                        className="rounded-[3px] border border-[#0C0C0C]/30 bg-[#FAF6EE] px-2 py-0.5"
+                        className="rounded-[3px] border border-[var(--black)]/35 bg-[var(--panel)] px-2 py-0.5"
                       >
-                        {s.series}: <strong className="text-[#C94A00]">{s.count}</strong>
+                        {s.series}: <strong className="text-[var(--accent)]">{s.count}</strong>
                       </span>
                     ))}
                   </div>
@@ -287,7 +287,7 @@ export default function DashboardPortfolioCharts({
       </div>
 
       {portfolio.unassignedCases > 0 && tab === 'clients' && (
-        <p className="mt-2.5 text-[10px] normal-case text-[#666]">
+        <p className="mt-2.5 text-[10px] text-[var(--muted)]">
           {portfolio.unassignedCases} cases are grouped by applicant name (not yet linked to a saved client code).
         </p>
       )}

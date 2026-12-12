@@ -62,25 +62,25 @@ function LoginForm() {
   };
 
   return (
-    <div className="w-full max-w-[440px] bg-[#FAF6EE] border-[3px] border-[#0C0C0C] shadow-[8px_8px_0_#0C0C0C] rounded-[6px] p-6 sm:p-8">
+    <div className="bx-card w-full max-w-[440px] p-6 shadow-[8px_8px_0_#0C0C0C] sm:p-8">
       {/* Header */}
-      <div className="flex flex-col items-center text-center mb-6">
+      <div className="mb-6 flex flex-col items-center text-center">
         <Image
           src="/assets/aistudio/ChatGPT_Image_Nov_8__2026__10_03_54_PM_067fea60.png"
           alt="Brandex Logo"
           width={64}
           height={64}
-          className="rounded-full object-contain p-1 border-2 border-[#C94A00] bg-white shadow-[3px_3px_0_#0C0C0C] mb-3"
+          className="mb-3 rounded-[6px] border-2 border-[var(--accent)] bg-white object-contain p-1 shadow-[3px_3px_0_#0C0C0C]"
           referrerPolicy="no-referrer"
         />
-        <h1 className="font-['Bebas_Neue'] text-[2.2rem] tracking-[1.5px] leading-tight">
+        <h1 className="bx-display text-[2.2rem] tracking-[1.5px]">
           BRANDEX LAW ASSOCIATES
         </h1>
-        <div className="flex items-center gap-1.5 mt-1">
-          <span className="font-['DM_Mono',monospace] text-[0.7rem] font-bold px-2 py-0.5 bg-[#0C0C0C] text-[#FAF6EE] rounded border border-[#0C0C0C] flex items-center gap-1">
-            <ShieldCheck className="w-3 h-3 text-[#0D9970]" /> SECURE PORTAL
+        <div className="mt-1.5 flex items-center gap-2">
+          <span className="bx-badge bg-[var(--black)] px-2 py-0.5 text-[0.7rem] text-[var(--panel)]">
+            <ShieldCheck className="h-3 w-3 text-[var(--accent2)]" /> SECURE PORTAL
           </span>
-          <span className="font-['DM_Mono',monospace] text-[0.7rem] text-[#666] font-bold">
+          <span className="bx-label text-[0.7rem] text-[var(--muted)]">
             STAFF ACCESS
           </span>
         </div>
@@ -88,9 +88,9 @@ function LoginForm() {
 
       {/* Error Alert */}
       {errorMsg && (
-        <div className="mb-4 p-3 bg-[#FEE2E2] border-2 border-[#DC2626] rounded-[4px] text-[0.8rem] font-bold text-[#991B1B] normal-case flex flex-col gap-2">
+        <div className="bx-alert-error mb-4 flex flex-col gap-2 p-3 text-[0.8rem] font-bold">
           <div className="flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 shrink-0" />
+            <AlertCircle className="h-4 w-4 shrink-0" />
             <span>{errorMsg}</span>
           </div>
           {cookieBlocked && (
@@ -98,10 +98,10 @@ function LoginForm() {
               href={`/login?from=${encodeURIComponent(safeTarget)}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center justify-center gap-1.5 py-2 px-3 bg-[#0C0C0C] text-[#FAF6EE] rounded border border-[#0C0C0C] text-[0.75rem] font-['DM_Mono',monospace] uppercase hover:bg-[#222]"
+              className="bx-btn bx-btn-dark px-3 py-2 text-[0.75rem]"
             >
               <span>Open Portal in New Tab</span>
-              <ArrowRight className="w-3.5 h-3.5" />
+              <ArrowRight className="h-3.5 w-3.5" />
             </a>
           )}
         </div>
@@ -110,11 +110,11 @@ function LoginForm() {
       {/* Login Form */}
       <form onSubmit={handleSubmit} className="flex flex-col gap-4 font-['Space_Grotesk']">
         <div>
-          <label className="block text-[0.78rem] font-bold font-['DM_Mono',monospace] mb-1">
+          <label className="bx-label mb-1 block text-[0.78rem]">
             USERNAME:
           </label>
           <div className="relative">
-            <User className="w-4 h-4 text-[#666] absolute left-3 top-1/2 -translate-y-1/2" />
+            <User className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[var(--muted)]" />
             <input
               type="text"
               value={username}
@@ -122,17 +122,17 @@ function LoginForm() {
               placeholder="Enter username"
               required
               autoComplete="username"
-              className="w-full pl-9 pr-3 py-2.5 bg-white border-2 border-[#0C0C0C] rounded font-['Space_Grotesk'] text-[0.9rem] normal-case focus:outline-none focus:ring-2 focus:ring-[#C94A00]"
+              className="bx-input w-full py-2.5 pr-3 pl-9 font-['Space_Grotesk'] text-[0.9rem]"
             />
           </div>
         </div>
 
         <div>
-          <label className="block text-[0.78rem] font-bold font-['DM_Mono',monospace] mb-1">
+          <label className="bx-label mb-1 block text-[0.78rem]">
             PASSWORD:
           </label>
           <div className="relative">
-            <Lock className="w-4 h-4 text-[#666] absolute left-3 top-1/2 -translate-y-1/2" />
+            <Lock className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[var(--muted)]" />
             <input
               type="password"
               value={password}
@@ -140,7 +140,7 @@ function LoginForm() {
               placeholder="Enter password"
               required
               autoComplete="current-password"
-              className="w-full pl-9 pr-3 py-2.5 bg-white border-2 border-[#0C0C0C] rounded font-['Space_Grotesk'] text-[0.9rem] normal-case focus:outline-none focus:ring-2 focus:ring-[#C94A00]"
+              className="bx-input w-full py-2.5 pr-3 pl-9 font-['Space_Grotesk'] text-[0.9rem]"
             />
           </div>
         </div>
@@ -148,22 +148,22 @@ function LoginForm() {
         <button
           type="submit"
           disabled={loading}
-          className="mt-2 w-full flex items-center justify-center gap-2 font-['DM_Mono',monospace] text-[0.88rem] font-bold py-3 px-4 bg-[#C94A00] text-white border-2 border-[#0C0C0C] rounded-[4px] shadow-[3px_3px_0_#0C0C0C] hover:bg-[#b04000] cursor-pointer disabled:opacity-50"
+          className="bx-btn bx-btn-primary mt-2 w-full px-4 py-3 text-[0.88rem]"
         >
           {loading ? (
             'Verifying...'
           ) : (
             <>
               <span>Sign In to Brandex CMS</span>
-              <ArrowRight className="w-4 h-4" />
+              <ArrowRight className="h-4 w-4" />
             </>
           )}
         </button>
       </form>
 
-      <div className="mt-6 pt-4 border-t-2 border-[#0C0C0C]/10 text-center">
-        <p className="font-['DM_Mono',monospace] text-[0.7rem] text-[#666] flex items-center justify-center gap-1">
-          <ShieldCheck className="w-3.5 h-3.5 text-[#0D9970]" /> Protected Staff Session · Encrypted Cookie Auth
+      <div className="mt-6 border-t-2 border-[var(--black)]/15 pt-4 text-center">
+        <p className="flex items-center justify-center gap-1.5 font-['DM_Mono',monospace] text-[0.7rem] text-[var(--muted)]">
+          <ShieldCheck className="h-3.5 w-3.5 text-[var(--accent4)]" /> Protected Staff Session · Encrypted Cookie Auth
         </p>
       </div>
     </div>
@@ -172,7 +172,7 @@ function LoginForm() {
 
 export default function LoginPage() {
   return (
-    <div className="min-h-screen bg-[#F0E8D0] text-[#0C0C0C] flex flex-col justify-center items-center p-4">
+    <div className="flex min-h-screen flex-col items-center justify-center bg-[var(--bg)] p-4 text-[var(--black)]">
       <Suspense fallback={<div className="font-['DM_Mono',monospace] text-sm">Loading CMS Login...</div>}>
         <LoginForm />
       </Suspense>

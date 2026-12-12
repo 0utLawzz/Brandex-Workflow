@@ -182,10 +182,10 @@ export default function DriveFolderPicker({ clientId, recordId, onSaved, onError
   };
 
   return <div>
-    <button type="button" disabled={busy || (!pickerReady && !pickerLoadError)} onClick={pickerLoadError ? retryPickerLoad : choose} className="rounded border-2 border-[#0C0C0C] bg-white px-3 py-2 text-sm disabled:opacity-50">
+    <button type="button" disabled={busy || (!pickerReady && !pickerLoadError)} onClick={pickerLoadError ? retryPickerLoad : choose} className="bx-btn bx-btn-panel px-3 py-2 text-xs">
       {pickerLoadError ? 'Retry Google Drive setup' : !pickerReady ? 'Loading Google Drive…' : busy ? status || 'Selecting folder…' : 'Choose Google Drive folder'}
     </button>
-    {pickerLoadError && <p role="alert" className="mt-2 text-xs font-semibold text-red-700">{pickerLoadError}</p>}
-    {message && <div role="alert" className="fixed bottom-4 right-4 left-4 z-[1300] max-w-md rounded border-2 border-[#991B1B] bg-[#FEE2E2] p-3 text-sm font-semibold text-[#991B1B] shadow-[4px_4px_0_#0C0C0C] sm:left-auto">{message}</div>}
+    {pickerLoadError && <p role="alert" className="mt-2 text-xs font-semibold text-[var(--danger)]">{pickerLoadError}</p>}
+    {message && <div role="alert" className="bx-alert-error fixed right-4 bottom-4 left-4 z-[1300] max-w-md p-3 text-sm font-semibold shadow-[4px_4px_0_#0C0C0C] sm:left-auto">{message}</div>}
   </div>;
 }

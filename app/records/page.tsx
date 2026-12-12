@@ -61,7 +61,7 @@ function HighlightText({ text, query }: { text?: string | number | null; query: 
         part.toLowerCase() === q.toLowerCase() ? (
           <mark
             key={i}
-            className="bg-[#FFE066] text-[#0C0C0C] font-bold px-0.5 rounded-[2px] border border-[#0C0C0C]"
+            className="bg-[var(--accent3)] text-[var(--black)] font-bold px-0.5 border border-[var(--black)]"
           >
             {part}
           </mark>
@@ -91,13 +91,13 @@ function ColumnControl({ label, value, direction, onSort, onFilter }: {
   label: string; value: string; direction?: 'asc' | 'desc'; onSort: () => void; onFilter: (value: string) => void;
 }) {
   return <div className="min-w-20">
-    <button type="button" onClick={onSort} className="whitespace-nowrap cursor-pointer hover:text-[#FFE066]" aria-label={`Sort by ${label}`}>{label} {direction === 'asc' ? '↑' : direction === 'desc' ? '↓' : '↕'}</button>
+    <button type="button" onClick={onSort} className="whitespace-nowrap cursor-pointer hover:text-[var(--accent3)]" aria-label={`Sort by ${label}`}>{label} {direction === 'asc' ? '↑' : direction === 'desc' ? '↓' : '↕'}</button>
     <details className="mt-1 text-[10px] font-normal normal-case tracking-normal">
-      <summary className={`cursor-pointer select-none ${value ? 'font-bold text-[#FFE066]' : 'text-[#FAF6EE]/70 hover:text-white'}`}>{value ? `Filtered: "${value}"` : 'Filter'}</summary>
+      <summary className={`cursor-pointer select-none ${value ? 'font-bold text-[var(--accent3)]' : 'text-[var(--panel)]/75 hover:text-white'}`}>{value ? `Filtered: "${value}"` : 'Filter'}</summary>
       <div className="mt-1 flex items-center gap-1">
-        <input aria-label={`Filter ${label}`} value={value} onChange={event => onFilter(event.target.value)} className="w-24 rounded border border-[#FAF6EE]/40 bg-white px-1.5 py-1 text-black" placeholder="Contains…" />
+        <input aria-label={`Filter ${label}`} value={value} onChange={event => onFilter(event.target.value)} className="bx-input w-24 px-1.5 py-1 text-xs" placeholder="Contains…" />
         {value && (
-          <button type="button" onClick={() => onFilter('')} className="rounded border border-white/30 px-1 py-0.5 text-[10px] text-[#FAF6EE] hover:bg-white/15" aria-label={`Clear ${label} filter`}>
+          <button type="button" onClick={() => onFilter('')} className="rounded-[4px] border border-white/40 px-1.5 py-0.5 text-[10px] text-[var(--panel)] hover:bg-white/15 cursor-pointer" aria-label={`Clear ${label} filter`}>
             ×
           </button>
         )}
@@ -748,17 +748,17 @@ export default function RecordsPage() {
 
   const statusBadge = (status: string) => {
     const s = String(status || '').toUpperCase();
-    if (s.includes('DELIVERED')) return 'bg-[#0D9970] text-white';
-    if (s.includes('DISPATCHED')) return 'bg-[#0284c7] text-white';
-    if (s.includes('APPROVED')) return 'bg-[#15803d] text-white';
-    if (s.includes('REJECT')) return 'bg-[#dc2626] text-white';
-    if (s.includes('GENERATING')) return 'bg-[#7c3aed] text-white';
-    if (s.includes('REVIEW')) return 'bg-[#d97706] text-white';
-    return 'bg-[#FAF6EE] text-[#0C0C0C]';
+    if (s.includes('DELIVERED')) return 'bg-[var(--accent4)] text-white';
+    if (s.includes('DISPATCHED')) return 'bg-[var(--info)] text-white';
+    if (s.includes('APPROVED')) return 'bg-[var(--accent2)] text-white';
+    if (s.includes('REJECT')) return 'bg-[var(--danger)] text-white';
+    if (s.includes('GENERATING')) return 'bg-[var(--filed)] text-white';
+    if (s.includes('REVIEW')) return 'bg-[var(--accent3)] text-[var(--black)]';
+    return 'bg-[var(--panel)] text-[var(--black)]';
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F0E8D0] text-[#0C0C0C] relative">
+    <div className="min-h-screen flex flex-col bg-[var(--bg)] text-[var(--black)] relative">
       <Navbar />
 
       {/* Hidden Receipt Image File Input */}
@@ -784,14 +784,14 @@ export default function RecordsPage() {
         <div className="flex items-center justify-between mb-5 flex-wrap gap-3">
           <div>
             <div className="flex items-center gap-2 mb-1 flex-wrap">
-              <span className="font-['DM_Mono',monospace] text-[0.7rem] font-bold px-2 py-0.5 bg-[#0C0C0C] text-[#FAF6EE] rounded border border-[#0C0C0C]">
+              <span className="bx-label text-[0.7rem] px-2 py-0.5 bg-[var(--black)] text-[var(--panel)] rounded-[4px] border border-[var(--black)]">
                 BRANDEX LAW ASSOCIATES
               </span>
-              <span className="font-['DM_Mono',monospace] text-[0.7rem] text-[#666] font-bold">
+              <span className="bx-label text-[0.7rem] text-[var(--muted)]">
                 TRADEMARK &amp; IP REGISTRY CMS
               </span>
             </div>
-            <h1 className="font-['Bebas_Neue'] text-[2.2rem] tracking-[1.5px] leading-tight">
+            <h1 className="bx-display text-[2.2rem] tracking-[1.5px]">
               Case Record
             </h1>
           </div>
@@ -800,8 +800,8 @@ export default function RecordsPage() {
             <button
               type="button"
               onClick={() => setShowAnalytics(prev => !prev)}
-              className={`inline-flex items-center gap-1.5 px-3 py-2 border-[2px] border-[#0C0C0C] rounded-[4px] shadow-[2px_2px_0_#0C0C0C] font-['DM_Mono',monospace] text-[0.72rem] font-bold cursor-pointer transition ${
-                showAnalytics ? 'bg-[#0C0C0C] text-[#FAF6EE]' : 'bg-[#FAF6EE] text-[#0C0C0C] hover:bg-white'
+              className={`bx-btn px-3 py-2 text-[0.72rem] ${
+                showAnalytics ? 'bx-btn-dark' : 'bx-btn-panel'
               }`}
               aria-expanded={showAnalytics}
             >
@@ -810,18 +810,20 @@ export default function RecordsPage() {
               {showAnalytics ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
             </button>
             <button
+              type="button"
               onClick={loadAllRecords}
-              className="p-2 border-[2px] border-[#0C0C0C] bg-[#FAF6EE] hover:bg-white rounded-[4px] shadow-[2px_2px_0_#0C0C0C] cursor-pointer"
+              className="bx-btn bx-btn-panel p-2.5"
               title="Refresh Records"
+              aria-label="Refresh Records"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             </button>
           </div>
         </div>
 
-        {incompleteRecordCount > 0 && <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded border border-[#9a6700]/40 bg-[#fff8c5] px-3 py-2 text-xs text-[#594300]">
+        {incompleteRecordCount > 0 && <div className="bx-alert-warning mb-3 flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs shadow-[var(--shadow-xs)]">
           <span>{incompleteRecordCount} incomplete {incompleteRecordCount === 1 ? 'record is' : 'records are'} hidden from the case list. Nothing was deleted.</span>
-          <button type="button" onClick={() => { setShowIncompleteRecords(value => !value); setCurrentPage(1); }} className="font-bold underline">
+          <button type="button" onClick={() => { setShowIncompleteRecords(value => !value); setCurrentPage(1); }} className="font-bold underline cursor-pointer">
             {showIncompleteRecords ? 'Hide incomplete records' : 'Show incomplete records'}
           </button>
         </div>}
@@ -834,12 +836,12 @@ export default function RecordsPage() {
             Array.from({ length: 6 }).map((_, index) => (
               <div
                 key={index}
-                className="rounded-[6px] border-2 border-[#0C0C0C]/30 bg-[#FAF6EE] p-3"
+                className="rounded-[6px] border-2 border-[var(--black)]/30 bg-[var(--panel)] p-3"
                 aria-hidden="true"
               >
-                <div className="h-3 w-20 rounded bg-[#E8DFC7]" />
-                <div className="mt-2 h-8 w-16 rounded bg-[#E8DFC7]" />
-                <div className="mt-2 h-2.5 w-24 rounded bg-[#F0E8D0]" />
+                <div className="h-3 w-20 bg-[var(--bg-alt)]" />
+                <div className="mt-2 h-8 w-16 bg-[var(--bg-alt)]" />
+                <div className="mt-2 h-2.5 w-24 bg-[var(--bg)]" />
               </div>
             ))
           ) : (
@@ -849,9 +851,8 @@ export default function RecordsPage() {
                 label: 'Total Cases',
                 value: caseSummary.total,
                 sub: `${savedClients.length} clients · ${caseSummary.withTm} TM #`,
-                bar: 'bg-[#0C0C0C]',
-                valueColor: 'text-[#0C0C0C]',
-                activeBg: 'bg-[#0C0C0C] text-[#FAF6EE]',
+                bar: 'bg-[var(--black)]',
+                valueColor: 'text-[var(--black)]',
               },
               {
                 key: 'PENDING_IN_REVIEW',
@@ -860,45 +861,40 @@ export default function RecordsPage() {
                 sub: caseSummary.generating > 0
                   ? `${caseSummary.generating} generating docs`
                   : `${caseSummary.total > 0 ? Math.round((caseSummary.review / caseSummary.total) * 100) : 0}% in queue`,
-                bar: 'bg-[#D97706]',
-                valueColor: 'text-[#D97706]',
-                activeBg: 'bg-[#0C0C0C] text-[#FAF6EE]',
+                bar: 'bg-[var(--accent3)]',
+                valueColor: 'text-[var(--accent)]',
               },
               {
                 key: 'APPROVED',
                 label: 'Approved',
                 value: caseSummary.approved,
                 sub: 'Ready to dispatch',
-                bar: 'bg-[#15803D]',
-                valueColor: 'text-[#15803D]',
-                activeBg: 'bg-[#0C0C0C] text-[#FAF6EE]',
+                bar: 'bg-[var(--accent2)]',
+                valueColor: 'text-[var(--accent2)]',
               },
               {
                 key: 'REJECT',
                 label: 'Rejected',
                 value: caseSummary.rejected,
                 sub: `${caseSummary.total > 0 ? Math.round((caseSummary.rejected / caseSummary.total) * 100) : 0}% of total`,
-                bar: 'bg-[#DC2626]',
-                valueColor: 'text-[#DC2626]',
-                activeBg: 'bg-[#0C0C0C] text-[#FAF6EE]',
+                bar: 'bg-[var(--danger)]',
+                valueColor: 'text-[var(--danger)]',
               },
               {
                 key: 'DISPATCHED',
                 label: 'Dispatched',
                 value: caseSummary.dispatched,
                 sub: `${caseSummary.total > 0 ? Math.round((caseSummary.dispatched / caseSummary.total) * 100) : 0}% in transit`,
-                bar: 'bg-[#0284C7]',
-                valueColor: 'text-[#0284C7]',
-                activeBg: 'bg-[#0C0C0C] text-[#FAF6EE]',
+                bar: 'bg-[var(--info)]',
+                valueColor: 'text-[var(--info)]',
               },
               {
                 key: 'DELIVERED',
                 label: 'Delivered',
                 value: caseSummary.delivered,
                 sub: `${caseSummary.deliveryRate}% completed`,
-                bar: 'bg-[#0D9970]',
-                valueColor: 'text-[#0D9970]',
-                activeBg: 'bg-[#0C0C0C] text-[#FAF6EE]',
+                bar: 'bg-[var(--accent4)]',
+                valueColor: 'text-[var(--accent4)]',
                 hasCheckmark: true,
               },
             ].map(card => {
@@ -912,17 +908,17 @@ export default function RecordsPage() {
                     setCurrentPage(1);
                   }}
                   aria-pressed={isActive}
-                  className={`group relative flex cursor-pointer flex-col justify-between overflow-hidden rounded-[6px] border-[2.5px] border-[#0C0C0C] p-3 text-left transition ${
+                  className={`group relative flex cursor-pointer flex-col justify-between overflow-hidden rounded-[6px] border-[2.5px] border-[var(--black)] p-3 text-left transition ${
                     isActive
-                      ? `${card.activeBg} shadow-[4px_4px_0_#C94A00]`
-                      : 'bg-[#FAF6EE] text-[#0C0C0C] shadow-[3px_3px_0_#0C0C0C] hover:bg-white'
+                      ? 'bg-[var(--black)] text-[var(--panel)] shadow-[var(--shadow-accent)]'
+                      : 'bg-[var(--panel)] text-[var(--black)] shadow-[var(--shadow-sm)] hover:bg-[var(--surface)] hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[var(--shadow)]'
                   }`}
                 >
                   <span aria-hidden="true" className={`absolute inset-x-0 top-0 h-1 ${card.bar}`} />
                   <div className="flex items-center justify-between gap-1 pt-0.5">
                     <span
-                      className={`font-['DM_Mono',monospace] text-[10px] font-bold tracking-[0.8px] uppercase ${
-                        isActive ? 'text-[#FAF6EE]/80' : 'text-[#555]'
+                      className={`bx-label text-[10px] tracking-[0.8px] ${
+                        isActive ? 'text-[var(--panel)]/85' : 'text-[var(--muted)]'
                       }`}
                     >
                       {card.label}
@@ -932,15 +928,15 @@ export default function RecordsPage() {
                     )}
                   </div>
                   <div
-                    className={`mt-1 font-['Bebas_Neue'] text-[2rem] leading-none tracking-[1px] tabular-nums ${
-                      isActive ? 'text-[#FFE066]' : card.valueColor
+                    className={`mt-1 bx-display text-[2rem] leading-none tracking-[1px] tabular-nums ${
+                      isActive ? 'text-[var(--accent3)]' : card.valueColor
                     }`}
                   >
                     {card.value}
                   </div>
                   <div
                     className={`mt-1 truncate font-['DM_Mono',monospace] text-[10px] tabular-nums ${
-                      isActive ? 'text-[#FAF6EE]/75' : 'text-[#666]'
+                      isActive ? 'text-[var(--panel)]/75' : 'text-[var(--muted)]'
                     }`}
                   >
                     {card.sub}
@@ -994,22 +990,22 @@ export default function RecordsPage() {
         )}
 
         {/* =========================================================================
-            STREAMLINED SEARCH & TABLE TOOLBAR (NO REDUNDANT FILTER ACCORDION)
+            STREAMLINED SEARCH & TABLE TOOLBAR
            ========================================================================= */}
-        <div className="mb-4 rounded-[6px] border-[2.5px] border-[#0C0C0C] bg-[#FAF6EE] p-3 shadow-[4px_4px_0_#0C0C0C]">
+        <div className="bx-card-sm mb-4 p-3">
           <div className="flex flex-wrap items-center gap-2.5">
-            <div className="relative min-w-[220px] flex-1">
-              <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#666]" />
+            <div className="relative w-full sm:w-auto sm:min-w-[220px] sm:flex-1">
+              <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[var(--muted)]" />
               <input
                 type="text"
                 aria-label="Search cases"
-                placeholder="SEARCH CASE NAME, APPLICANT, LAW FIRM, REF, TM NO..."
+                placeholder="Search case name, applicant, law firm, ref, TM no..."
                 value={searchQuery}
                 onChange={e => {
                   setSearchQuery(e.target.value);
                   setCurrentPage(1);
                 }}
-                className="w-full rounded-[4px] border-2 border-[#0C0C0C] bg-white py-2 pr-8 pl-9 font-['Space_Grotesk'] text-[0.82rem] uppercase"
+                className="bx-input w-full py-2 pr-8 pl-9 text-[0.82rem]"
               />
               {searchQuery && (
                 <button
@@ -1018,7 +1014,7 @@ export default function RecordsPage() {
                     setSearchQuery('');
                     setCurrentPage(1);
                   }}
-                  className="absolute top-1/2 right-2 -translate-y-1/2 cursor-pointer rounded p-0.5 text-[#666] hover:text-[#0C0C0C]"
+                  className="absolute top-1/2 right-2 -translate-y-1/2 cursor-pointer p-0.5 text-[var(--muted)] hover:text-[var(--black)]"
                   aria-label="Clear search"
                 >
                   <X className="h-3.5 w-3.5" />
@@ -1033,9 +1029,9 @@ export default function RecordsPage() {
                 setSelectedConsultants(e.target.value ? [e.target.value] : []);
                 setCurrentPage(1);
               }}
-              className="max-w-[220px] cursor-pointer rounded-[4px] border-2 border-[#0C0C0C] bg-white p-2 font-['Space_Grotesk'] text-[0.78rem] font-bold"
+              className="bx-input w-full sm:w-auto sm:max-w-[220px] cursor-pointer p-2 text-[0.78rem] font-bold"
             >
-              <option value="">ALL LAW FIRMS ({allConsultantsList.length})</option>
+              <option value="">All Law Firms ({allConsultantsList.length})</option>
               {allConsultantsList.map(cName => (
                 <option key={cName} value={cName}>
                   {cName}
@@ -1050,9 +1046,9 @@ export default function RecordsPage() {
                 setFilterYear(e.target.value);
                 setCurrentPage(1);
               }}
-              className="cursor-pointer rounded-[4px] border-2 border-[#0C0C0C] bg-white p-2 font-['Space_Grotesk'] text-[0.78rem] font-bold"
+              className="bx-input w-full sm:w-auto cursor-pointer p-2 text-[0.78rem] font-bold"
             >
-              <option value="">ALL YEARS</option>
+              <option value="">All Years</option>
               {yearsList.map(y => (
                 <option key={y} value={y}>{y}</option>
               ))}
@@ -1062,7 +1058,7 @@ export default function RecordsPage() {
               aria-label="Sort cases"
               value={sortBy}
               onChange={e => { setSortBy(e.target.value as typeof sortBy); setColumnSort(null); setCurrentPage(1); }}
-              className="cursor-pointer rounded-[4px] border-2 border-[#0C0C0C] bg-white p-2 font-['Space_Grotesk'] text-[0.78rem] font-bold"
+              className="bx-input w-full sm:w-auto cursor-pointer p-2 text-[0.78rem] font-bold"
             >
               <option value="date-desc">Recent Date (Newest)</option>
               <option value="date-asc">Oldest Date First</option>
@@ -1071,16 +1067,16 @@ export default function RecordsPage() {
             </select>
           </div>
 
-          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-[#0C0C0C]/15 pt-2 text-[11px] font-['DM_Mono',monospace] tabular-nums">
+          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--black)]/15 pt-2 text-[11px] font-['DM_Mono',monospace] tabular-nums">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="font-bold text-[#444]">
+              <span className="font-bold text-[var(--black)]">
                 Showing {filteredAndSortedRecords.length} of {displayRecords.length} cases
               </span>
               {filterStatus !== 'ALL' && (
                 <button
                   type="button"
                   onClick={() => { setFilterStatus('ALL'); setCurrentPage(1); }}
-                  className="inline-flex cursor-pointer items-center gap-1 rounded-[3px] border border-[#0C0C0C] bg-[#0C0C0C] px-2 py-0.5 text-[10px] font-bold text-[#FAF6EE] hover:bg-[#333]"
+                  className="bx-badge cursor-pointer bg-[var(--black)] px-2 py-0.5 text-[10px] text-[var(--panel)] hover:bg-[var(--accent)]"
                 >
                   Stage: {filterStatus.replace(/_/g, ' ')} <X className="h-3 w-3" />
                 </button>
@@ -1090,7 +1086,7 @@ export default function RecordsPage() {
                   key={c}
                   type="button"
                   onClick={() => { setSelectedConsultants(prev => prev.filter(item => item !== c)); setCurrentPage(1); }}
-                  className="inline-flex cursor-pointer items-center gap-1 rounded-[3px] border border-[#0C0C0C] bg-[#C94A00] px-2 py-0.5 text-[10px] font-bold text-white"
+                  className="bx-badge cursor-pointer bg-[var(--accent)] px-2 py-0.5 text-[10px] text-white"
                 >
                   Firm: {c.length > 18 ? `${c.slice(0, 18)}…` : c} <X className="h-3 w-3" />
                 </button>
@@ -1099,7 +1095,7 @@ export default function RecordsPage() {
                 <button
                   type="button"
                   onClick={() => { setFilterYear(''); setCurrentPage(1); }}
-                  className="inline-flex cursor-pointer items-center gap-1 rounded-[3px] border border-[#0C0C0C] bg-white px-2 py-0.5 text-[10px] font-bold text-[#0C0C0C]"
+                  className="bx-badge cursor-pointer bg-[var(--surface)] px-2 py-0.5 text-[10px] text-[var(--black)]"
                 >
                   Year: {filterYear} <X className="h-3 w-3" />
                 </button>
@@ -1109,7 +1105,7 @@ export default function RecordsPage() {
                   key={col}
                   type="button"
                   onClick={() => { setColumnFilters(prev => ({ ...prev, [col]: '' })); setCurrentPage(1); }}
-                  className="inline-flex cursor-pointer items-center gap-1 rounded-[3px] border border-[#0C0C0C] bg-[#FFE066] px-2 py-0.5 text-[10px] font-bold text-[#0C0C0C]"
+                  className="bx-badge cursor-pointer bg-[var(--accent3)] px-2 py-0.5 text-[10px] text-[var(--black)]"
                 >
                   {col}: &ldquo;{val}&rdquo; <X className="h-3 w-3" />
                 </button>
@@ -1118,13 +1114,13 @@ export default function RecordsPage() {
                 <button
                   type="button"
                   onClick={clearAllFilters}
-                  className="cursor-pointer px-1.5 py-0.5 text-[10px] font-bold text-[#DC2626] underline"
+                  className="cursor-pointer px-1.5 py-0.5 text-[10px] font-bold text-[var(--danger)] underline"
                 >
                   Reset All
                 </button>
               )}
             </div>
-            <span className="normal-case text-[10px] text-[#666]">
+            <span className="normal-case text-[10px] text-[var(--muted)]">
               Tip: Click column headers to sort or filter per column.
             </span>
           </div>
@@ -1134,23 +1130,27 @@ export default function RecordsPage() {
             BULK ACTIONS TOOLBAR (WHEN ROWS ARE CHECKED)
            ========================================================================= */}
         {selectedIds.length > 0 && (
-          <div className="bg-[#0C0C0C] text-[#FAF6EE] border-[3px] border-[#C94A00] p-4 rounded-[6px] shadow-[4px_4px_0_#C94A00] mb-4 flex items-center justify-between flex-wrap gap-3">
+          <div className="bg-[var(--black)] text-[var(--panel)] border-[3px] border-[var(--accent)] p-4 rounded-[6px] shadow-[var(--shadow-accent)] mb-4 flex items-center justify-between flex-wrap gap-3">
             <div className="flex items-center gap-2">
-              <span className="font-['DM_Mono',monospace] text-[0.8rem] font-bold text-[#FFE066]">
+              <span className="bx-label text-[0.8rem] text-[var(--accent3)]">
                 [{selectedIds.length} CASES SELECTED]
               </span>
             </div>
 
             <div className="flex items-center gap-2.5 flex-wrap">
-              <button type="button" onClick={handleBulkGenerateDocuments} disabled={bulkGenerating || selectedIds.length > 50}
-                className="font-['DM_Mono',monospace] text-[0.72rem] font-bold py-1.5 px-3 bg-[#C94A00] text-white border border-[#FAF6EE] rounded cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
+              <button
+                type="button"
+                onClick={handleBulkGenerateDocuments}
+                disabled={bulkGenerating || selectedIds.length > 50}
+                className="bx-btn bx-btn-primary text-[0.72rem] py-1.5 px-3 border-[var(--panel)]"
+              >
                 {bulkGenerating ? 'Generating documents…' : 'Generate Google Documents'}
               </button>
               {/* Stage Transition Buttons */}
               <button
                 type="button"
                 onClick={() => setApproveRejectModal({ open: true, isBulk: true, decision: 'APPROVED', notes: '' })}
-                className="font-['DM_Mono',monospace] text-[0.72rem] font-bold py-1.5 px-3 bg-[#0D9970] text-white border border-[#FAF6EE] rounded cursor-pointer"
+                className="bx-btn bx-btn-teal text-[0.72rem] py-1.5 px-3 border-[var(--panel)]"
               >
                 Mark Approved/Reject
               </button>
@@ -1167,7 +1167,7 @@ export default function RecordsPage() {
                   dispatchedDocName: '',
                   dispatchedDocType: ''
                 })}
-                className="font-['DM_Mono',monospace] text-[0.72rem] font-bold py-1.5 px-3 bg-[#0284c7] text-white border border-[#FAF6EE] rounded cursor-pointer"
+                className="bx-btn bx-btn-info text-[0.72rem] py-1.5 px-3 border-[var(--panel)]"
               >
                 Mark Dispatched
               </button>
@@ -1181,17 +1181,17 @@ export default function RecordsPage() {
                   receiverName: '',
                   receiptImage: ''
                 })}
-                className="font-['DM_Mono',monospace] text-[0.72rem] font-bold py-1.5 px-3 bg-[#15803d] text-white border border-[#FAF6EE] rounded cursor-pointer"
+                className="bx-btn bx-btn-success text-[0.72rem] py-1.5 px-3 border-[var(--panel)]"
               >
                 Mark Delivered
               </button>
 
               {/* Bulk Reassign to Saved Client */}
-              <div className="flex items-center gap-1.5 pl-2 border-l border-white/20">
+              <div className="flex items-center gap-1.5 sm:pl-2 sm:border-l sm:border-white/25">
                 <select
                   value={selectedClientForAssign}
                   onChange={e => setSelectedClientForAssign(e.target.value)}
-                  className="p-1.5 bg-[#1f1f1f] text-[#FAF6EE] border border-white/40 font-['DM_Mono',monospace] text-[0.7rem] rounded"
+                  className="p-1.5 bg-[var(--black)] text-[var(--panel)] border-2 border-[var(--panel)]/60 rounded-[0px] font-['DM_Mono',monospace] text-[0.7rem]"
                 >
                   <option value="">-- Bulk Reassign to Saved Client --</option>
                   {savedClients.map(c => (
@@ -1204,7 +1204,7 @@ export default function RecordsPage() {
                   <button
                     type="button"
                     onClick={handleBulkAssignClient}
-                    className="font-['DM_Mono',monospace] text-[0.7rem] font-bold py-1.5 px-3 bg-[#C94A00] text-white border border-white rounded cursor-pointer"
+                    className="bx-btn bx-btn-primary text-[0.7rem] py-1.5 px-3 border-[var(--panel)]"
                   >
                     Assign
                   </button>
@@ -1214,7 +1214,7 @@ export default function RecordsPage() {
               <button
                 type="button"
                 onClick={() => setSelectedIds([])}
-                className="font-['DM_Mono',monospace] text-[0.7rem] py-1.5 px-2 bg-transparent text-[#999] hover:text-white cursor-pointer"
+                className="font-['DM_Mono',monospace] text-[0.7rem] py-1.5 px-2 bg-transparent text-[var(--panel)]/70 hover:text-white cursor-pointer"
               >
                 Cancel
               </button>
@@ -1223,23 +1223,23 @@ export default function RecordsPage() {
         )}
 
         {/* =========================================================================
-            RECORDS TABLE WITH SPECIFIED 11 COLUMNS + ACTIONS
+            RECORDS TABLE WITH SPECIFIED COLUMNS + ACTIONS
            ========================================================================= */}
-        <div className="bg-[#FAF6EE] border-[3px] border-[#0C0C0C] shadow-[5px_5px_0_#0C0C0C] rounded-[6px] overflow-hidden mb-6">
+        <div className="bx-card overflow-hidden mb-6">
           <div className="overflow-x-auto">
             <table className="min-w-[760px] w-full border-collapse text-[0.78rem]">
               <thead>
-                <tr className="bg-[#0C0C0C] text-[#FAF6EE] border-b-2 border-[#0C0C0C]">
+                <tr className="bg-[var(--black)] text-[var(--panel)] border-b-2 border-[var(--black)]">
                   {/* Col 1: Tickmark Col */}
                   <th className="p-3 text-center w-10">
                     <button
                       type="button"
                       onClick={toggleSelectAll}
-                      className="text-[#FAF6EE] hover:text-[#C94A00] cursor-pointer"
+                      className="text-[var(--panel)] hover:text-[var(--accent)] cursor-pointer"
                       title="Select all on page"
                     >
                       {isAllCurrentSelected ? (
-                        <CheckSquare className="w-4 h-4 text-[#C94A00]" />
+                        <CheckSquare className="w-4 h-4 text-[var(--accent)]" />
                       ) : (
                         <Square className="w-4 h-4" />
                       )}
@@ -1247,39 +1247,39 @@ export default function RecordsPage() {
                   </th>
 
                   {/* Col 2: Date (Short, sorted by recent date) */}
-                  <th className="p-3 text-left font-['DM_Mono',monospace] text-[0.68rem] tracking-[1px] uppercase whitespace-nowrap">
+                  <th className="p-3 text-left bx-label text-[0.68rem] whitespace-nowrap">
                     {columnControl('date', 'Date')}
                   </th>
 
                   {/* Col 3: Case Ref in box of 3 col */}
-                  <th className="p-3 text-center font-['DM_Mono',monospace] text-[0.68rem] tracking-[1px] uppercase whitespace-nowrap">
+                  <th className="p-3 text-center bx-label text-[0.68rem] whitespace-nowrap">
                     {columnControl('reference', 'Case Reference')}
                   </th>
 
                   {/* Col 5: Case Name */}
-                  <th className="p-2 text-center text-[0.68rem]">Image</th>
-                  <th className="p-3 text-left font-['DM_Mono',monospace] text-[0.68rem] tracking-[1px] uppercase">
+                  <th className="p-2 text-center bx-label text-[0.68rem]">Image</th>
+                  <th className="p-3 text-left bx-label text-[0.68rem]">
                     {columnControl('folder', 'Case Name')}
                   </th>
 
                   {/* Col 6: Class (1-45) Just Numbers */}
-                  <th className="p-3 text-center font-['DM_Mono',monospace] text-[0.68rem] tracking-[1px] uppercase">
+                  <th className="p-3 text-center bx-label text-[0.68rem]">
                     {columnControl('classNo', 'Class')}
                   </th>
 
                   {/* Col 7: Workflow Stage */}
-                  <th className="p-3 text-center font-['DM_Mono',monospace] text-[0.68rem] tracking-[1px] uppercase">
+                  <th className="p-3 text-center bx-label text-[0.68rem]">
                     {columnControl('status', 'Workflow Status')}
                   </th>
 
                   {/* Col 8: Applicant */}
-                  <th className="p-2 text-left text-[0.68rem]">{columnControl('filingProcess', 'Legal Case Stage')}</th>
-                  <th className="p-3 text-left font-['DM_Mono',monospace] text-[0.68rem] tracking-[1px] uppercase">
+                  <th className="p-2 text-left bx-label text-[0.68rem]">{columnControl('filingProcess', 'Legal Case Stage')}</th>
+                  <th className="p-3 text-left bx-label text-[0.68rem]">
                     {columnControl('appName', 'Applicant')}
                   </th>
 
                   {/* Actions */}
-                  <th className="p-3 text-center font-['DM_Mono',monospace] text-[0.68rem] tracking-[1px] uppercase">
+                  <th className="p-3 text-center bx-label text-[0.68rem]">
                     Actions
                   </th>
                 </tr>
@@ -1289,13 +1289,13 @@ export default function RecordsPage() {
                 {loading ? (
                   <tr>
                     <td colSpan={10} className="p-12 text-center font-['DM_Mono',monospace]">
-                      <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-[#C94A00]" />
+                      <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-[var(--accent)]" />
                       Loading case records...
                     </td>
                   </tr>
                 ) : pageRecords.length === 0 ? (
                   <tr>
-                    <td colSpan={10} className="p-12 text-center font-['DM_Mono',monospace] text-[#666]">
+                    <td colSpan={10} className="p-12 text-center font-['DM_Mono',monospace] text-[var(--muted)]">
                       No cases match current filter.
                       <div className="mt-2">
                         <button
@@ -1308,7 +1308,7 @@ export default function RecordsPage() {
                             setFilterYear('');
                             setCurrentPage(1);
                           }}
-                          className="font-bold underline text-[#C94A00] cursor-pointer"
+                          className="font-bold underline text-[var(--accent)] cursor-pointer"
                         >
                           View All Cases
                         </button>
@@ -1325,8 +1325,8 @@ export default function RecordsPage() {
                     return (
                       <tr
                         key={r.id || idx}
-                        className={`border-b border-[#ddd] transition-colors ${isJustCompleted ? 'animate-brandex-row-complete ' : ''}${isSelected ? 'bg-[#FFE066]/30' : idx % 2 === 0 ? 'bg-[#FAF6EE]' : 'bg-[#F5EEDC]'
-                          } hover:bg-[#E8DFC7]`}
+                        className={`border-b border-[var(--black)]/15 transition-colors ${isJustCompleted ? 'animate-brandex-row-complete ' : ''}${isSelected ? 'bg-[var(--accent3-soft)]' : idx % 2 === 0 ? 'bg-[var(--panel)]' : 'bg-[var(--bg-alt-subtle)]'
+                          } hover:bg-[var(--bg-alt)]`}
                       >
                         {/* Col 1: Tickmark Checkbox */}
                         <td className="p-2.5 text-center">
@@ -1336,49 +1336,49 @@ export default function RecordsPage() {
                             className="cursor-pointer"
                           >
                             {isSelected ? (
-                              <CheckSquare className="w-4 h-4 text-[#C94A00]" />
+                              <CheckSquare className="w-4 h-4 text-[var(--accent)]" />
                             ) : (
-                              <Square className="w-4 h-4 text-[#666]" />
+                              <Square className="w-4 h-4 text-[var(--muted)]" />
                             )}
                           </button>
                         </td>
 
                         {/* Col 2: Date (Short, sorted by recent date) */}
-                        <td className="p-2.5 font-['DM_Mono',monospace] text-[0.74rem] font-bold text-[#0C0C0C] whitespace-nowrap">
+                        <td className="p-2.5 font-['DM_Mono',monospace] text-[0.74rem] font-bold text-[var(--black)] whitespace-nowrap">
                           {shortDate}
                         </td>
 
                         {/* Col 3: one reference group with three separately readable segments */}
                         <td className="p-2.5 text-center whitespace-nowrap">
-                          <span role="group" aria-label={`Case reference ${formatCaseReference(r.selectionMenu || '', r.clientCode || '', r.caseNo || '') || 'unassigned'}`} className="inline-flex items-center gap-1 font-['DM_Mono',monospace] text-[0.72rem] font-bold text-[#C94A00]">
+                          <span role="group" aria-label={`Case reference ${formatCaseReference(r.selectionMenu || '', r.clientCode || '', r.caseNo || '') || 'unassigned'}`} className="inline-flex items-center gap-1 font-['DM_Mono',monospace] text-[0.72rem] font-bold text-[var(--accent)]">
                             {formatCaseReference(r.selectionMenu || '', r.clientCode || '', r.caseNo || '').split('-').map((segment, index) => <React.Fragment key={index}>{index > 0 && <span aria-hidden="true" className="text-[#666]">-</span>}<span className="min-w-[1ch]">{segment}</span></React.Fragment>)}
                           </span>
                         </td>
 
                         {/* Col 5: Case Name */}
                         <td className="p-2 text-center"><CaseLogo id={r.id} value={r.img} name={r.folder} /></td>
-                        <td className="min-w-[240px] w-[30%] p-2.5 font-bold font-['Space_Grotesk'] text-[0.85rem] text-[#0C0C0C]">
+                        <td className="min-w-[240px] w-[30%] p-2.5 font-bold text-[0.85rem] text-[var(--black)]">
                           <HighlightText text={r.folder} query={searchQuery} />
                           {r.tm && (
-                            <div className="text-[0.68rem] text-[#666] font-normal font-['DM_Mono',monospace]">
+                            <div className="text-[0.68rem] text-[var(--muted)] font-normal font-['DM_Mono',monospace]">
                               TM #{r.tm}
                             </div>
                           )}
                           {(r.dispatchedImage || r.receiptImage) && <div className="mt-1 flex gap-1" aria-label="Case evidence">
-                            {r.dispatchedImage && <button type="button" onClick={() => setProofModal({ open: true, title: `Dispatch Proof - ${r.folder}`, url: r.dispatchedImage!, docName: r.dispatchedDocName || `dispatch_receipt_${r.folder}`, docType: r.dispatchedDocType || (r.dispatchedImage?.startsWith('data:application/pdf') ? 'application/pdf' : 'image/jpeg') })} className="rounded border border-[#0C0C0C] bg-[#e0f2fe] p-1 hover:bg-[#bae6fd]" title="View dispatch proof" aria-label={`View dispatch proof for ${r.folder}`}><Receipt className="h-3.5 w-3.5 text-[#0284c7]" /></button>}
-                            {r.receiptImage && <button type="button" onClick={() => setProofModal({ open: true, title: `Delivery Receipt - ${r.folder}`, url: r.receiptImage!, docName: `delivery_receipt_${r.folder}`, docType: 'image/jpeg' })} className="rounded border border-[#0C0C0C] bg-[#dcfce7] p-1 hover:bg-[#bbf7d0]" title="View delivery receipt" aria-label={`View delivery receipt for ${r.folder}`}><FileText className="h-3.5 w-3.5 text-[#15803d]" /></button>}
+                            {r.dispatchedImage && <button type="button" onClick={() => setProofModal({ open: true, title: `Dispatch Proof - ${r.folder}`, url: r.dispatchedImage!, docName: r.dispatchedDocName || `dispatch_receipt_${r.folder}`, docType: r.dispatchedDocType || (r.dispatchedImage?.startsWith('data:application/pdf') ? 'application/pdf' : 'image/jpeg') })} className="bx-btn-icon bg-[var(--info-soft)] p-1 hover:bg-white" title="View dispatch proof" aria-label={`View dispatch proof for ${r.folder}`}><Receipt className="h-3.5 w-3.5 text-[var(--info)]" /></button>}
+                            {r.receiptImage && <button type="button" onClick={() => setProofModal({ open: true, title: `Delivery Receipt - ${r.folder}`, url: r.receiptImage!, docName: `delivery_receipt_${r.folder}`, docType: 'image/jpeg' })} className="bx-btn-icon bg-[var(--accent4-soft)] p-1 hover:bg-white" title="View delivery receipt" aria-label={`View delivery receipt for ${r.folder}`}><FileText className="h-3.5 w-3.5 text-[var(--accent4)]" /></button>}
                           </div>}
                         </td>
 
                         {/* Col 6: Class (1-45) Just Numbers */}
-                        <td className="p-2.5 text-center font-['Bebas_Neue'] text-[1.2rem] text-[#C94A00]">
+                        <td className="p-2.5 text-center bx-display text-[1.2rem] text-[var(--accent)]">
                           {classPure}
                         </td>
 
                         {/* Col 7: Workflow Stage */}
                         <td className="p-2.5 text-center whitespace-nowrap">
                           <div className="flex flex-col items-center gap-0.5">
-                            <span className={`inline-flex items-center gap-1.5 font-['DM_Mono',monospace] text-[0.68rem] font-bold py-1 px-2.5 rounded-[3px] border border-[#0C0C0C] shadow-[1px_1px_0_#0C0C0C] uppercase ${statusBadge(r.status)}`}>
+                            <span className={`bx-badge text-[0.68rem] py-1 px-2.5 ${statusBadge(r.status)}`}>
                               {String(r.status || '').toUpperCase().includes('DELIVERED') && (
                                 <AnimatedCheckmark size={14} tone="delivered" animate={isJustCompleted} />
                               )}
@@ -1402,13 +1402,13 @@ export default function RecordsPage() {
                         </td>
 
                         {/* Col 8: Applicant */}
-                        <td className="p-2.5 text-center"><span className="inline-block rounded border border-[#0C0C0C] bg-white px-2 py-1 text-[0.68rem] font-bold">{r.filingProcess || '—'}</span></td>
+                        <td className="p-2.5 text-center"><span className="bx-badge bg-[var(--surface)] px-2 py-0.5 text-[0.68rem] text-[var(--black)]">{r.filingProcess || '—'}</span></td>
                         <td className="p-2.5 text-[0.78rem]">
                           <div className="font-bold">
                             <HighlightText text={r.appName} query={searchQuery} />
                           </div>
                           {r.appTrade && (
-                            <div className="text-[0.68rem] text-[#666] font-['DM_Mono',monospace] truncate max-w-[160px]" title={r.appTrade}>
+                            <div className="text-[0.68rem] text-[var(--muted)] font-['DM_Mono',monospace] truncate max-w-[160px]" title={r.appTrade}>
                               {r.appTrade}
                             </div>
                           )}
@@ -1417,63 +1417,63 @@ export default function RecordsPage() {
                         {/* Col 12: Actions */}
                         <td className="p-2.5 text-center whitespace-nowrap">
                           <div className="grid grid-cols-3 items-center justify-items-center gap-1">
-                              <Link
-                                href={`/trademark-application?retryId=${encodeURIComponent(String(r.id))}&retryFolder=${encodeURIComponent(r.folder || '')}&retryTm=${encodeURIComponent(r.tm || '')}`}
-                                className="p-1.5 border border-[#0C0C0C] bg-[#FAF6EE] hover:bg-[#d1fae5] rounded shadow-[1px_1px_0_#0C0C0C] cursor-pointer inline-flex"
-                                title="Retry document generation for this existing case"
-                                aria-label={`Retry documents for case ${r.folder}`}
-                              >
-                                <RefreshCw className="w-3.5 h-3.5 text-[#0D9970]" />
-                              </Link>
+                            <Link
+                              href={`/trademark-application?retryId=${encodeURIComponent(String(r.id))}&retryFolder=${encodeURIComponent(r.folder || '')}&retryTm=${encodeURIComponent(r.tm || '')}`}
+                              className="bx-btn-icon p-1.5 bg-[var(--panel)] hover:bg-[var(--accent4-soft)]"
+                              title="Retry document generation for this existing case"
+                              aria-label={`Retry documents for case ${r.folder}`}
+                            >
+                              <RefreshCw className="w-3.5 h-3.5 text-[var(--accent2)]" />
+                            </Link>
                             {/* Workflow Stage Advancers */}
                             <button
                               type="button"
                               disabled={!['PENDING', 'IN REVIEW', 'IN_REVIEW', 'PENDING / IN REVIEW', 'PENDING IN REVIEW', 'PENDING_IN_REVIEW'].includes(String(r.status || '').toUpperCase())}
                               onClick={() => handleOpenStageTransition(r, 'APPROVED_OR_REJECTED')}
-                              className="p-1.5 border border-[#0C0C0C] bg-[#FAF6EE] hover:bg-[#FFE066] rounded shadow-[1px_1px_0_#0C0C0C] cursor-pointer"
+                              className="bx-btn-icon p-1.5 bg-[var(--panel)] hover:bg-[var(--accent3-soft)]"
                               title="Advance: Approve or Reject"
                             >
-                              <Check className="w-3.5 h-3.5 text-[#0D9970]" />
+                              <Check className="w-3.5 h-3.5 text-[var(--accent2)]" />
                             </button>
 
                             <button
                               type="button"
                               disabled={String(r.status || '').toUpperCase() !== 'APPROVED'}
                               onClick={() => handleOpenStageTransition(r, 'DISPATCHED')}
-                              className="p-1.5 border border-[#0C0C0C] bg-[#FAF6EE] hover:bg-[#e0f2fe] rounded shadow-[1px_1px_0_#0C0C0C] cursor-pointer"
+                              className="bx-btn-icon p-1.5 bg-[var(--panel)] hover:bg-[var(--info-soft)]"
                               title="Advance: Mark Dispatched"
                             >
-                              <Truck className="w-3.5 h-3.5 text-[#0284c7]" />
+                              <Truck className="w-3.5 h-3.5 text-[var(--info)]" />
                             </button>
 
                             <button
                               type="button"
                               disabled={String(r.status || '').toUpperCase() !== 'DISPATCHED'}
                               onClick={() => handleOpenStageTransition(r, 'DELIVERED')}
-                              className="p-1.5 border border-[#0C0C0C] bg-[#FAF6EE] hover:bg-[#EBF7F2] rounded shadow-[1px_1px_0_#0C0C0C] cursor-pointer"
+                              className="bx-btn-icon p-1.5 bg-[var(--panel)] hover:bg-[var(--accent4-soft)]"
                               title="Advance: Mark Delivered"
                             >
-                              <PackageCheck className="w-3.5 h-3.5 text-[#15803d]" />
+                              <PackageCheck className="w-3.5 h-3.5 text-[var(--accent4)]" />
                             </button>
 
                             {/* Edit Case details */}
                             <button
                               type="button"
                               onClick={() => { setEditingRecord({ ...r }); setOriginalEditingRecord({ ...r }); }}
-                              className="p-1.5 border border-[#0C0C0C] bg-[#FAF6EE] hover:bg-white rounded shadow-[1px_1px_0_#0C0C0C] cursor-pointer"
+                              className="bx-btn-icon p-1.5 bg-[var(--panel)] hover:bg-[var(--surface)]"
                               title="Edit Case Details"
                             >
-                              <Pencil className="w-3.5 h-3.5 text-[#0C0C0C]" />
+                              <Pencil className="w-3.5 h-3.5 text-[var(--black)]" />
                             </button>
 
                             {/* Delete Case */}
                             <button
                               type="button"
                               onClick={() => handleDeleteRecord(r.id, r.folder)}
-                              className="p-1.5 border border-[#0C0C0C] bg-[#FAF6EE] hover:bg-[#fee2e2] rounded shadow-[1px_1px_0_#0C0C0C] cursor-pointer"
+                              className="bx-btn-icon p-1.5 bg-[var(--panel)] hover:bg-[var(--danger-soft)]"
                               title="Delete Case"
                             >
-                              <Trash2 className="w-3.5 h-3.5 text-[#dc2626]" />
+                              <Trash2 className="w-3.5 h-3.5 text-[var(--danger)]" />
                             </button>
                           </div>
                         </td>
@@ -1486,8 +1486,8 @@ export default function RecordsPage() {
           </div>
 
           {/* Pagination */}
-          <div className="bg-[#E8DFC7] border-t-2 border-[#0C0C0C] p-3 flex items-center justify-between flex-wrap gap-2">
-            <div className="font-['DM_Mono',monospace] text-[0.72rem] text-[#333]">
+          <div className="bg-[var(--bg-alt)] border-t-2 border-[var(--black)] p-3 flex items-center justify-between flex-wrap gap-2">
+            <div className="font-['DM_Mono',monospace] text-[0.72rem] text-[var(--black)]">
               Showing {filteredAndSortedRecords.length > 0 ? (currentPage - 1) * pageSize + 1 : 0} to{' '}
               {Math.min(currentPage * pageSize, filteredAndSortedRecords.length)} of {filteredAndSortedRecords.length} filtered cases
             </div>
@@ -1497,7 +1497,7 @@ export default function RecordsPage() {
                 type="button"
                 disabled={currentPage === 1}
                 onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
-                className="font-['DM_Mono',monospace] text-[0.7rem] font-bold px-2.5 py-1 border border-[#0C0C0C] bg-[#FAF6EE] hover:bg-white rounded disabled:opacity-40 cursor-pointer"
+                className="bx-btn bx-btn-panel text-[0.7rem] px-2.5 py-1"
               >
                 Prev
               </button>
@@ -1508,7 +1508,7 @@ export default function RecordsPage() {
                 type="button"
                 disabled={currentPage >= totalPages}
                 onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
-                className="font-['DM_Mono',monospace] text-[0.7rem] font-bold px-2.5 py-1 border border-[#0C0C0C] bg-[#FAF6EE] hover:bg-white rounded disabled:opacity-40 cursor-pointer"
+                className="bx-btn bx-btn-panel text-[0.7rem] px-2.5 py-1"
               >
                 Next
               </button>
@@ -1523,8 +1523,8 @@ export default function RecordsPage() {
          ========================================================================= */}
       <div className="fixed bottom-6 right-6 z-50 flex flex-col items-end">
         {fabOpen && (
-          <div className="mb-3 flex flex-col items-end gap-2 bg-[#FAF6EE] border-[3px] border-[#0C0C0C] p-3 rounded-[6px] shadow-[6px_6px_0_#0C0C0C] min-w-[210px] animate-in fade-in slide-in-from-bottom-2">
-            <div className="font-['DM_Mono',monospace] text-[0.68rem] font-bold tracking-[1px] uppercase text-[#666] pb-1 border-b border-[#ddd] w-full text-left">
+          <div className="bx-card mb-3 flex flex-col items-end gap-2 p-3 min-w-[210px]">
+            <div className="bx-label text-[0.68rem] text-[var(--muted)] pb-1 border-b border-[var(--black)]/20 w-full text-left">
               Quick Actions
             </div>
 
@@ -1534,14 +1534,14 @@ export default function RecordsPage() {
                 setFabOpen(false);
                 setHelpModalOpen(true);
               }}
-              className="flex items-center gap-2 w-full text-left font-['DM_Mono',monospace] text-[0.75rem] font-bold p-1.5 hover:bg-[#E8DFC7] rounded cursor-pointer"
+              className="flex items-center gap-2 w-full text-left font-['DM_Mono',monospace] text-[0.75rem] font-bold p-1.5 hover:bg-[var(--bg-alt)] rounded-[4px] cursor-pointer"
             >
-              <HelpCircle className="w-4 h-4 text-[#0284c7]" />
+              <HelpCircle className="w-4 h-4 text-[var(--info)]" />
               <span>Open Help &amp; Rules</span>
             </button>
 
-            <Link href="/settings" onClick={() => setFabOpen(false)} className="flex items-center gap-2 w-full text-left font-['DM_Mono',monospace] text-[0.75rem] font-bold p-1.5 hover:bg-[#E8DFC7] rounded">
-              <Settings className="w-4 h-4 text-[#666]" />
+            <Link href="/settings" onClick={() => setFabOpen(false)} className="flex items-center gap-2 w-full text-left font-['DM_Mono',monospace] text-[0.75rem] font-bold p-1.5 hover:bg-[var(--bg-alt)] rounded-[4px]">
+              <Settings className="w-4 h-4 text-[var(--muted)]" />
               <span>Workspace Settings</span>
             </Link>
           </div>
@@ -1550,8 +1550,9 @@ export default function RecordsPage() {
         <button
           type="button"
           onClick={() => setFabOpen(!fabOpen)}
-          className="w-13 h-13 rounded-full bg-[#C94A00] text-white border-[3px] border-[#0C0C0C] flex items-center justify-center shadow-[4px_4px_0_#0C0C0C] hover:scale-105 active:scale-95 transition-all cursor-pointer font-bold"
-          title="Quick CMS Actions (FAB)"
+          className="bx-btn bx-btn-primary w-13 h-13 border-[3px]"
+          title="Quick CMS Actions"
+          aria-label="Quick CMS Actions"
         >
           {fabOpen ? <X className="w-6 h-6" /> : <Plus className="w-6 h-6" />}
         </button>
@@ -1561,17 +1562,18 @@ export default function RecordsPage() {
           DIALOG 1: APPROVED OR REJECTED MODAL
          ========================================================================= */}
       {approveRejectModal.open && (
-        <div className="fixed inset-0 z-[1200] bg-black/60 flex items-center justify-center p-4">
-          <div className="bg-[#FAF6EE] border-[3.5px] border-[#0C0C0C] shadow-[8px_8px_0_#0C0C0C] rounded-[6px] max-w-md w-full p-6 relative">
-            <div className="flex items-center justify-between pb-3 border-b-2 border-[#0C0C0C] mb-4">
-              <h3 className="font-['Bebas_Neue'] text-[1.4rem] tracking-[1px] flex items-center gap-2">
-                <Check className="w-5 h-5 text-[#0D9970]" />
+        <div className="bx-modal-backdrop fixed inset-0 z-[1200] flex items-center justify-center p-4">
+          <div className="bx-modal max-w-md w-full p-6 relative">
+            <div className="flex items-center justify-between pb-3 border-b-2 border-[var(--black)] mb-4">
+              <h3 className="bx-display text-[1.4rem] tracking-[1px] flex items-center gap-2">
+                <Check className="w-5 h-5 text-[var(--accent2)]" />
                 Stage Decision: Approved or Rejected?
               </h3>
               <button
                 type="button"
                 onClick={() => setApproveRejectModal({ open: false, decision: 'APPROVED', notes: '' })}
-                className="p-1 border border-[#0C0C0C] bg-[#E8DFC7] hover:bg-white rounded cursor-pointer"
+                className="bx-btn-icon p-1.5 bg-[var(--bg-alt)] hover:bg-[var(--surface)]"
+                aria-label="Close modal"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1584,7 +1586,7 @@ export default function RecordsPage() {
               />
             </div>
 
-            <p className="font-['Space_Grotesk'] text-[0.85rem] text-[#333] mb-4">
+            <p className="text-[0.85rem] text-[var(--black)] mb-4">
               Please specify whether this case ({approveRejectModal.record ? approveRejectModal.record.folder : `${selectedIds.length} selected cases`}) has been officially <strong>APPROVED</strong> or <strong>REJECTED</strong> by the IPO Examiner.
             </p>
 
@@ -1592,9 +1594,9 @@ export default function RecordsPage() {
               <button
                 type="button"
                 onClick={() => setApproveRejectModal(prev => ({ ...prev, decision: 'APPROVED' }))}
-                className={`py-3 px-4 border-[2.5px] border-[#0C0C0C] rounded-[4px] font-['DM_Mono',monospace] text-[0.85rem] font-bold cursor-pointer transition-all ${approveRejectModal.decision === 'APPROVED'
-                    ? 'bg-[#0D9970] text-white shadow-[3px_3px_0_#0C0C0C]'
-                    : 'bg-white text-[#0C0C0C]'
+                className={`bx-btn py-3 px-4 text-[0.82rem] ${approveRejectModal.decision === 'APPROVED'
+                    ? 'bx-btn-teal'
+                    : 'bx-btn-panel'
                   }`}
               >
                 ✓ Approve Case
@@ -1603,9 +1605,9 @@ export default function RecordsPage() {
               <button
                 type="button"
                 onClick={() => setApproveRejectModal(prev => ({ ...prev, decision: 'REJECTED' }))}
-                className={`py-3 px-4 border-[2.5px] border-[#0C0C0C] rounded-[4px] font-['DM_Mono',monospace] text-[0.85rem] font-bold cursor-pointer transition-all ${approveRejectModal.decision === 'REJECTED'
-                    ? 'bg-[#dc2626] text-white shadow-[3px_3px_0_#0C0C0C]'
-                    : 'bg-white text-[#0C0C0C]'
+                className={`bx-btn py-3 px-4 text-[0.82rem] ${approveRejectModal.decision === 'REJECTED'
+                    ? 'bx-btn-danger'
+                    : 'bx-btn-panel'
                   }`}
               >
                 ✕ Reject Case
@@ -1613,7 +1615,7 @@ export default function RecordsPage() {
             </div>
 
             <div className="mb-4">
-              <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">
+              <label className="bx-label block text-[0.7rem] mb-1">
                 Official Examination Note / Reason:
               </label>
               <textarea
@@ -1621,22 +1623,22 @@ export default function RecordsPage() {
                 placeholder="E.g., Granted IPO Acknowledgment receipt / Objection under Section 14"
                 value={approveRejectModal.notes}
                 onChange={e => setApproveRejectModal(prev => ({ ...prev, notes: e.target.value }))}
-                className="w-full p-2.5 border-2 border-[#0C0C0C] bg-white rounded text-[0.82rem] font-['Space_Grotesk'] uppercase"
+                className="bx-input w-full p-2.5 text-[0.82rem]"
               />
             </div>
 
-            <div className="flex justify-end gap-2 pt-3 border-t-2 border-[#0C0C0C]">
+            <div className="flex justify-end gap-2 pt-3 border-t-2 border-[var(--black)]">
               <button
                 type="button"
                 onClick={() => setApproveRejectModal({ open: false, decision: 'APPROVED', notes: '' })}
-                className="font-['DM_Mono',monospace] text-[0.75rem] py-2 px-4 border-2 border-[#0C0C0C] bg-[#E8DFC7] hover:bg-white rounded cursor-pointer"
+                className="bx-btn bx-btn-secondary text-[0.75rem] py-2 px-4"
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={handleSaveApproveReject}
-                className="font-['DM_Mono',monospace] text-[0.75rem] font-bold py-2 px-5 border-2 border-[#0C0C0C] bg-[#C94A00] text-white rounded shadow-[2px_2px_0_#0C0C0C] cursor-pointer"
+                className="bx-btn bx-btn-primary text-[0.75rem] py-2 px-5"
               >
                 Save Decision
               </button>
@@ -1649,17 +1651,18 @@ export default function RecordsPage() {
           DIALOG 2: DISPATCH MODAL (Date, Note, Tracking ID)
          ========================================================================= */}
       {dispatchModal.open && (
-        <div className="fixed inset-0 z-[1200] bg-black/60 flex items-center justify-center p-4">
-          <div className="bg-[#FAF6EE] border-[3.5px] border-[#0C0C0C] shadow-[8px_8px_0_#0C0C0C] rounded-[6px] max-w-md w-full p-6 relative">
-            <div className="flex items-center justify-between pb-3 border-b-2 border-[#0C0C0C] mb-4">
-              <h3 className="font-['Bebas_Neue'] text-[1.4rem] tracking-[1px] flex items-center gap-2">
-                <Truck className="w-5 h-5 text-[#0284c7]" />
+        <div className="bx-modal-backdrop fixed inset-0 z-[1200] flex items-center justify-center p-4">
+          <div className="bx-modal max-w-md w-full p-6 relative">
+            <div className="flex items-center justify-between pb-3 border-b-2 border-[var(--black)] mb-4">
+              <h3 className="bx-display text-[1.4rem] tracking-[1px] flex items-center gap-2">
+                <Truck className="w-5 h-5 text-[var(--info)]" />
                 Dispatch Shipment Details
               </h3>
               <button
                 type="button"
                 onClick={() => setDispatchModal({ open: false, date: '', note: '', trackingId: '' })}
-                className="p-1 border border-[#0C0C0C] bg-[#E8DFC7] hover:bg-white rounded cursor-pointer"
+                className="bx-btn-icon p-1.5 bg-[var(--bg-alt)] hover:bg-[var(--surface)]"
+                aria-label="Close modal"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1669,9 +1672,9 @@ export default function RecordsPage() {
               <WorkflowStageProgress status={dispatchModal.record?.status || 'APPROVED'} targetStage="DISPATCHED" />
             </div>
 
-            <div className="flex flex-col gap-3 font-['Space_Grotesk'] text-[0.85rem]">
+            <div className="flex flex-col gap-3 text-[0.85rem]">
               <div>
-                <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">
+                <label className="bx-label block text-[0.7rem] mb-1">
                   Dispatched Date (ddd DD-MMM-YYYY) *
                 </label>
                 <input
@@ -1679,12 +1682,12 @@ export default function RecordsPage() {
                   required
                   value={dispatchModal.date}
                   onChange={e => setDispatchModal(prev => ({ ...prev, date: e.target.value }))}
-                  className="w-full p-2 border-2 border-[#0C0C0C] bg-white rounded font-bold"
+                  className="bx-input w-full p-2 font-bold"
                 />
               </div>
 
               <div>
-                <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">
+                <label className="bx-label block text-[0.7rem] mb-1">
                   Courier Tracking ID
                 </label>
                 <input
@@ -1692,12 +1695,12 @@ export default function RecordsPage() {
                   placeholder="E.g., TCS-TRK-99120488 or LCS-881920"
                   value={dispatchModal.trackingId}
                   onChange={e => setDispatchModal(prev => ({ ...prev, trackingId: e.target.value.toUpperCase() }))}
-                  className="w-full p-2 border-2 border-[#0C0C0C] bg-white rounded uppercase font-bold"
+                  className="bx-input w-full p-2 uppercase font-bold"
                 />
               </div>
 
               <div>
-                <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">
+                <label className="bx-label block text-[0.7rem] mb-1">
                   Dispatch Note / Shipping Manifest
                 </label>
                 <textarea
@@ -1705,22 +1708,22 @@ export default function RecordsPage() {
                   placeholder="E.g., Hardcopy TM-1 & TM-48 documents dispatched via Leopard Courier."
                   value={dispatchModal.note}
                   onChange={e => setDispatchModal(prev => ({ ...prev, note: e.target.value }))}
-                  className="w-full p-2 border-2 border-[#0C0C0C] bg-white rounded uppercase text-[0.8rem]"
+                  className="bx-input w-full p-2 text-[0.8rem]"
                 />
               </div>
 
               {/* Courier Receipt & Proof of Sending Upload */}
               <div>
                 <div className="flex items-center justify-between mb-1">
-                  <label className="font-['DM_Mono',monospace] text-[0.7rem] font-bold flex items-center gap-1.5 text-[#0C0C0C]">
-                    <Receipt className="w-3.5 h-3.5 text-[#0284c7]" />
+                  <label className="bx-label text-[0.7rem] flex items-center gap-1.5 text-[var(--black)]">
+                    <Receipt className="w-3.5 h-3.5 text-[var(--info)]" />
                     Proof of Sending (Optional)
                   </label>
                   {dispatchModal.dispatchedImage && (
                     <button
                       type="button"
                       onClick={() => setDispatchModal(prev => ({ ...prev, dispatchedImage: '', dispatchedDocName: '', dispatchedDocType: '' }))}
-                      className="text-[0.65rem] text-[#dc2626] font-bold hover:underline cursor-pointer"
+                      className="text-[0.65rem] text-[var(--danger)] font-bold hover:underline cursor-pointer"
                     >
                       Remove Slip
                     </button>
@@ -1729,17 +1732,17 @@ export default function RecordsPage() {
 
                 <div
                   onClick={() => dispatchDocInputRef.current?.click()}
-                  className="border-2 border-dashed border-[#0C0C0C] p-3 text-center bg-[#E8DFC7] cursor-pointer hover:bg-[#dfd7bf] rounded transition-colors"
+                  className="border-2 border-dashed border-[var(--black)] p-3 text-center bg-[var(--bg-alt)] cursor-pointer hover:bg-[var(--bg)] rounded-[4px] transition-colors"
                 >
                   {dispatchModal.dispatchedImage ? (
-                    <div className="flex items-center justify-between gap-2.5 text-left bg-white p-2 border border-[#0C0C0C] rounded shadow-[2px_2px_0_#0C0C0C]">
+                    <div className="flex items-center justify-between gap-2.5 text-left bg-[var(--surface)] p-2 border-2 border-[var(--black)] rounded-[4px] shadow-[var(--shadow-xs)]">
                       <div className="flex items-center gap-2.5 overflow-hidden">
                         {dispatchModal.dispatchedDocType?.includes('pdf') || dispatchModal.dispatchedImage.startsWith('data:application/pdf') ? (
-                          <div className="w-10 h-10 bg-[#fee2e2] border border-[#ef4444] rounded flex items-center justify-center shrink-0">
-                            <FileText className="w-5 h-5 text-[#b91c1c]" />
+                          <div className="w-10 h-10 bg-[var(--danger-soft)] border border-[var(--danger)] rounded-[4px] flex items-center justify-center shrink-0">
+                            <FileText className="w-5 h-5 text-[var(--danger)]" />
                           </div>
                         ) : (
-                          <div className="w-10 h-10 border border-[#0C0C0C] rounded overflow-hidden shrink-0 bg-[#FAF6EE]">
+                          <div className="w-10 h-10 border border-[var(--black)] rounded-[4px] overflow-hidden shrink-0 bg-[var(--panel)]">
                             <Image
                               src={dispatchModal.dispatchedImage}
                               alt="Receipt Slip"
@@ -1751,26 +1754,26 @@ export default function RecordsPage() {
                           </div>
                         )}
                         <div className="overflow-hidden">
-                          <p className="font-['DM_Mono',monospace] text-[0.72rem] font-bold truncate text-[#0C0C0C]">
+                          <p className="font-['DM_Mono',monospace] text-[0.72rem] font-bold truncate text-[var(--black)]">
                             {dispatchModal.dispatchedDocName || 'Courier_Booking_Receipt'}
                           </p>
-                          <span className="font-['DM_Mono',monospace] text-[0.65rem] text-[#0D9970] font-bold flex items-center gap-1">
-                            <Check className="w-3 h-3 text-[#0D9970]" />
+                          <span className="font-['DM_Mono',monospace] text-[0.65rem] text-[var(--accent4)] font-bold flex items-center gap-1">
+                            <Check className="w-3 h-3 text-[var(--accent4)]" />
                             Receipt attached (Click to change)
                           </span>
                         </div>
                       </div>
-                      <span className="text-[0.68rem] font-['DM_Mono',monospace] px-2 py-1 bg-[#FAF6EE] border border-[#0C0C0C] rounded font-bold shrink-0">
+                      <span className="bx-badge bg-[var(--panel)] px-2 py-1 text-[0.68rem] shrink-0">
                         Replace
                       </span>
                     </div>
                   ) : (
                     <div className="py-2">
-                      <Upload className="w-5 h-5 mx-auto mb-1 text-[#0284c7]" />
-                      <p className="font-['DM_Mono',monospace] text-[0.72rem] font-bold text-[#0C0C0C]">
+                      <Upload className="w-5 h-5 mx-auto mb-1 text-[var(--info)]" />
+                      <p className="font-['DM_Mono',monospace] text-[0.72rem] font-bold text-[var(--black)]">
                         Optionally upload a courier receipt, waybill, or slip
                       </p>
-                      <p className="font-['Space_Grotesk'] text-[0.65rem] text-[#666] mt-0.5">
+                      <p className="text-[0.65rem] text-[var(--muted)] mt-0.5">
                         Accepts TCS, Leopard, Post booking receipts (Images or PDF documents up to 8 MB)
                       </p>
                     </div>
@@ -1779,11 +1782,11 @@ export default function RecordsPage() {
               </div>
             </div>
 
-            <div className="flex justify-end gap-2 pt-3 border-t-2 border-[#0C0C0C] mt-4">
+            <div className="flex justify-end gap-2 pt-3 border-t-2 border-[var(--black)] mt-4">
               <button
                 type="button"
                 onClick={() => setDispatchModal({ open: false, date: '', note: '', trackingId: '', dispatchedImage: '', dispatchedDocName: '', dispatchedDocType: '' })}
-                className="font-['DM_Mono',monospace] text-[0.75rem] py-2 px-4 border-2 border-[#0C0C0C] bg-[#E8DFC7] hover:bg-white rounded cursor-pointer"
+                className="bx-btn bx-btn-secondary text-[0.75rem] py-2 px-4"
               >
                 Cancel
               </button>
@@ -1791,7 +1794,7 @@ export default function RecordsPage() {
                 type="button"
                 onClick={handleSaveDispatch}
                 disabled={!dispatchModal.date.trim() || !(dispatchModal.trackingId.trim() || dispatchModal.note.trim())}
-                className="font-['DM_Mono',monospace] text-[0.75rem] font-bold py-2 px-5 border-2 border-[#0C0C0C] bg-[#0284c7] text-white rounded shadow-[2px_2px_0_#0C0C0C] cursor-pointer"
+                className="bx-btn bx-btn-info text-[0.75rem] py-2 px-5"
               >
                 Save Dispatch
               </button>
@@ -1804,17 +1807,18 @@ export default function RecordsPage() {
           DIALOG 3: DELIVERED MODAL (Date, Receiver Name, Upload Image Receipt)
          ========================================================================= */}
       {deliveredModal.open && (
-        <div className="fixed inset-0 z-[1200] bg-black/60 flex items-center justify-center p-4">
-          <div className="bg-[#FAF6EE] border-[3.5px] border-[#0C0C0C] shadow-[8px_8px_0_#0C0C0C] rounded-[6px] max-w-md w-full p-6 relative">
-            <div className="flex items-center justify-between pb-3 border-b-2 border-[#0C0C0C] mb-4">
-              <h3 className="font-['Bebas_Neue'] text-[1.4rem] tracking-[1px] flex items-center gap-2">
-                <PackageCheck className="w-5 h-5 text-[#15803d]" />
+        <div className="bx-modal-backdrop fixed inset-0 z-[1200] flex items-center justify-center p-4">
+          <div className="bx-modal max-w-md w-full p-6 relative">
+            <div className="flex items-center justify-between pb-3 border-b-2 border-[var(--black)] mb-4">
+              <h3 className="bx-display text-[1.4rem] tracking-[1px] flex items-center gap-2">
+                <PackageCheck className="w-5 h-5 text-[var(--accent4)]" />
                 Delivery Confirmation &amp; Receipt
               </h3>
               <button
                 type="button"
                 onClick={() => setDeliveredModal({ open: false, date: '', receiverName: '', receiptImage: '' })}
-                className="p-1 border border-[#0C0C0C] bg-[#E8DFC7] hover:bg-white rounded cursor-pointer"
+                className="bx-btn-icon p-1.5 bg-[var(--bg-alt)] hover:bg-[var(--surface)]"
+                aria-label="Close modal"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1824,9 +1828,9 @@ export default function RecordsPage() {
               <WorkflowStageProgress status={deliveredModal.record?.status || 'DISPATCHED'} targetStage="DELIVERED" />
             </div>
 
-            <div className="flex flex-col gap-3 font-['Space_Grotesk'] text-[0.85rem]">
+            <div className="flex flex-col gap-3 text-[0.85rem]">
               <div>
-                <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">
+                <label className="bx-label block text-[0.7rem] mb-1">
                   Delivered Date (DD-MMM-YY) *
                 </label>
                 <input
@@ -1834,12 +1838,12 @@ export default function RecordsPage() {
                   required
                   value={deliveredModal.date}
                   onChange={e => setDeliveredModal(prev => ({ ...prev, date: e.target.value }))}
-                  className="w-full p-2 border-2 border-[#0C0C0C] bg-white rounded font-bold"
+                  className="bx-input w-full p-2 font-bold"
                 />
               </div>
 
               <div>
-                <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">
+                <label className="bx-label block text-[0.7rem] mb-1">
                   Name of Receiver *
                 </label>
                 <input
@@ -1848,21 +1852,21 @@ export default function RecordsPage() {
                   placeholder="E.g., Abdul Razzaq (Manager)"
                   value={deliveredModal.receiverName}
                   onChange={e => setDeliveredModal(prev => ({ ...prev, receiverName: e.target.value.toUpperCase() }))}
-                  className="w-full p-2 border-2 border-[#0C0C0C] bg-white rounded uppercase font-bold"
+                  className="bx-input w-full p-2 uppercase font-bold"
                 />
               </div>
 
               <div>
-                <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">
+                <label className="bx-label block text-[0.7rem] mb-1">
                   Upload Delivery Receipt Image
                 </label>
                 <div
                   onClick={() => receiptImgInputRef.current?.click()}
-                  className="border-2 border-dashed border-[#0C0C0C] p-4 text-center bg-[#E8DFC7] cursor-pointer hover:bg-[#dfd7bf] rounded"
+                  className="border-2 border-dashed border-[var(--black)] p-4 text-center bg-[var(--bg-alt)] cursor-pointer hover:bg-[var(--bg)] rounded-[4px]"
                 >
                   {deliveredModal.receiptImage ? (
                     <div className="flex flex-col items-center gap-2">
-                      <div className="w-20 h-20 border border-[#0C0C0C] rounded overflow-hidden">
+                      <div className="w-20 h-20 border-2 border-[var(--black)] rounded-[4px] overflow-hidden bg-[var(--surface)]">
                         <Image
                           src={deliveredModal.receiptImage}
                           alt="Receipt Preview"
@@ -1872,13 +1876,13 @@ export default function RecordsPage() {
                           referrerPolicy="no-referrer"
                         />
                       </div>
-                      <span className="font-['DM_Mono',monospace] text-[0.65rem] text-[#0D9970] font-bold">
+                      <span className="font-['DM_Mono',monospace] text-[0.65rem] text-[var(--accent4)] font-bold">
                         ✓ Receipt Image Uploaded (Click to replace)
                       </span>
                     </div>
                   ) : (
                     <div>
-                      <Upload className="w-5 h-5 mx-auto mb-1 text-[#666]" />
+                      <Upload className="w-5 h-5 mx-auto mb-1 text-[var(--muted)]" />
                       <span className="font-['DM_Mono',monospace] text-[0.72rem] font-bold">
                         Click to select delivery receipt photo
                       </span>
@@ -1888,11 +1892,11 @@ export default function RecordsPage() {
               </div>
             </div>
 
-            <div className="flex justify-end gap-2 pt-3 border-t-2 border-[#0C0C0C] mt-4">
+            <div className="flex justify-end gap-2 pt-3 border-t-2 border-[var(--black)] mt-4">
               <button
                 type="button"
                 onClick={() => setDeliveredModal({ open: false, date: '', receiverName: '', receiptImage: '' })}
-                className="font-['DM_Mono',monospace] text-[0.75rem] py-2 px-4 border-2 border-[#0C0C0C] bg-[#E8DFC7] hover:bg-white rounded cursor-pointer"
+                className="bx-btn bx-btn-secondary text-[0.75rem] py-2 px-4"
               >
                 Cancel
               </button>
@@ -1900,7 +1904,7 @@ export default function RecordsPage() {
                 type="button"
                 onClick={handleSaveDelivered}
                 disabled={!deliveredModal.date.trim() || !deliveredModal.receiverName.trim() || !deliveredModal.receiptImage}
-                className="font-['DM_Mono',monospace] text-[0.75rem] font-bold py-2 px-5 border-2 border-[#0C0C0C] bg-[#15803d] text-white rounded shadow-[2px_2px_0_#0C0C0C] cursor-pointer"
+                className="bx-btn bx-btn-success text-[0.75rem] py-2 px-5"
               >
                 Confirm Delivery
               </button>
@@ -1913,17 +1917,18 @@ export default function RecordsPage() {
           DIALOG 4: EDIT CASE DETAILS MODAL
          ========================================================================= */}
       {editingRecord && (
-        <div className="fixed inset-0 z-[1200] bg-black/60 flex items-center justify-center p-4">
-          <div className="bg-[#FAF6EE] border-[3.5px] border-[#0C0C0C] shadow-[8px_8px_0_#0C0C0C] rounded-[6px] max-w-2xl w-full p-6 relative max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between pb-3 border-b-2 border-[#0C0C0C] mb-4">
-              <h3 className="font-['Bebas_Neue'] text-[1.4rem] tracking-[1px] flex items-center gap-2">
-                <Pencil className="w-4 h-4 text-[#C94A00]" />
+        <div className="bx-modal-backdrop fixed inset-0 z-[1200] flex items-center justify-center p-4">
+          <div className="bx-modal max-w-2xl w-full p-6 relative max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between pb-3 border-b-2 border-[var(--black)] mb-4">
+              <h3 className="bx-display text-[1.4rem] tracking-[1px] flex items-center gap-2">
+                <Pencil className="w-4 h-4 text-[var(--accent)]" />
                 Edit Case ({editingRecord.folder})
               </h3>
               <button
                 type="button"
                 onClick={() => { setEditingRecord(null); setOriginalEditingRecord(null); }}
-                className="p-1 border border-[#0C0C0C] bg-[#E8DFC7] hover:bg-white rounded cursor-pointer"
+                className="bx-btn-icon p-1.5 bg-[var(--bg-alt)] hover:bg-[var(--surface)]"
+                aria-label="Close modal"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1933,187 +1938,203 @@ export default function RecordsPage() {
               <WorkflowStageProgress status={editingRecord.status} />
             </div>
 
-            <form onSubmit={handleSaveRecord} className="flex flex-col gap-3 font-['Space_Grotesk'] text-[0.85rem]">
-              <div className="grid gap-3 sm:grid-cols-3"><label>Category<input value={editingRecord.category || ''} onChange={event => setEditingRecord({ ...editingRecord, category: event.target.value })} className="mt-1 w-full rounded border-2 p-2" /></label><label>Serial number<input value={editingRecord.serialNo || ''} onChange={event => setEditingRecord({ ...editingRecord, serialNo: event.target.value })} className="mt-1 w-full rounded border-2 p-2" /></label><label>Client profile<select value={editingRecord.clientId || ''} onChange={event => { if (!event.target.value) { setEditingRecord({ ...editingRecord, clientId: null }); return; } const selected = savedClients.find(client => client.id === Number(event.target.value)); if (selected) setEditingRecord({ ...editingRecord, clientId: selected.id, clientCode: selected.client_code }); }} className="mt-1 w-full rounded border-2 p-2"><option value="">Unassigned / legacy</option>{savedClients.map(client => <option key={client.id} value={client.id}>{client.client_code} · {client.client_name}</option>)}</select></label></div>
-              <div className="rounded border p-3">
+            <form onSubmit={handleSaveRecord} className="flex flex-col gap-3 text-[0.85rem]">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <label className="block">
+                  <span className="bx-label block text-[0.7rem] mb-1">Category</span>
+                  <input value={editingRecord.category || ''} onChange={event => setEditingRecord({ ...editingRecord, category: event.target.value })} className="bx-input w-full p-2" />
+                </label>
+                <label className="block">
+                  <span className="bx-label block text-[0.7rem] mb-1">Serial number</span>
+                  <input value={editingRecord.serialNo || ''} onChange={event => setEditingRecord({ ...editingRecord, serialNo: event.target.value })} className="bx-input w-full p-2" />
+                </label>
+                <label className="block">
+                  <span className="bx-label block text-[0.7rem] mb-1">Client profile</span>
+                  <select value={editingRecord.clientId || ''} onChange={event => { if (!event.target.value) { setEditingRecord({ ...editingRecord, clientId: null }); return; } const selected = savedClients.find(client => client.id === Number(event.target.value)); if (selected) setEditingRecord({ ...editingRecord, clientId: selected.id, clientCode: selected.client_code }); }} className="bx-input w-full p-2">
+                    <option value="">Unassigned / legacy</option>
+                    {savedClients.map(client => <option key={client.id} value={client.id}>{client.client_code} · {client.client_name}</option>)}
+                  </select>
+                </label>
+              </div>
+              <div className="rounded-[4px] border-2 border-[var(--black)] bg-[var(--surface)] p-3">
                 <p className="mb-2 text-sm font-bold">Case Drive destination</p>
                 <DriveFolderPicker recordId={editingRecord.id} onError={setErrorMsg} onSaved={() => { setBulkNotice('Case destination saved. Future generation will use this folder.'); }} />
                 {editingRecord.generatedDriveFolderId && (
-                  <a href={`https://drive.google.com/drive/folders/${encodeURIComponent(editingRecord.generatedDriveFolderId)}`} target="_blank" rel="noopener noreferrer" className="mt-2 block text-xs font-bold underline">
+                  <a href={`https://drive.google.com/drive/folders/${encodeURIComponent(editingRecord.generatedDriveFolderId)}`} target="_blank" rel="noopener noreferrer" className="mt-2 block text-xs font-bold text-[var(--accent2)] underline">
                     Open last generated folder
                   </a>
                 )}
               </div>
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">Case Series</label>
+                  <label className="bx-label block text-[0.7rem] mb-1">Case Series</label>
                   <input type="text" list="brandex-edit-series" required maxLength={8} value={editingRecord.selectionMenu || 'A'}
                     onChange={e => setEditingRecord({ ...editingRecord, selectionMenu: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8) })}
-                    className="w-full p-2 border-2 border-[#0C0C0C] bg-white rounded uppercase font-bold" />
+                    className="bx-input w-full p-2 uppercase font-bold" />
                   <datalist id="brandex-edit-series"><option value="A" /><option value="X" /><option value="N" /><option value="B" /></datalist>
                 </div>
                 <div>
-                  <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">Client Code</label>
+                  <label className="bx-label block text-[0.7rem] mb-1">Client Code</label>
                   <input type="text" required maxLength={3} value={editingRecord.clientCode || ''}
                     onChange={e => setEditingRecord({ ...editingRecord, clientCode: e.target.value.replace(/\D/g, '').slice(0, 3) })}
-                    className="w-full p-2 border-2 border-[#0C0C0C] bg-white rounded font-bold" />
+                    className="bx-input w-full p-2 font-bold" />
                 </div>
                 <div>
-                  <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">Case No</label>
+                  <label className="bx-label block text-[0.7rem] mb-1">Case No</label>
                   <input type="text" required maxLength={3} value={editingRecord.caseNo || ''}
                     onChange={e => setEditingRecord({ ...editingRecord, caseNo: e.target.value.replace(/\D/g, '').slice(0, 3) })}
-                    className="w-full p-2 border-2 border-[#0C0C0C] bg-white rounded font-bold" />
+                    className="bx-input w-full p-2 font-bold" />
                 </div>
               </div>
-              <div className="text-xs font-['DM_Mono',monospace] text-[#C94A00]">
+              <div className="text-xs font-['DM_Mono',monospace] font-bold text-[var(--accent)]">
                 Reference: {formatCaseReference(editingRecord.selectionMenu || 'A', editingRecord.clientCode || '', editingRecord.caseNo || '') || '—'}
               </div>
               <div>
-                <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">Case Name *</label>
+                <label className="bx-label block text-[0.7rem] mb-1">Case Name *</label>
                 <input
                   type="text"
                   required
                   value={editingRecord.folder || ''}
                   onChange={e => setEditingRecord({ ...editingRecord, folder: e.target.value.toUpperCase() })}
-                  className="w-full p-2 border-2 border-[#0C0C0C] bg-white rounded uppercase font-bold"
+                  className="bx-input w-full p-2 uppercase font-bold"
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">Class (1–45)</label>
+                  <label className="bx-label block text-[0.7rem] mb-1">Class (1–45)</label>
                   <input
                     type="text"
                     value={editingRecord.classNo || ''}
                     onChange={e => setEditingRecord({ ...editingRecord, classNo: e.target.value.replace(/\D/g, '') })}
-                    className="w-full p-2 border-2 border-[#0C0C0C] bg-white rounded font-bold"
+                    className="bx-input w-full p-2 font-bold"
                   />
                 </div>
                 <div>
-                  <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">TM Number</label>
+                  <label className="bx-label block text-[0.7rem] mb-1">TM Number</label>
                   <input
                     type="text"
                     value={editingRecord.tm || ''}
                     onChange={e => setEditingRecord({ ...editingRecord, tm: e.target.value.toUpperCase() })}
-                    className="w-full p-2 border-2 border-[#0C0C0C] bg-white rounded font-bold uppercase"
+                    className="bx-input w-full p-2 font-bold uppercase"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">Law Firm Name *</label>
+                <label className="bx-label block text-[0.7rem] mb-1">Law Firm Name *</label>
                 <input
                   type="text"
                   value={editingRecord.lawFirm || editingRecord.conName || ''}
                   onChange={e => setEditingRecord({ ...editingRecord, lawFirm: e.target.value.toUpperCase(), conName: e.target.value.toUpperCase() })}
-                  className="w-full p-2 border-2 border-[#0C0C0C] bg-white rounded uppercase font-bold"
+                  className="bx-input w-full p-2 uppercase font-bold"
                 />
               </div>
 
               <div>
-                <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">Legal Case Stage</label>
+                <label className="bx-label block text-[0.7rem] mb-1">Legal Case Stage</label>
                 <select value={editingRecord.filingProcess || 'PENDING'}
                   onChange={e => setEditingRecord({ ...editingRecord, filingProcess: e.target.value })}
-                  className="w-full p-2 border-2 border-[#0C0C0C] bg-white rounded font-bold">
+                  className="bx-input w-full p-2 font-bold">
                   {!CASE_STAGE_OPTIONS.includes(editingRecord.filingProcess || '') && editingRecord.filingProcess && <option value={editingRecord.filingProcess}>{editingRecord.filingProcess} (Legacy)</option>}
                   {CASE_STAGE_OPTIONS.map(stage => <option key={stage} value={stage}>{stage}</option>)}
                 </select>
               </div>
               <div>
-                <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">Applicant Name</label>
+                <label className="bx-label block text-[0.7rem] mb-1">Applicant Name</label>
                 <input
                   type="text"
                   value={editingRecord.appName || ''}
                   onChange={e => setEditingRecord({ ...editingRecord, appName: e.target.value.toUpperCase() })}
-                  className="w-full p-2 border-2 border-[#0C0C0C] bg-white rounded uppercase font-bold"
+                  className="bx-input w-full p-2 uppercase font-bold"
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">Father / Representative Name</label>
-                  <input type="text" value={editingRecord.fatherName || ''} onChange={e => setEditingRecord({ ...editingRecord, fatherName: e.target.value.toUpperCase() })} className="w-full p-2 border-2 border-[#0C0C0C] bg-white rounded uppercase" />
+                  <label className="bx-label block text-[0.7rem] mb-1">Father / Representative Name</label>
+                  <input type="text" value={editingRecord.fatherName || ''} onChange={e => setEditingRecord({ ...editingRecord, fatherName: e.target.value.toUpperCase() })} className="bx-input w-full p-2 uppercase" />
                 </div>
                 <div>
-                  <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">CNIC</label>
-                  <input type="text" maxLength={15} placeholder="35201-1234567-1" value={editingRecord.cnic || ''} onChange={e => setEditingRecord({ ...editingRecord, cnic: e.target.value })} className="w-full p-2 border-2 border-[#0C0C0C] bg-white rounded font-bold" />
+                  <label className="bx-label block text-[0.7rem] mb-1">CNIC</label>
+                  <input type="text" maxLength={15} placeholder="35201-1234567-1" value={editingRecord.cnic || ''} onChange={e => setEditingRecord({ ...editingRecord, cnic: e.target.value })} className="bx-input w-full p-2 font-bold" />
                 </div>
               </div>
               <div>
-                <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">Applicant Address</label>
-                <textarea rows={2} value={editingRecord.address || ''} onChange={e => setEditingRecord({ ...editingRecord, address: e.target.value })} className="w-full p-2 border-2 border-[#0C0C0C] bg-white rounded" />
+                <label className="bx-label block text-[0.7rem] mb-1">Applicant Address</label>
+                <textarea rows={2} value={editingRecord.address || ''} onChange={e => setEditingRecord({ ...editingRecord, address: e.target.value })} className="bx-input w-full p-2" />
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div>
-                  <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">E-Stamp Issue Date</label>
-                  <input type="date" value={toDateInputValue(editingRecord.date || editingRecord.issueDate)} onChange={e => setEditingRecord({ ...editingRecord, date: e.target.value, issueDate: e.target.value })} className="w-full p-2 border-2 border-[#0C0C0C] bg-white rounded" />
+                  <label className="bx-label block text-[0.7rem] mb-1">E-Stamp Issue Date</label>
+                  <input type="date" value={toDateInputValue(editingRecord.date || editingRecord.issueDate)} onChange={e => setEditingRecord({ ...editingRecord, date: e.target.value, issueDate: e.target.value })} className="bx-input w-full p-2" />
                 </div>
                 <div>
-                  <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">E-Stamp Expiry Date</label>
-                  <input type="date" value={toDateInputValue(editingRecord.expiryDate || '')} onChange={e => setEditingRecord({ ...editingRecord, expiryDate: e.target.value })} className="w-full p-2 border-2 border-[#0C0C0C] bg-white rounded" />
+                  <label className="bx-label block text-[0.7rem] mb-1">E-Stamp Expiry Date</label>
+                  <input type="date" value={toDateInputValue(editingRecord.expiryDate || '')} onChange={e => setEditingRecord({ ...editingRecord, expiryDate: e.target.value })} className="bx-input w-full p-2" />
                 </div>
                 <div>
-                  <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">Using Since</label>
-                  <input type="text" value={editingRecord.year || ''} onChange={e => setEditingRecord({ ...editingRecord, year: e.target.value.replace(/[^0-9]/g, '').slice(0, 4) })} className="w-full p-2 border-2 border-[#0C0C0C] bg-white rounded" />
+                  <label className="bx-label block text-[0.7rem] mb-1">Using Since</label>
+                  <input type="text" value={editingRecord.year || ''} onChange={e => setEditingRecord({ ...editingRecord, year: e.target.value.replace(/[^0-9]/g, '').slice(0, 4) })} className="bx-input w-full p-2" />
                 </div>
                 <div>
-                  <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">Application Type</label>
-                  <input type="text" value={editingRecord.appType || ''} onChange={e => setEditingRecord({ ...editingRecord, appType: e.target.value })} className="w-full p-2 border-2 border-[#0C0C0C] bg-white rounded" />
+                  <label className="bx-label block text-[0.7rem] mb-1">Application Type</label>
+                  <input type="text" value={editingRecord.appType || ''} onChange={e => setEditingRecord({ ...editingRecord, appType: e.target.value })} className="bx-input w-full p-2" />
                 </div>
               </div>
               <div>
-                <label htmlFor="edit-filing-date" className="block text-xs font-bold mb-1">Application Filing Date</label>
-                <input id="edit-filing-date" type="date" value={editingRecord.filingDate || ''} onChange={event => setEditingRecord({ ...editingRecord, filingDate: event.target.value })} className="mb-3 w-full p-2 border-2 border-[#0C0C0C] bg-white rounded" />
-                <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">Class Description</label>
-                <textarea rows={2} value={editingRecord.classDesc || ''} onChange={e => setEditingRecord({ ...editingRecord, classDesc: e.target.value })} className="w-full p-2 border-2 border-[#0C0C0C] bg-white rounded" />
+                <label htmlFor="edit-filing-date" className="bx-label block text-[0.7rem] mb-1">Application Filing Date</label>
+                <input id="edit-filing-date" type="date" value={editingRecord.filingDate || ''} onChange={event => setEditingRecord({ ...editingRecord, filingDate: event.target.value })} className="bx-input mb-3 w-full p-2" />
+                <label className="bx-label block text-[0.7rem] mb-1">Class Description</label>
+                <textarea rows={2} value={editingRecord.classDesc || ''} onChange={e => setEditingRecord({ ...editingRecord, classDesc: e.target.value })} className="bx-input w-full p-2" />
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">Consultant / Law Firm Address</label>
-                  <textarea rows={2} value={editingRecord.conAddr || ''} onChange={e => setEditingRecord({ ...editingRecord, conAddr: e.target.value })} className="w-full p-2 border-2 border-[#0C0C0C] bg-white rounded" />
+                  <label className="bx-label block text-[0.7rem] mb-1">Consultant / Law Firm Address</label>
+                  <textarea rows={2} value={editingRecord.conAddr || ''} onChange={e => setEditingRecord({ ...editingRecord, conAddr: e.target.value })} className="bx-input w-full p-2" />
                 </div>
-                <div className="rounded border-2 border-[#0C0C0C] bg-white p-2">
-                  <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-2">Applicant / Mark Image</label>
-                  {editingRecord.img ? <div className="mb-2 flex items-center gap-2"><CaseLogo id={editingRecord.id} value={editingRecord.img} name={editingRecord.folder} size={56} /><button type="button" onClick={() => setEditingRecord({ ...editingRecord, img: '' })} className="text-xs font-bold text-red-700 underline">Remove image</button></div> : <p className="mb-2 text-xs text-[#666]">No image attached.</p>}
+                <div className="rounded-[4px] border-2 border-[var(--black)] bg-[var(--surface)] p-2">
+                  <label className="bx-label block text-[0.7rem] mb-2">Applicant / Mark Image</label>
+                  {editingRecord.img ? <div className="mb-2 flex items-center gap-2"><CaseLogo id={editingRecord.id} value={editingRecord.img} name={editingRecord.folder} size={56} /><button type="button" onClick={() => setEditingRecord({ ...editingRecord, img: '' })} className="text-xs font-bold text-[var(--danger)] underline cursor-pointer">Remove image</button></div> : <p className="mb-2 text-xs text-[var(--muted)]">No image attached.</p>}
                   <input type="file" accept="image/*" className="block w-full text-xs" onChange={e => { const file=e.target.files?.[0]; if(!file)return; if(!file.type.startsWith('image/') || file.size>MAX_INLINE_ASSET_BYTES){setErrorMsg('Applicant image must be an image no larger than 8 MB.');e.target.value='';return;} const reader=new FileReader(); reader.onload=ev=>setEditingRecord(prev=>prev?({...prev,img:ev.target?.result as string}):null); reader.readAsDataURL(file); e.target.value=''; }} />
                 </div>
               </div>
 
               <div>
-                <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">Trading As / Business</label>
+                <label className="bx-label block text-[0.7rem] mb-1">Trading As / Business</label>
                 <input
                   type="text"
                   value={editingRecord.appTrade || ''}
                   onChange={e => setEditingRecord({ ...editingRecord, appTrade: e.target.value.toUpperCase() })}
-                  className="w-full p-2 border-2 border-[#0C0C0C] bg-white rounded uppercase"
+                  className="bx-input w-full p-2 uppercase"
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">Dispatched Date</label>
+                  <label className="bx-label block text-[0.7rem] mb-1">Dispatched Date</label>
                   <input
                     type="date"
                     value={toDateInputValue(editingRecord.dispatchedDate)}
                     onChange={e => setEditingRecord({ ...editingRecord, dispatchedDate: e.target.value })}
-                    className="w-full p-2 border-2 border-[#0C0C0C] bg-white rounded"
+                    className="bx-input w-full p-2"
                   />
                 </div>
                 <div>
-                  <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">Tracking ID</label>
+                  <label className="bx-label block text-[0.7rem] mb-1">Tracking ID</label>
                   <input
                     type="text"
                     value={editingRecord.trackingId || ''}
                     onChange={e => setEditingRecord({ ...editingRecord, trackingId: e.target.value.toUpperCase() })}
-                    className="w-full p-2 border-2 border-[#0C0C0C] bg-white rounded uppercase font-bold"
+                    className="bx-input w-full p-2 uppercase font-bold"
                   />
                 </div>
               </div>
 
               {/* Dispatch Proof of Sending / Receipt in Edit Modal */}
-              <div className="p-2.5 bg-[#FAF6EE] border-2 border-[#0C0C0C] rounded">
+              <div className="p-2.5 bg-[var(--panel)] border-2 border-[var(--black)] rounded-[4px]">
                 <div className="flex items-center justify-between mb-1.5">
-                  <span className="font-['DM_Mono',monospace] text-[0.7rem] font-bold flex items-center gap-1.5 text-[#0284c7]">
+                  <span className="bx-label text-[0.7rem] flex items-center gap-1.5 text-[var(--info)]">
                     <Receipt className="w-3.5 h-3.5" />
                     Dispatch Proof of Sending:
                   </span>
@@ -2121,19 +2142,19 @@ export default function RecordsPage() {
                     <button
                       type="button"
                       onClick={() => setEditingRecord({ ...editingRecord, dispatchDocumentId: null, dispatchedImage: '', dispatchedDocName: '', dispatchedDocType: '' })}
-                      className="text-[0.65rem] text-[#dc2626] font-bold hover:underline cursor-pointer"
+                      className="text-[0.65rem] text-[var(--danger)] font-bold hover:underline cursor-pointer"
                     >
                       Clear current proof
                     </button>
                   )}
                 </div>
                 {editingRecord.dispatchedImage ? (
-                  <div className="flex items-center justify-between gap-2 bg-white p-2 border border-[#0C0C0C] rounded shadow-[1px_1px_0_#0C0C0C]">
+                  <div className="flex items-center justify-between gap-2 bg-[var(--surface)] p-2 border border-[var(--black)] rounded-[4px] shadow-[1px_1px_0_var(--black)]">
                     <div className="flex items-center gap-2 overflow-hidden">
                       {editingRecord.dispatchedDocType?.includes('pdf') || editingRecord.dispatchedImage.startsWith('data:application/pdf') ? (
-                        <FileText className="w-4 h-4 text-[#b91c1c] shrink-0" />
+                        <FileText className="w-4 h-4 text-[var(--danger)] shrink-0" />
                       ) : (
-                        <div className="w-6 h-6 border border-[#0C0C0C] rounded overflow-hidden shrink-0">
+                        <div className="w-6 h-6 border border-[var(--black)] rounded-[2px] overflow-hidden shrink-0">
                           <Image
                             src={editingRecord.dispatchedImage}
                             alt="Slip"
@@ -2157,15 +2178,15 @@ export default function RecordsPage() {
                         docName: editingRecord.dispatchedDocName || 'Dispatch_Receipt',
                         docType: editingRecord.dispatchedDocType
                       })}
-                      className="font-['DM_Mono',monospace] text-[0.68rem] font-bold px-2 py-0.5 bg-[#e0f2fe] text-[#0369a1] border border-[#0284c7] rounded hover:bg-[#bae6fd] cursor-pointer flex items-center gap-1 shrink-0"
+                      className="bx-badge bg-[var(--info-soft)] text-[var(--info)] px-2 py-0.5 text-[0.68rem] hover:bg-white cursor-pointer shrink-0"
                     >
                       <Eye className="w-3 h-3" />
                       View
                     </button>
                   </div>
                 ) : (
-                  <label className="flex items-center justify-center gap-1.5 py-2 px-3 border border-dashed border-[#0C0C0C] bg-white rounded cursor-pointer hover:bg-[#F0E8D0] font-['DM_Mono',monospace] text-[0.7rem] font-bold text-[#555]">
-                    <Upload className="w-3.5 h-3.5 text-[#0284c7]" />
+                  <label className="flex items-center justify-center gap-1.5 py-2 px-3 border border-dashed border-[var(--black)] bg-[var(--surface)] rounded-[4px] cursor-pointer hover:bg-[var(--bg)] font-['DM_Mono',monospace] text-[0.7rem] font-bold text-[var(--muted)]">
+                    <Upload className="w-3.5 h-3.5 text-[var(--info)]" />
                     <span>Upload Dispatch Receipt / Slip</span>
                     <input
                       type="file"
@@ -2191,87 +2212,87 @@ export default function RecordsPage() {
                 )}
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">Delivered Date</label>
+                  <label className="bx-label block text-[0.7rem] mb-1">Delivered Date</label>
                   <input
                     type="date"
                     value={toDateInputValue(editingRecord.deliveredDate)}
                     onChange={e => setEditingRecord({ ...editingRecord, deliveredDate: e.target.value })}
-                    className="w-full p-2 border-2 border-[#0C0C0C] bg-white rounded"
+                    className="bx-input w-full p-2"
                   />
                 </div>
                 <div>
-                  <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">Receiver Name</label>
+                  <label className="bx-label block text-[0.7rem] mb-1">Receiver Name</label>
                   <input
                     type="text"
                     value={editingRecord.receiverName || ''}
                     onChange={e => setEditingRecord({ ...editingRecord, receiverName: e.target.value.toUpperCase() })}
-                    className="w-full p-2 border-2 border-[#0C0C0C] bg-white rounded uppercase"
+                    className="bx-input w-full p-2 uppercase"
                   />
                 </div>
               </div>
 
-              <div className="rounded border-2 border-[#0C0C0C] bg-white p-3">
-                <div className="mb-2 flex items-center gap-2 font-['DM_Mono',monospace] text-[0.7rem] font-bold"><Paperclip className="h-4 w-4" /> LINKED CASE ATTACHMENTS</div>
-                {loadingEditingDocuments ? <p className="text-xs text-[#666]">Loading attachments…</p> : editingDocuments.length ? (
-                  <ul className="mb-3 space-y-2">{editingDocuments.map(document => <li key={document.id} className="flex flex-wrap items-center justify-between gap-2 text-xs"><span className="min-w-0 truncate">{document.file_name}</span><span className="flex items-center gap-2"><a href={safeAssetHref(document.file_url) || undefined} target="_blank" rel="noopener noreferrer" className="font-bold text-[#C94A00] underline">Open</a><button type="button" disabled={savingRecord || editingRecord.dispatchDocumentId === document.id} onClick={() => void handleSelectDispatchProof(document)} className="rounded border px-2 py-1 disabled:opacity-50">{editingRecord.dispatchDocumentId === document.id ? 'Current dispatch proof' : 'Use as dispatch proof'}</button></span></li>)}</ul>
-                ) : <p className="mb-3 text-xs text-[#666]">No linked attachments recorded.</p>}
+              <div className="rounded-[4px] border-2 border-[var(--black)] bg-[var(--surface)] p-3">
+                <div className="bx-label mb-2 flex items-center gap-2 text-[0.7rem]"><Paperclip className="h-4 w-4" /> LINKED CASE ATTACHMENTS</div>
+                {loadingEditingDocuments ? <p className="text-xs text-[var(--muted)]">Loading attachments…</p> : editingDocuments.length ? (
+                  <ul className="mb-3 space-y-2">{editingDocuments.map(document => <li key={document.id} className="flex flex-wrap items-center justify-between gap-2 text-xs"><span className="min-w-0 truncate">{document.file_name}</span><span className="flex items-center gap-2"><a href={safeAssetHref(document.file_url) || undefined} target="_blank" rel="noopener noreferrer" className="font-bold text-[var(--accent)] underline">Open</a><button type="button" disabled={savingRecord || editingRecord.dispatchDocumentId === document.id} onClick={() => void handleSelectDispatchProof(document)} className="bx-btn bx-btn-panel px-2 py-1 text-[11px]">{editingRecord.dispatchDocumentId === document.id ? 'Current dispatch proof' : 'Use as dispatch proof'}</button></span></li>)}</ul>
+                ) : <p className="mb-3 text-xs text-[var(--muted)]">No linked attachments recorded.</p>}
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_2fr_auto]">
-                  <input value={newDocumentName} onChange={e=>setNewDocumentName(e.target.value)} placeholder="Attachment name" className="min-w-0 rounded border-2 border-[#0C0C0C] p-2 text-xs" />
-                  <input value={newDocumentUrl} onChange={e=>setNewDocumentUrl(e.target.value)} placeholder="https://drive.google.com/…" className="min-w-0 rounded border-2 border-[#0C0C0C] p-2 text-xs" />
-                  <button type="button" onClick={handleAddDocumentReference} className="rounded border-2 border-[#0C0C0C] bg-[#E8DFC7] px-3 py-2 text-xs font-bold">Add link</button>
+                  <input value={newDocumentName} onChange={e=>setNewDocumentName(e.target.value)} placeholder="Attachment name" className="bx-input min-w-0 p-2 text-xs" />
+                  <input value={newDocumentUrl} onChange={e=>setNewDocumentUrl(e.target.value)} placeholder="https://drive.google.com/…" className="bx-input min-w-0 p-2 text-xs" />
+                  <button type="button" onClick={handleAddDocumentReference} className="bx-btn bx-btn-secondary px-3 py-2 text-xs">Add link</button>
                 </div>
-                <p className="mt-1 text-[0.65rem] text-[#666]">Adds a secure link only; existing files and links are never deleted or moved.</p>
+                <p className="mt-1 text-[0.65rem] text-[var(--muted)]">Adds a secure link only; existing files and links are never deleted or moved.</p>
               </div>
-              <div className="rounded border-2 border-[#0C0C0C] bg-white p-3">
-                <div className="mb-2 font-['DM_Mono',monospace] text-[0.7rem] font-bold">DELIVERY RECEIPT</div>
-                {editingRecord.receiptImage ? <div className="flex items-center gap-2"><button type="button" onClick={()=>setProofModal({open:true,title:`Delivery Receipt - ${editingRecord.folder}`,url:editingRecord.receiptImage!,docName:`Delivery_Receipt_${editingRecord.folder}`,docType:'image/jpeg'})} className="rounded border border-[#0C0C0C] bg-[#dcfce7] px-2 py-1 text-xs font-bold">View receipt</button><button type="button" onClick={()=>setEditingRecord({...editingRecord,receiptImage:''})} className="text-xs font-bold text-red-700 underline">Remove</button></div> : <p className="mb-2 text-xs text-[#666]">No delivery receipt attached.</p>}
+              <div className="rounded-[4px] border-2 border-[var(--black)] bg-[var(--surface)] p-3">
+                <div className="bx-label mb-2 text-[0.7rem]">DELIVERY RECEIPT</div>
+                {editingRecord.receiptImage ? <div className="flex items-center gap-2"><button type="button" onClick={()=>setProofModal({open:true,title:`Delivery Receipt - ${editingRecord.folder}`,url:editingRecord.receiptImage!,docName:`Delivery_Receipt_${editingRecord.folder}`,docType:'image/jpeg'})} className="bx-btn bx-btn-success px-2.5 py-1 text-xs">View receipt</button><button type="button" onClick={()=>setEditingRecord({...editingRecord,receiptImage:''})} className="text-xs font-bold text-[var(--danger)] underline cursor-pointer">Remove</button></div> : <p className="mb-2 text-xs text-[var(--muted)]">No delivery receipt attached.</p>}
                 <input type="file" accept="image/*" className="mt-2 block w-full text-xs" onChange={e=>{const file=e.target.files?.[0];if(!file)return;if(!file.type.startsWith('image/')||file.size>MAX_INLINE_ASSET_BYTES){setErrorMsg('Delivery receipt must be an image no larger than 8 MB.');e.target.value='';return;}const reader=new FileReader();reader.onload=ev=>setEditingRecord(prev=>prev?({...prev,receiptImage:ev.target?.result as string}):null);reader.readAsDataURL(file);e.target.value='';}} />
               </div>
               <div>
-                <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">Internal Notes</label>
+                <label className="bx-label block text-[0.7rem] mb-1">Internal Notes</label>
                 <textarea
                   rows={2}
                   value={editingRecord.notes || ''}
                   onChange={e => setEditingRecord({ ...editingRecord, notes: e.target.value })}
-                  className="w-full p-2 border-2 border-[#0C0C0C] bg-white rounded text-[0.8rem]"
+                  className="bx-input w-full p-2 text-[0.8rem]"
                 />
               </div>
 
-              <section className="rounded border-2 border-[#0C0C0C] bg-white p-3" aria-labelledby="workflow-history-heading">
+              <section className="rounded-[4px] border-2 border-[var(--black)] bg-[var(--surface)] p-3" aria-labelledby="workflow-history-heading">
                 <div className="mb-2 flex items-center justify-between gap-2">
-                  <h4 id="workflow-history-heading" className="font-['DM_Mono',monospace] text-[0.7rem] font-bold">WORKFLOW HISTORY</h4>
-                  <span className="text-[0.65rem] text-[#666]">{workflowHistory.length} {workflowHistory.length === 1 ? 'entry' : 'entries'}</span>
+                  <h4 id="workflow-history-heading" className="bx-label text-[0.7rem]">WORKFLOW HISTORY</h4>
+                  <span className="text-[0.65rem] text-[var(--muted)]">{workflowHistory.length} {workflowHistory.length === 1 ? 'entry' : 'entries'}</span>
                 </div>
-                {loadingWorkflowHistory ? <p role="status" className="text-xs text-[#666]">Loading workflow history…</p> : workflowHistoryError ? <p role="alert" className="text-xs font-semibold text-red-700">{workflowHistoryError}</p> : workflowHistory.length ? (
+                {loadingWorkflowHistory ? <p role="status" className="text-xs text-[var(--muted)]">Loading workflow history…</p> : workflowHistoryError ? <p role="alert" className="text-xs font-semibold text-[var(--danger)]">{workflowHistoryError}</p> : workflowHistory.length ? (
                   <ol className="max-h-48 space-y-2 overflow-y-auto">
                     {workflowHistory.map(entry => {
                       const timestamp = Date.parse(entry.created_at);
-                      return <li key={entry.id} className="rounded border border-[#D6CDBA] bg-[#FAF6EE] p-2">
+                      return <li key={entry.id} className="rounded-[4px] border border-[var(--black)]/25 bg-[var(--panel)] p-2">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <strong className="text-xs">{String(entry.action || 'WORKFLOW UPDATE').replace(/[_-]+/g, ' ')}</strong>
-                          <time dateTime={entry.created_at} className="text-[0.65rem] text-[#666]">{Number.isFinite(timestamp) ? new Date(timestamp).toLocaleString() : entry.created_at}</time>
+                          <time dateTime={entry.created_at} className="text-[0.65rem] text-[var(--muted)]">{Number.isFinite(timestamp) ? new Date(timestamp).toLocaleString() : entry.created_at}</time>
                         </div>
-                        <p className="mt-1 whitespace-pre-wrap text-xs text-[#444]">{entry.notes || 'No note recorded.'}</p>
+                        <p className="mt-1 whitespace-pre-wrap text-xs text-[var(--black)]/80">{entry.notes || 'No note recorded.'}</p>
                       </li>;
                     })}
                   </ol>
-                ) : <p className="text-xs text-[#666]">No workflow history recorded for this case yet.</p>}
+                ) : <p className="text-xs text-[var(--muted)]">No workflow history recorded for this case yet.</p>}
               </section>
 
-              <div className="flex justify-end gap-2 pt-3 border-t-2 border-[#0C0C0C] mt-2">
+              <div className="flex justify-end gap-2 pt-3 border-t-2 border-[var(--black)] mt-2">
                 <button
                   type="button"
                   onClick={() => setEditingRecord(null)}
-                  className="font-['DM_Mono',monospace] text-[0.75rem] py-2 px-4 border-2 border-[#0C0C0C] bg-[#E8DFC7] hover:bg-white rounded cursor-pointer"
+                  className="bx-btn bx-btn-secondary text-[0.75rem] py-2 px-4"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={savingRecord}
-                  className="font-['DM_Mono',monospace] text-[0.75rem] font-bold py-2 px-5 border-2 border-[#0C0C0C] bg-[#C94A00] text-white rounded shadow-[2px_2px_0_#0C0C0C] cursor-pointer"
+                  className="bx-btn bx-btn-primary text-[0.75rem] py-2 px-5"
                 >
                   {savingRecord ? 'Saving...' : 'Save Changes'}
                 </button>
@@ -2285,50 +2306,51 @@ export default function RecordsPage() {
           DIALOG 5: HELP & WORKFLOW RULES MODAL
          ========================================================================= */}
       {helpModalOpen && (
-        <div className="fixed inset-0 z-[1200] bg-black/60 flex items-center justify-center p-4">
-          <div className="bg-[#FAF6EE] border-[3.5px] border-[#0C0C0C] shadow-[8px_8px_0_#0C0C0C] rounded-[6px] max-w-lg w-full p-6 relative">
-            <div className="flex items-center justify-between pb-3 border-b-2 border-[#0C0C0C] mb-4">
-              <h3 className="font-['Bebas_Neue'] text-[1.4rem] tracking-[1px] flex items-center gap-2">
-                <HelpCircle className="w-5 h-5 text-[#0284c7]" />
+        <div className="bx-modal-backdrop fixed inset-0 z-[1200] flex items-center justify-center p-4">
+          <div className="bx-modal max-w-lg w-full p-6 relative">
+            <div className="flex items-center justify-between pb-3 border-b-2 border-[var(--black)] mb-4">
+              <h3 className="bx-display text-[1.4rem] tracking-[1px] flex items-center gap-2">
+                <HelpCircle className="w-5 h-5 text-[var(--info)]" />
                 CMS Workflow Rules &amp; Guide
               </h3>
               <button
                 type="button"
                 onClick={() => setHelpModalOpen(false)}
-                className="p-1 border border-[#0C0C0C] bg-[#E8DFC7] hover:bg-white rounded cursor-pointer"
+                className="bx-btn-icon p-1.5 bg-[var(--bg-alt)] hover:bg-[var(--surface)]"
+                aria-label="Close modal"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="space-y-3 font-['Space_Grotesk'] text-[0.85rem] text-[#333]">
-              <div className="p-3 bg-[#FFE066]/30 border-2 border-[#0C0C0C] rounded">
-                <div className="font-['DM_Mono',monospace] text-[0.72rem] font-bold text-[#0C0C0C] mb-1">
+            <div className="space-y-3 text-[0.85rem] text-[var(--black)]">
+              <div className="p-3 bg-[var(--accent3-soft)] border-2 border-[var(--black)] rounded-[4px]">
+                <div className="bx-label text-[0.72rem] text-[var(--black)] mb-1">
                   1. WORKFLOW SEQUENCE
                 </div>
                 <div>Pending / In Review → Approved / Rejected → Dispatched → Delivered</div>
               </div>
 
-              <div className="p-3 bg-[#EBF7F2] border-2 border-[#0C0C0C] rounded">
-                <div className="font-['DM_Mono',monospace] text-[0.72rem] font-bold text-[#0D9970] mb-1">
+              <div className="p-3 bg-[var(--accent4-soft)] border-2 border-[var(--black)] rounded-[4px]">
+                <div className="bx-label text-[0.72rem] text-[var(--accent4)] mb-1">
                   2. CSV IMPORT &amp; EXPORT
                 </div>
                 <div>You can download all cases at any time as CSV or import cases directly with zero network latency.</div>
               </div>
 
-              <div className="p-3 bg-white border-2 border-[#0C0C0C] rounded">
-                <div className="font-['DM_Mono',monospace] text-[0.72rem] font-bold text-[#C94A00] mb-1">
+              <div className="p-3 bg-[var(--surface)] border-2 border-[var(--black)] rounded-[4px]">
+                <div className="bx-label text-[0.72rem] text-[var(--accent)] mb-1">
                   3. BULK REASSIGNMENT
                 </div>
                 <div>Select any number of rows with checkboxes to bulk update their status or reassign them to an existing saved client.</div>
               </div>
             </div>
 
-            <div className="flex justify-end pt-4 border-t-2 border-[#0C0C0C] mt-4">
+            <div className="flex justify-end pt-4 border-t-2 border-[var(--black)] mt-4">
               <button
                 type="button"
                 onClick={() => setHelpModalOpen(false)}
-                className="font-['DM_Mono',monospace] text-[0.75rem] font-bold py-2 px-5 border-2 border-[#0C0C0C] bg-[#0C0C0C] text-[#FAF6EE] rounded cursor-pointer"
+                className="bx-btn bx-btn-dark text-[0.75rem] py-2 px-5"
               >
                 Close
               </button>
@@ -2341,33 +2363,34 @@ export default function RecordsPage() {
           DIALOG 6: PROOF OF SENDING / RECEIPT VIEWER MODAL
          ========================================================================= */}
       {proofModal.open && (
-        <div className="fixed inset-0 z-[1300] bg-black/75 flex items-center justify-center p-3 sm:p-5 backdrop-blur-[2px]">
-          <div className="bg-[#FAF6EE] border-[3.5px] border-[#0C0C0C] shadow-[8px_8px_0_#0C0C0C] rounded-[6px] max-w-2xl w-full max-h-[92vh] flex flex-col relative overflow-hidden">
-            <div className="flex items-center justify-between p-4 border-b-2 border-[#0C0C0C] bg-[#FAF6EE]">
+        <div className="bx-modal-backdrop fixed inset-0 z-[1300] flex items-center justify-center p-3 sm:p-5">
+          <div className="bx-modal max-w-2xl w-full max-h-[92vh] flex flex-col relative overflow-hidden">
+            <div className="flex items-center justify-between p-4 border-b-2 border-[var(--black)] bg-[var(--panel)]">
               <div className="flex items-center gap-2 overflow-hidden">
-                <Receipt className="w-5 h-5 text-[#0284c7] shrink-0" />
-                <h3 className="font-['Bebas_Neue'] text-[1.4rem] tracking-[1px] truncate">
+                <Receipt className="w-5 h-5 text-[var(--info)] shrink-0" />
+                <h3 className="bx-display text-[1.4rem] tracking-[1px] truncate">
                   {proofModal.title || 'Proof of Sending / Receipt'}
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setProofModal({ open: false, title: '', url: '' })}
-                className="p-1 border-2 border-[#0C0C0C] bg-[#E8DFC7] hover:bg-white rounded cursor-pointer"
+                className="bx-btn-icon p-1.5 bg-[var(--bg-alt)] hover:bg-[var(--surface)]"
+                aria-label="Close modal"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="p-4 flex-1 overflow-y-auto bg-[#F0E8D0] flex flex-col items-center justify-center min-h-[300px]">
+            <div className="p-4 flex-1 overflow-y-auto bg-[var(--bg)] flex flex-col items-center justify-center min-h-[300px]">
               {proofModal.url.startsWith('data:application/pdf') || proofModal.docType?.includes('pdf') || proofModal.docName?.toLowerCase().endsWith('.pdf') ? (
-                <div className="w-full h-[500px] flex flex-col bg-white border-2 border-[#0C0C0C] rounded overflow-hidden">
-                  <div className="p-2 bg-[#E8DFC7] border-b border-[#0C0C0C] flex items-center justify-between text-xs font-['DM_Mono',monospace]">
-                    <span className="font-bold truncate flex items-center gap-1.5 text-[#b91c1c]">
+                <div className="w-full h-[500px] flex flex-col bg-[var(--surface)] border-2 border-[var(--black)] rounded-[4px] overflow-hidden">
+                  <div className="p-2 bg-[var(--bg-alt)] border-b border-[var(--black)] flex items-center justify-between text-xs font-['DM_Mono',monospace]">
+                    <span className="font-bold truncate flex items-center gap-1.5 text-[var(--danger)]">
                       <FileText className="w-4 h-4" />
                       {proofModal.docName || 'Dispatch_Document.pdf'}
                     </span>
-                    <span className="text-[#666]">PDF Document</span>
+                    <span className="text-[var(--muted)]">PDF Document</span>
                   </div>
                   <iframe
                     src={safeAssetHref(proofModal.url) || undefined}
@@ -2376,26 +2399,26 @@ export default function RecordsPage() {
                   />
                 </div>
               ) : (
-                <div className="relative max-h-[550px] w-full flex items-center justify-center p-2 bg-white border-2 border-[#0C0C0C] rounded shadow-[3px_3px_0_#0C0C0C]">
+                <div className="relative max-h-[550px] w-full flex items-center justify-center p-2 bg-[var(--surface)] border-2 border-[var(--black)] rounded-[4px] shadow-[var(--shadow-sm)]">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={safeAssetHref(proofModal.url) || undefined}
                     alt={proofModal.title}
-                    className="max-h-[500px] max-w-full object-contain rounded"
+                    className="max-h-[500px] max-w-full object-contain"
                   />
                 </div>
               )}
             </div>
 
-            <div className="p-3.5 bg-[#FAF6EE] border-t-2 border-[#0C0C0C] flex items-center justify-between gap-3">
-              <span className="font-['DM_Mono',monospace] text-[0.7rem] text-[#666] truncate max-w-[280px]">
+            <div className="p-3.5 bg-[var(--panel)] border-t-2 border-[var(--black)] flex flex-wrap items-center justify-between gap-3">
+              <span className="font-['DM_Mono',monospace] text-[0.7rem] text-[var(--muted)] truncate max-w-[280px]">
                 {proofModal.docName || 'Receipt_Verification_Proof'}
               </span>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <a
                   href={safeAssetHref(proofModal.url) || undefined}
                   download={proofModal.docName || 'Brandex_Dispatch_Proof'}
-                  className="font-['DM_Mono',monospace] text-[0.72rem] font-bold py-2 px-4 border-2 border-[#0C0C0C] bg-[#0284c7] text-white rounded shadow-[2px_2px_0_#0C0C0C] flex items-center gap-1.5 hover:bg-[#0369a1] cursor-pointer"
+                  className="bx-btn bx-btn-info text-[0.72rem] py-2 px-4"
                 >
                   <Download className="w-3.5 h-3.5" />
                   Download File
@@ -2403,7 +2426,7 @@ export default function RecordsPage() {
                 <button
                   type="button"
                   onClick={() => setProofModal({ open: false, title: '', url: '' })}
-                  className="font-['DM_Mono',monospace] text-[0.72rem] py-2 px-4 border-2 border-[#0C0C0C] bg-[#E8DFC7] hover:bg-white rounded cursor-pointer"
+                  className="bx-btn bx-btn-secondary text-[0.72rem] py-2 px-4"
                 >
                   Close
                 </button>
@@ -2415,9 +2438,9 @@ export default function RecordsPage() {
 
       <Footer />
       {(errorMsg || bulkNotice) && <div className="fixed bottom-20 right-4 left-4 z-[1300] flex flex-col gap-2 sm:left-auto sm:w-full sm:max-w-md" aria-live="polite">
-        {errorMsg && <div role="alert" className="flex items-start justify-between gap-3 rounded border-2 border-[#991B1B] bg-[#FEE2E2] p-3 text-sm font-semibold text-[#991B1B] shadow-[4px_4px_0_#0C0C0C]"><span className="min-w-0 break-words">{errorMsg}</span><button type="button" aria-label="Dismiss error" onClick={() => setErrorMsg('')} className="shrink-0 rounded border border-[#991B1B] p-1"><X className="h-4 w-4" /></button></div>}
+        {errorMsg && <div role="alert" className="bx-alert-error flex items-start justify-between gap-3 p-3 text-sm font-semibold shadow-[4px_4px_0_var(--black)]"><span className="min-w-0 break-words">{errorMsg}</span><button type="button" aria-label="Dismiss error" onClick={() => setErrorMsg('')} className="shrink-0 rounded-[4px] border border-[var(--danger)] p-1 cursor-pointer"><X className="h-4 w-4" /></button></div>}
         {bulkNotice && (
-          <div role="status" className="flex items-center justify-between gap-3 rounded border-2 border-[#0D9970] bg-[#EBF7F2] p-3 text-sm font-semibold text-[#08734F] shadow-[4px_4px_0_#0C0C0C]">
+          <div role="status" className="bx-alert-success flex items-center justify-between gap-3 p-3 text-sm font-semibold shadow-[4px_4px_0_var(--black)]">
             <span className="flex min-w-0 items-center gap-2.5">
               <AnimatedCheckmark
                 key={bulkNotice}
@@ -2428,7 +2451,7 @@ export default function RecordsPage() {
               />
               <span className="min-w-0 break-words">{bulkNotice}</span>
             </span>
-            <button type="button" aria-label="Dismiss message" onClick={() => { setBulkNotice(null); setBulkNoticeTone(null); }} className="shrink-0 rounded border border-[#0D9970] p-1">
+            <button type="button" aria-label="Dismiss message" onClick={() => { setBulkNotice(null); setBulkNoticeTone(null); }} className="shrink-0 rounded-[4px] border border-[var(--accent4)] p-1 cursor-pointer">
               <X className="h-4 w-4" />
             </button>
           </div>

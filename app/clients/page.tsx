@@ -219,44 +219,44 @@ export default function ClientsPage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F0E8D0] text-[#0C0C0C]">
+    <div className="flex min-h-screen flex-col bg-[var(--bg)] text-[var(--black)]">
       <Navbar />
 
-      <div className="max-w-[1050px] w-full mx-auto p-4 sm:p-7 pb-16 flex-1">
+      <div className="mx-auto w-full max-w-[1050px] flex-1 p-4 pb-16 sm:p-7">
         {/* Compact page header */}
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="font-['Bebas_Neue'] text-[2.2rem] tracking-[1px] leading-tight">Client Profiles</h1>
-            <p className="mt-1 text-xs text-[#666]">{clients.length} saved client profiles</p>
+            <h1 className="bx-display text-[2.2rem]">Client Profiles</h1>
+            <p className="mt-1 text-xs text-[var(--muted)]">{clients.length} saved client profiles</p>
           </div>
-          <button type="button" onClick={() => setShowAddForm(open => !open)} aria-expanded={showAddForm} className="inline-flex items-center gap-2 rounded border-2 border-[#0C0C0C] bg-[#C94A00] px-4 py-2.5 text-sm font-bold text-white shadow-[3px_3px_0_#0C0C0C]">
+          <button type="button" onClick={() => setShowAddForm(open => !open)} aria-expanded={showAddForm} className="bx-btn bx-btn-primary px-4 py-2.5 text-xs">
             {showAddForm ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}{showAddForm ? 'Close form' : 'New Client'}
           </button>
         </div>
 
         {/* Add Client Form */}
         {showAddForm && (
-        <div className="bg-[#FAF6EE] border-[3px] border-[#0C0C0C] shadow-[5px_5px_0_#0C0C0C] p-6 rounded-[6px] mb-8">
-          <div className="flex items-center justify-between pb-3 border-b-2 border-[#0C0C0C] mb-4">
-            <h2 className="font-['Bebas_Neue'] text-[1.45rem] tracking-[1px] flex items-center gap-2">
-              <Users className="w-5 h-5 text-[#C94A00]" />
+        <div className="bx-card mb-8 p-5 sm:p-6">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b-2 border-[var(--black)] pb-3">
+            <h2 className="bx-display flex items-center gap-2 text-[1.45rem]">
+              <Users className="h-5 w-5 text-[var(--accent)]" />
               Register New Client Profile
             </h2>
-            <span className="font-['DM_Mono',monospace] text-[0.7rem] text-[#666]">
+            <span className="font-['DM_Mono',monospace] text-[0.7rem] text-[var(--muted)]">
               Auto-syncs with Trademark Application Generator
             </span>
           </div>
 
-          <form onSubmit={handleAddClient} className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <form onSubmit={handleAddClient} className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div>
-              <label className="block font-['DM_Mono',monospace] text-[0.72rem] mb-1 font-bold">Client Prefix / Category *</label>
+              <label className="bx-label mb-1 block text-[0.72rem]">Client Prefix / Category *</label>
               <input type="text" list="brandex-client-prefixes" required maxLength={8} value={clientPrefix}
                 onChange={e => setClientPrefix(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8))}
-                className="w-full p-2.5 border-[2px] border-[#0C0C0C] bg-white font-['DM_Mono',monospace] font-bold rounded-[4px]" />
+                className="bx-input w-full p-2.5 font-['DM_Mono',monospace] font-bold uppercase" />
               <datalist id="brandex-client-prefixes"><option value="A" /><option value="X" /><option value="N" /><option value="B" /></datalist>
             </div>
             <div>
-              <label className="block font-['DM_Mono',monospace] text-[0.72rem] mb-1 font-bold">
+              <label className="bx-label mb-1 block text-[0.72rem]">
                 Client Code (3 Digits) *
               </label>
               <input
@@ -265,12 +265,12 @@ export default function ClientsPage() {
                 maxLength={3}
                 value={clientCode}
                 onChange={e => setClientCode(e.target.value.replace(/\D/g, '').slice(0, 3))}
-                className="w-full p-2.5 border-[2px] border-[#0C0C0C] bg-white font-['DM_Mono',monospace] font-bold text-[0.95rem] rounded-[4px]"
+                className="bx-input w-full p-2.5 font-['DM_Mono',monospace] text-[0.95rem] font-bold"
               />
             </div>
 
             <div>
-              <label className="block font-['DM_Mono',monospace] text-[0.72rem] mb-1 font-bold">
+              <label className="bx-label mb-1 block text-[0.72rem]">
                 Client Full Name *
               </label>
               <input
@@ -279,12 +279,12 @@ export default function ClientsPage() {
                 placeholder="MUHAMMAD NADEEM"
                 value={clientName}
                 onChange={e => setClientName(e.target.value.toUpperCase())}
-                className="w-full p-2.5 border-[2px] border-[#0C0C0C] bg-white font-['Space_Grotesk'] uppercase rounded-[4px]"
+                className="bx-input w-full p-2.5 font-['Space_Grotesk'] uppercase"
               />
             </div>
 
             <div>
-              <label className="block font-['DM_Mono',monospace] text-[0.72rem] mb-1 font-bold">
+              <label className="bx-label mb-1 block text-[0.72rem]">
                 Father / Husband Name
               </label>
               <input
@@ -292,12 +292,12 @@ export default function ClientsPage() {
                 placeholder="MUHAMMAD ASLAM"
                 value={fatherName}
                 onChange={e => setFatherName(e.target.value.toUpperCase())}
-                className="w-full p-2.5 border-[2px] border-[#0C0C0C] bg-white font-['Space_Grotesk'] uppercase rounded-[4px]"
+                className="bx-input w-full p-2.5 font-['Space_Grotesk'] uppercase"
               />
             </div>
 
             <div>
-              <label className="block font-['DM_Mono',monospace] text-[0.72rem] mb-1 font-bold">
+              <label className="bx-label mb-1 block text-[0.72rem]">
                 Trading As / Business Name *
               </label>
               <input
@@ -306,12 +306,12 @@ export default function ClientsPage() {
                 placeholder="BRANDEX ASSOCIATES"
                 value={tradingAs}
                 onChange={e => setTradingAs(e.target.value.toUpperCase())}
-                className="w-full p-2.5 border-[2px] border-[#0C0C0C] bg-white font-['Space_Grotesk'] uppercase rounded-[4px]"
+                className="bx-input w-full p-2.5 font-['Space_Grotesk'] uppercase"
               />
             </div>
 
             <div>
-              <label className="block font-['DM_Mono',monospace] text-[0.72rem] mb-1 font-bold">
+              <label className="bx-label mb-1 block text-[0.72rem]">
                 CNIC Number (5-7-1)
               </label>
               <input
@@ -320,36 +320,36 @@ export default function ClientsPage() {
                 value={cnic}
                 maxLength={15}
                 onChange={e => setCnic(formatPakistaniCnic(e.target.value))}
-                className="w-full p-2.5 border-[2px] border-[#0C0C0C] bg-white font-['DM_Mono',monospace] rounded-[4px]"
+                className="bx-input w-full p-2.5 font-['DM_Mono',monospace]"
               />
             </div>
 
             <div>
-              <label className="block font-['DM_Mono',monospace] text-[0.72rem] mb-1 font-bold">
+              <label className="bx-label mb-1 block text-[0.72rem]">
                 Default Legal Consultant
               </label>
               <input
                 type="text"
                 value={consultantName}
                 onChange={e => setConsultantName(e.target.value.toUpperCase())}
-                className="w-full p-2.5 border-[2px] border-[#0C0C0C] bg-white font-['Space_Grotesk'] uppercase rounded-[4px]"
+                className="bx-input w-full p-2.5 font-['Space_Grotesk'] uppercase"
               />
             </div>
 
             <div>
-              <label className="block font-['DM_Mono',monospace] text-[0.72rem] mb-1 font-bold">City</label>
+              <label className="bx-label mb-1 block text-[0.72rem]">City</label>
               <input type="text" placeholder="ISLAMABAD" value={clientCity} onChange={e => setClientCity(e.target.value.toUpperCase())}
-                className="w-full p-2.5 border-[2px] border-[#0C0C0C] bg-white font-['Space_Grotesk'] uppercase rounded-[4px]" />
+                className="bx-input w-full p-2.5 font-['Space_Grotesk'] uppercase" />
             </div>
             <div>
-              <label className="block font-['DM_Mono',monospace] text-[0.72rem] mb-1 font-bold">Additional Folder Reference</label>
+              <label className="bx-label mb-1 block text-[0.72rem]">Additional Folder Reference</label>
               <input type="text" placeholder="CA / OPTIONAL" value={clientFolderReference} onChange={e => setClientFolderReference(e.target.value.toUpperCase())}
-                className="w-full p-2.5 border-[2px] border-[#0C0C0C] bg-white font-['Space_Grotesk'] uppercase rounded-[4px]" />
+                className="bx-input w-full p-2.5 font-['Space_Grotesk'] uppercase" />
             </div>
-            <label className="text-sm font-bold">Phone<input type="tel" maxLength={40} value={phone} onChange={event => setPhone(event.target.value)} className="mt-1 w-full rounded border-2 border-[#0C0C0C] bg-white p-2.5" /></label>
-            <label className="text-sm font-bold">Email<input type="email" maxLength={254} value={email} onChange={event => setEmail(event.target.value)} className="mt-1 w-full rounded border-2 border-[#0C0C0C] bg-white p-2.5" /></label>
+            <label className="bx-label block text-[0.72rem]">Phone<input type="tel" maxLength={40} value={phone} onChange={event => setPhone(event.target.value)} className="bx-input mt-1 w-full p-2.5 font-['Space_Grotesk'] text-sm normal-case" /></label>
+            <label className="bx-label block text-[0.72rem]">Email<input type="email" maxLength={254} value={email} onChange={event => setEmail(event.target.value)} className="bx-input mt-1 w-full p-2.5 font-['Space_Grotesk'] text-sm normal-case" /></label>
             <div className="sm:col-span-2">
-              <label className="block font-['DM_Mono',monospace] text-[0.72rem] mb-1 font-bold">
+              <label className="bx-label mb-1 block text-[0.72rem]">
                 Client Registered Address *
               </label>
               <input
@@ -358,7 +358,7 @@ export default function ClientsPage() {
                 placeholder="OFFICE # 4, GIGA MALL ROAD, DHA 2, ISLAMABAD"
                 value={address}
                 onChange={e => setAddress(e.target.value.toUpperCase())}
-                className="w-full p-2.5 border-[2px] border-[#0C0C0C] bg-white font-['Space_Grotesk'] uppercase rounded-[4px]"
+                className="bx-input w-full p-2.5 font-['Space_Grotesk'] uppercase"
               />
             </div>
 
@@ -366,9 +366,9 @@ export default function ClientsPage() {
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full font-['DM_Mono',monospace] text-[0.85rem] font-bold py-3 px-4 bg-[#C94A00] text-white border-[2.5px] border-[#0C0C0C] rounded-[4px] shadow-[3px_3px_0_#0C0C0C] cursor-pointer hover:translate-x-[-1px] hover:translate-y-[-1px] transition-all flex items-center justify-center gap-2"
+                className="bx-btn bx-btn-primary w-full px-4 py-3 text-[0.82rem]"
               >
-                <Plus className="w-4 h-4" />
+                <Plus className="h-4 w-4" />
                 {submitting ? 'Saving...' : 'Save to Directory'}
               </button>
             </div>
@@ -378,76 +378,76 @@ export default function ClientsPage() {
         )}
 
         {/* Clients Table */}
-        <div className="bg-[#FAF6EE] border-[3px] border-[#0C0C0C] shadow-[5px_5px_0_#0C0C0C] p-6 rounded-[6px]">
-          <div className="flex items-center justify-between pb-3 border-b-2 border-[#0C0C0C] mb-4">
-            <h2 className="font-['Bebas_Neue'] text-[1.45rem] tracking-[1px]">Client Directory ({visibleClients.length}/{clients.length})</h2>
-            <div className="font-['DM_Mono',monospace] text-[0.72rem] text-[#0D9970] font-bold">
+        <div className="bx-card p-4 sm:p-6">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b-2 border-[var(--black)] pb-3">
+            <h2 className="bx-display text-[1.45rem]">Client Directory ({visibleClients.length}/{clients.length})</h2>
+            <div className="font-['DM_Mono',monospace] text-[0.72rem] font-bold text-[var(--accent4)]">
               ✓ {dbSource === 'supabase' ? 'Connected to cloud' : 'Local data'}
             </div>
           </div>
 
-          <div className="mb-4 flex flex-wrap justify-end gap-2">
-            <input type="search" aria-label="Search clients" placeholder="Search clients, business, contact…" value={search} onChange={event => setSearch(event.target.value)} className="min-w-60 rounded border-2 border-[#0C0C0C] bg-white p-2 text-sm" />
-            <select aria-label="Filter client prefix" value={prefixFilter} onChange={event => setPrefixFilter(event.target.value)} className="rounded border-2 border-[#0C0C0C] bg-white p-2 text-sm"><option value="">All prefixes</option>{Array.from(new Set(clients.map(client => client.client_prefix).filter(Boolean))).sort().map(prefix => <option key={prefix} value={prefix}>{prefix}</option>)}</select>
-            {(search || prefixFilter) && <button type="button" onClick={() => { setSearch(''); setPrefixFilter(''); }} className="text-sm underline">Clear filters</button>}
+          <div className="mb-4 flex flex-wrap items-center justify-end gap-2">
+            <input type="search" aria-label="Search clients" placeholder="Search clients, business, contact…" value={search} onChange={event => setSearch(event.target.value)} className="bx-input w-full p-2 text-sm sm:w-auto sm:min-w-60 sm:flex-1" />
+            <select aria-label="Filter client prefix" value={prefixFilter} onChange={event => setPrefixFilter(event.target.value)} className="bx-input w-full p-2 text-sm sm:w-auto"><option value="">All prefixes</option>{Array.from(new Set(clients.map(client => client.client_prefix).filter(Boolean))).sort().map(prefix => <option key={prefix} value={prefix}>{prefix}</option>)}</select>
+            {(search || prefixFilter) && <button type="button" onClick={() => { setSearch(''); setPrefixFilter(''); }} className="cursor-pointer text-xs font-bold text-[var(--danger)] underline">Clear filters</button>}
           </div>
           {loading ? (
-            <div className="p-8 text-center font-['DM_Mono',monospace]">Loading client directory...</div>
+            <div className="p-8 text-center font-['DM_Mono',monospace] text-[var(--muted)]">Loading client directory...</div>
           ) : clients.length === 0 ? (
-            <div className="p-8 text-center font-['DM_Mono',monospace] text-[#666]">
+            <div className="p-8 text-center font-['DM_Mono',monospace] text-[var(--muted)]">
               No clients found. Add your first client profile above.
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto border-2 border-[var(--black)]">
               <table className="w-full border-collapse text-[0.85rem]">
                 <thead>
-                  <tr className="bg-[#0C0C0C] text-[#FAF6EE]">
+                  <tr className="border-b-2 border-[var(--black)] bg-[var(--black)] font-['DM_Mono',monospace] text-[var(--panel)] uppercase">
                     <th className="p-2.5 text-left text-xs">{sortHeading('client_prefix', 'Prefix')}</th>
                     <th className="p-2.5 text-left text-xs">{sortHeading('client_code', 'Code')}</th>
                     <th className="p-2.5 text-left text-xs">{sortHeading('client_name', 'Client / S/O')}</th>
                     <th className="p-2.5 text-left text-xs">{sortHeading('trading_as', 'Business / Consultant')}</th>
                     <th className="p-2.5 text-left text-xs">{sortHeading('phone', 'Phone')}</th>
                     <th className="p-2.5 text-left text-xs">{sortHeading('email', 'Email')}</th>
-                    <th className="p-2.5 text-center font-['DM_Mono',monospace] text-[0.7rem]">Actions</th>
+                    <th className="p-2.5 text-center text-[0.7rem]">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {visibleClients.length === 0 && <tr><td colSpan={7} className="p-6 text-center text-sm">No clients match these filters.</td></tr>}
-                  {visibleClients.map(c => (
-                    <tr key={c.id} className="border-b border-[#ddd] hover:bg-[#E8DFC7]">
-                      <td className="p-2.5 font-bold">{c.client_prefix || '—'}</td>
-                      <td className="p-2.5 font-['DM_Mono',monospace] font-bold text-[#C94A00]">
+                  {visibleClients.length === 0 && <tr><td colSpan={7} className="bg-white p-6 text-center text-sm text-[var(--muted)]">No clients match these filters.</td></tr>}
+                  {visibleClients.map((c, idx) => (
+                    <tr key={c.id} className={`border-b border-[var(--black)]/20 transition-colors hover:bg-[var(--bg-alt)] ${idx % 2 === 0 ? 'bg-[var(--panel)]' : 'bg-[var(--bg-alt-subtle)]'}`}>
+                      <td className="p-2.5 font-['DM_Mono',monospace] font-bold">{c.client_prefix || '—'}</td>
+                      <td className="p-2.5 font-['DM_Mono',monospace] font-bold text-[var(--accent)]">
                         {c.client_code || '—'}
                       </td>
                       <td className="p-2.5 font-bold">
                         <div>{c.client_name}</div>
-                        {c.city && <div className="text-xs font-normal text-[#666]">{c.city}</div>}
+                        {c.city && <div className="text-xs font-normal text-[var(--muted)]">{c.city}</div>}
                         {c.father_name && (
-                          <div className="text-[0.7rem] text-[#666] font-normal font-['DM_Mono',monospace]">
+                          <div className="font-['DM_Mono',monospace] text-[0.7rem] font-normal text-[var(--muted)]">
                             S/O: {c.father_name}
                           </div>
                         )}
                       </td>
-                      <td className="p-2.5 font-medium">{c.trading_as || '—'}<div className="text-xs text-[#666]">{c.consultant_name}</div></td>
-                      <td className="p-2.5 text-xs">{c.phone || '—'}</td>
+                      <td className="p-2.5 font-medium">{c.trading_as || '—'}<div className="text-xs text-[var(--muted)]">{c.consultant_name}</div></td>
+                      <td className="p-2.5 font-['DM_Mono',monospace] text-xs">{c.phone || '—'}</td>
                       <td className="p-2.5 text-xs">{c.email || '—'}</td>
                       <td className="p-2.5 text-center">
                         <div className="flex items-center justify-center gap-1.5">
                           <button
                             type="button"
                             onClick={() => handleOpenEdit(c)}
-                            className="p-1.5 text-[#0C0C0C] bg-[#FAF6EE] hover:bg-white border border-[#0C0C0C] rounded shadow-[1px_1px_0_#0C0C0C] cursor-pointer"
+                            className="bx-btn-icon bg-[var(--panel)] p-1.5 text-[var(--black)] hover:bg-white"
                             title="Edit client profile"
                           >
-                            <Pencil className="w-3.5 h-3.5" />
+                            <Pencil className="h-3.5 w-3.5" />
                           </button>
                           <button
                             type="button"
                             onClick={() => handleDeleteClient(c.id, c.client_name)}
-                            className="p-1.5 text-[#C94A00] hover:bg-[#fee2e2] rounded border border-transparent hover:border-[#C94A00] cursor-pointer"
+                            className="bx-btn-icon bg-[var(--panel)] p-1.5 text-[var(--danger)] hover:bg-[var(--danger-soft)]"
                             title="Delete client profile"
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
+                            <Trash2 className="h-3.5 w-3.5" />
                           </button>
                         </div>
                       </td>
@@ -462,130 +462,130 @@ export default function ClientsPage() {
 
       {/* Edit Client Modal */}
       {editingClient && (
-        <div className="fixed inset-0 z-[1200] bg-black/60 flex items-center justify-center p-4">
-          <div className="bg-[#FAF6EE] border-[3.5px] border-[#0C0C0C] shadow-[8px_8px_0_#0C0C0C] rounded-[6px] max-w-lg w-full p-6 relative">
-            <div className="flex items-center justify-between pb-3 border-b-2 border-[#0C0C0C] mb-4">
-              <h3 className="font-['Bebas_Neue'] text-[1.4rem] tracking-[1px] flex items-center gap-2">
-                <Pencil className="w-4 h-4 text-[#C94A00]" />
+        <div className="bx-modal-backdrop fixed inset-0 z-[1200] flex items-center justify-center p-4">
+          <div className="bx-modal relative max-h-[90vh] w-full max-w-lg overflow-y-auto p-5 sm:p-6">
+            <div className="mb-4 flex items-center justify-between border-b-2 border-[var(--black)] pb-3">
+              <h3 className="bx-display flex items-center gap-2 text-[1.4rem]">
+                <Pencil className="h-4 w-4 text-[var(--accent)]" />
                 Edit Client Profile (#{editingClient.client_code})
               </h3>
               <button
                 type="button"
                 onClick={() => setEditingClient(null)}
-                className="p-1 border border-[#0C0C0C] bg-[#E8DFC7] hover:bg-white rounded cursor-pointer"
+                className="bx-btn-icon bg-[var(--bg-alt)] p-1 hover:bg-white"
               >
-                <X className="w-4 h-4" />
+                <X className="h-4 w-4" />
               </button>
             </div>
 
             <form onSubmit={handleSaveEditedClient} className="flex flex-col gap-3 font-['Space_Grotesk'] text-[0.85rem]">
-              <div className="grid gap-3 sm:grid-cols-2"><label>Phone<input type="tel" maxLength={40} value={editFormData.phone || ''} onChange={event => setEditFormData(current => ({ ...current, phone: event.target.value }))} className="mt-1 w-full rounded border-2 bg-white p-2" /></label><label>Email<input type="email" maxLength={254} value={editFormData.email || ''} onChange={event => setEditFormData(current => ({ ...current, email: event.target.value }))} className="mt-1 w-full rounded border-2 bg-white p-2" /></label></div>
-              <div className="rounded border p-3"><p className="mb-2 text-sm font-bold">Google Drive destination</p><DriveFolderPicker clientId={editingClient.id} onError={setErrorMsg} onSaved={() => { setEditingClient(null); void loadClients(); setSuccessMsg('Google Drive destination saved.'); }} />{editingClient.drive_folder_id && <a href={`https://drive.google.com/drive/folders/${encodeURIComponent(editingClient.drive_folder_id)}`} target="_blank" rel="noopener noreferrer" className="mt-2 block text-xs underline">Open saved folder</a>}</div>
-              <div className="grid grid-cols-4 gap-3">
+              <div className="grid gap-3 sm:grid-cols-2"><label className="bx-label text-[0.7rem]">Phone<input type="tel" maxLength={40} value={editFormData.phone || ''} onChange={event => setEditFormData(current => ({ ...current, phone: event.target.value }))} className="bx-input mt-1 w-full p-2 font-['Space_Grotesk'] text-sm normal-case" /></label><label className="bx-label text-[0.7rem]">Email<input type="email" maxLength={254} value={editFormData.email || ''} onChange={event => setEditFormData(current => ({ ...current, email: event.target.value }))} className="bx-input mt-1 w-full p-2 font-['Space_Grotesk'] text-sm normal-case" /></label></div>
+              <div className="rounded-[4px] border-2 border-[var(--black)] bg-white p-3"><p className="bx-label mb-2 text-[0.7rem]">Google Drive destination</p><DriveFolderPicker clientId={editingClient.id} onError={setErrorMsg} onSaved={() => { setEditingClient(null); void loadClients(); setSuccessMsg('Google Drive destination saved.'); }} />{editingClient.drive_folder_id && <a href={`https://drive.google.com/drive/folders/${encodeURIComponent(editingClient.drive_folder_id)}`} target="_blank" rel="noopener noreferrer" className="mt-2 block text-xs font-bold text-[var(--accent4)] underline">Open saved folder</a>}</div>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <div>
-                  <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">Prefix</label>
+                  <label className="bx-label mb-1 block text-[0.7rem]">Prefix</label>
                   <input type="text" list="brandex-edit-prefixes" maxLength={8} value={editFormData.client_prefix || ''}
                     onChange={e => setEditFormData({ ...editFormData, client_prefix: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8) })}
-                    className="w-full p-2 border-2 border-[#0C0C0C] bg-white rounded uppercase font-bold" />
+                    className="bx-input w-full p-2 font-['DM_Mono',monospace] font-bold uppercase" />
                   <datalist id="brandex-edit-prefixes"><option value="A" /><option value="X" /><option value="N" /><option value="B" /></datalist>
                 </div>
                 <div>
-                  <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">Code</label>
+                  <label className="bx-label mb-1 block text-[0.7rem]">Code</label>
                   <input
                     type="text"
                     required
                     value={editFormData.client_code || ''}
                     onChange={e => setEditFormData({ ...editFormData, client_code: e.target.value })}
-                    className="w-full p-2 border-2 border-[#0C0C0C] bg-white rounded uppercase font-bold"
+                    className="bx-input w-full p-2 font-['DM_Mono',monospace] font-bold uppercase"
                   />
                 </div>
                 <div className="col-span-2">
-                  <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">Client Full Name *</label>
+                  <label className="bx-label mb-1 block text-[0.7rem]">Client Full Name *</label>
                   <input
                     type="text"
                     required
                     value={editFormData.client_name || ''}
                     onChange={e => setEditFormData({ ...editFormData, client_name: e.target.value })}
-                    className="w-full p-2 border-2 border-[#0C0C0C] bg-white rounded uppercase font-bold"
+                    className="bx-input w-full p-2 font-bold uppercase"
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">Father&apos;s Name</label>
+                  <label className="bx-label mb-1 block text-[0.7rem]">Father&apos;s Name</label>
                   <input
                     type="text"
                     value={editFormData.father_name || ''}
                     onChange={e => setEditFormData({ ...editFormData, father_name: e.target.value })}
-                    className="w-full p-2 border-2 border-[#0C0C0C] bg-white rounded uppercase"
+                    className="bx-input w-full p-2 uppercase"
                   />
                 </div>
                 <div>
-                  <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">CNIC No</label>
+                  <label className="bx-label mb-1 block text-[0.7rem]">CNIC No</label>
                   <input
                     type="text"
                     placeholder="35202-1234567-1"
                     value={editFormData.cnic || ''}
                     maxLength={15}
                     onChange={e => setEditFormData({ ...editFormData, cnic: formatPakistaniCnic(e.target.value) })}
-                    className="w-full p-2 border-2 border-[#0C0C0C] bg-white rounded"
+                    className="bx-input w-full p-2 font-['DM_Mono',monospace]"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">Trading As / Business</label>
+                <label className="bx-label mb-1 block text-[0.7rem]">Trading As / Business</label>
                 <input
                   type="text"
                   value={editFormData.trading_as || ''}
                   onChange={e => setEditFormData({ ...editFormData, trading_as: e.target.value })}
-                  className="w-full p-2 border-2 border-[#0C0C0C] bg-white rounded uppercase"
+                  className="bx-input w-full p-2 uppercase"
                 />
               </div>
 
               <div>
-                <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">Address</label>
+                <label className="bx-label mb-1 block text-[0.7rem]">Address</label>
                 <textarea
                   rows={2}
                   value={editFormData.address || ''}
                   onChange={e => setEditFormData({ ...editFormData, address: e.target.value })}
-                  className="w-full p-2 border-2 border-[#0C0C0C] bg-white rounded uppercase text-[0.8rem]"
+                  className="bx-input w-full p-2 text-[0.8rem] uppercase"
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">City</label>
-                  <input type="text" value={editFormData.city || ''} onChange={e => setEditFormData({ ...editFormData, city: e.target.value })} className="w-full p-2 border-2 border-[#0C0C0C] bg-white rounded uppercase" />
+                  <label className="bx-label mb-1 block text-[0.7rem]">City</label>
+                  <input type="text" value={editFormData.city || ''} onChange={e => setEditFormData({ ...editFormData, city: e.target.value })} className="bx-input w-full p-2 uppercase" />
                 </div>
                 <div>
-                  <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">Additional Folder Reference</label>
-                  <input type="text" value={editFormData.folder_reference || ''} onChange={e => setEditFormData({ ...editFormData, folder_reference: e.target.value })} className="w-full p-2 border-2 border-[#0C0C0C] bg-white rounded uppercase" />
+                  <label className="bx-label mb-1 block text-[0.7rem]">Additional Folder Reference</label>
+                  <input type="text" value={editFormData.folder_reference || ''} onChange={e => setEditFormData({ ...editFormData, folder_reference: e.target.value })} className="bx-input w-full p-2 uppercase" />
                 </div>
               </div>
               <div>
-                <label className="block font-['DM_Mono',monospace] text-[0.7rem] font-bold mb-1">Assigned Law Firm / Consultant</label>
+                <label className="bx-label mb-1 block text-[0.7rem]">Assigned Law Firm / Consultant</label>
                 <input
                   type="text"
                   value={editFormData.consultant_name || ''}
                   onChange={e => setEditFormData({ ...editFormData, consultant_name: e.target.value })}
-                  className="w-full p-2 border-2 border-[#0C0C0C] bg-white rounded uppercase"
+                  className="bx-input w-full p-2 uppercase"
                 />
               </div>
 
-              <div className="flex justify-end gap-2.5 pt-3 border-t-2 border-[#0C0C0C] mt-2">
+              <div className="mt-2 flex justify-end gap-2.5 border-t-2 border-[var(--black)] pt-3">
                 <button
                   type="button"
                   onClick={() => setEditingClient(null)}
-                  className="font-['DM_Mono',monospace] text-[0.75rem] py-2 px-4 border-2 border-[#0C0C0C] bg-[#E8DFC7] hover:bg-white rounded cursor-pointer"
+                  className="bx-btn bx-btn-secondary px-4 py-2 text-[0.75rem]"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={editSaving}
-                  className="font-['DM_Mono',monospace] text-[0.75rem] font-bold py-2 px-5 border-2 border-[#0C0C0C] bg-[#C94A00] text-white rounded shadow-[2px_2px_0_#0C0C0C] hover:translate-x-[-1px] hover:translate-y-[-1px] cursor-pointer"
+                  className="bx-btn bx-btn-primary px-5 py-2 text-[0.75rem]"
                 >
                   {editSaving ? 'Saving Changes...' : 'Save Client Updates'}
                 </button>
@@ -597,9 +597,9 @@ export default function ClientsPage() {
 
       <Footer />
 
-      {(errorMsg || successMsg) && <div className="fixed bottom-4 right-4 left-4 z-[1300] flex flex-col gap-2 sm:left-auto sm:w-full sm:max-w-md" aria-live="polite">
-        {errorMsg && <div role="alert" className="flex items-start justify-between gap-3 rounded border-2 border-[#991B1B] bg-[#FEE2E2] p-3 text-sm font-semibold text-[#991B1B] shadow-[4px_4px_0_#0C0C0C]"><span className="min-w-0 break-words">{errorMsg}</span><button type="button" aria-label="Dismiss error" onClick={() => setErrorMsg('')} className="shrink-0 rounded border border-[#991B1B] p-1"><X className="h-4 w-4" /></button></div>}
-        {successMsg && <div role="status" className="flex items-start justify-between gap-3 rounded border-2 border-[#0D9970] bg-[#EBF7F2] p-3 text-sm font-semibold text-[#08734F] shadow-[4px_4px_0_#0C0C0C]"><span className="min-w-0 break-words">{successMsg}</span><button type="button" aria-label="Dismiss message" onClick={() => setSuccessMsg('')} className="shrink-0 rounded border border-[#0D9970] p-1"><X className="h-4 w-4" /></button></div>}
+      {(errorMsg || successMsg) && <div className="fixed right-4 bottom-4 left-4 z-[1300] flex flex-col gap-2 sm:left-auto sm:w-full sm:max-w-md" aria-live="polite">
+        {errorMsg && <div role="alert" className="bx-alert-error flex items-start justify-between gap-3 p-3 text-sm font-semibold shadow-[4px_4px_0_#0C0C0C]"><span className="min-w-0 break-words">{errorMsg}</span><button type="button" aria-label="Dismiss error" onClick={() => setErrorMsg('')} className="bx-btn-icon shrink-0 border-[var(--danger)] p-1"><X className="h-4 w-4" /></button></div>}
+        {successMsg && <div role="status" className="bx-alert-success flex items-start justify-between gap-3 p-3 text-sm font-semibold shadow-[4px_4px_0_#0C0C0C]"><span className="min-w-0 break-words">{successMsg}</span><button type="button" aria-label="Dismiss message" onClick={() => setSuccessMsg('')} className="bx-btn-icon shrink-0 border-[var(--accent4)] p-1"><X className="h-4 w-4" /></button></div>}
       </div>}
     </div>
   );

@@ -773,34 +773,33 @@ export default function TrademarkApplicationPage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F0E8D0] text-[#0C0C0C]">
+    <div className="flex min-h-screen flex-col bg-[var(--bg)] text-[var(--black)]">
       <Navbar />
 
-      <div className="max-w-[880px] w-full mx-auto p-4 sm:p-7 pb-16 flex-1">
-        <div className="flex items-center justify-between mb-5 flex-wrap gap-3">
-          <h1 className="font-['Bebas_Neue'] text-[1.9rem] tracking-[1px]">{generationPending ? 'Case Documents' : 'Create Case'}</h1>
-          <div className="flex gap-2.5 flex-wrap">
-            <Link href="/clients" className="font-['DM_Mono',monospace] text-[0.72rem] tracking-[1px] py-2 px-3.5 bg-[#FAF6EE] border-[2.5px] border-[#0C0C0C] rounded-[6px] shadow-[3px_3px_0_#0C0C0C] no-underline text-[#0C0C0C]">
+      <div className="mx-auto w-full max-w-[880px] flex-1 p-4 pb-16 sm:p-7">
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+          <h1 className="bx-display text-[2rem] tracking-[1px]">{generationPending ? 'Case Documents' : 'Create Case'}</h1>
+          <div className="flex flex-wrap gap-2.5">
+            <Link href="/clients" className="bx-btn bx-btn-panel px-3.5 py-2 text-[0.72rem] no-underline">
               Manage Clients
             </Link>
-            <Link href="/records" className="font-['DM_Mono',monospace] text-[0.72rem] tracking-[1px] py-2 px-3.5 bg-[#FAF6EE] border-[2.5px] border-[#0C0C0C] rounded-[6px] shadow-[3px_3px_0_#0C0C0C] no-underline text-[#0C0C0C]">
+            <Link href="/records" className="bx-btn bx-btn-panel px-3.5 py-2 text-[0.72rem] no-underline">
               Record View &amp; Timeline
             </Link>
-            <Link href="/" className="font-['DM_Mono',monospace] text-[0.72rem] tracking-[1px] py-2 px-3.5 bg-[#FAF6EE] border-[2.5px] border-[#0C0C0C] rounded-[6px] shadow-[3px_3px_0_#0C0C0C] no-underline text-[#0C0C0C]">
+            <Link href="/" className="bx-btn bx-btn-panel px-3.5 py-2 text-[0.72rem] no-underline">
               ← Back to CMS
             </Link>
           </div>
         </div>
 
         {/* Category Tabs */}
-        <div className="flex flex-wrap gap-2 mb-6">
+        <div className="mb-6 flex flex-wrap gap-2.5">
           {CATEGORIES.map(cat => (
             <button
               key={cat.id}
               type="button"
               onClick={() => setSelectedCategory(cat.id)}
-              className={`font-['DM_Mono',monospace] text-[0.75rem] font-bold tracking-[1px] py-2.5 px-4 border-[2.5px] border-[#0C0C0C] rounded-[6px] shadow-[3px_3px_0_#0C0C0C] cursor-pointer uppercase ${selectedCategory === cat.id ? 'bg-[#C94A00] text-white' : 'bg-[#FAF6EE] text-[#0C0C0C]'
-                }`}
+              className={`bx-btn px-4 py-2.5 text-[0.75rem] ${selectedCategory === cat.id ? 'bx-btn-primary' : 'bx-btn-panel'}`}
             >
               {cat.name} {cat.placeholder ? '(Soon)' : ''}
             </button>
@@ -808,37 +807,37 @@ export default function TrademarkApplicationPage() {
         </div>
 
         {retryForm === 'loading' ? (
-          <p role="status">Loading case form…</p>
+          <p role="status" className="font-['DM_Mono',monospace] text-sm text-[var(--muted)]">Loading case form…</p>
         ) : retryForm === 'unavailable' ? (
-          <button type="button" onClick={() => window.location.reload()} className="rounded border-2 px-4 py-2 font-bold">
+          <button type="button" onClick={() => window.location.reload()} className="bx-btn bx-btn-secondary px-4 py-2 text-xs">
             Reload saved case
           </button>
         ) : selectedCategory !== 'INITIAL' ? (
-          <div className="bg-[#FAF6EE] border-[3px] border-[#0C0C0C] shadow-[5px_5px_0_#0C0C0C] p-8 text-center rounded-[6px]">
-            <h2 className="font-['Bebas_Neue'] text-[1.8rem] mb-2">{CATEGORIES.find(c => c.id === selectedCategory)?.name} Module</h2>
-            <p className="font-['DM_Mono',monospace] text-[0.85rem] text-[#666]">This module template is currently under development. Switch to Initial Trademark to use the active generator.</p>
+          <div className="bx-card p-8 text-center">
+            <h2 className="bx-display mb-2 text-[1.8rem]">{CATEGORIES.find(c => c.id === selectedCategory)?.name} Module</h2>
+            <p className="font-['DM_Mono',monospace] text-[0.85rem] text-[var(--muted)]">This module template is currently under development. Switch to Initial Trademark to use the active generator.</p>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="flex flex-col gap-5">
             {/* Card 0: Select Client Profile & Auto-Fetch Case Details */}
-            <div className="bg-[#FAF6EE] border-[3px] border-[#0C0C0C] shadow-[5px_5px_0_#0C0C0C] p-5 rounded-[6px]">
-              <div className="flex items-center justify-between mb-3 pb-2 border-b-2 border-[#0C0C0C] flex-wrap gap-2">
-                <div className="font-['Bebas_Neue'] text-[1.2rem] tracking-[1px] flex items-center gap-2">
+            <div className="bx-card p-5">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b-2 border-[var(--black)] pb-2">
+                <div className="bx-display flex items-center gap-2 text-[1.25rem]">
                   <span>⚡ Select Client Profile &amp; Auto-Fetch Case Details</span>
                 </div>
                 <Link
                   href="/clients"
-                  className="font-['DM_Mono',monospace] text-[0.7rem] font-bold text-[#C94A00] hover:underline"
+                  className="font-['DM_Mono',monospace] text-[0.72rem] font-bold text-[var(--accent)] hover:underline"
                 >
                   + Add New Client to Directory →
                 </Link>
               </div>
-              <div className="flex gap-3 items-center flex-wrap sm:flex-nowrap">
+              <div className="flex flex-wrap items-center gap-3 sm:flex-nowrap">
                 <select
                   value={selectedClientId}
                   onChange={e => handleClientSelect(e.target.value)}
                   disabled={clientsLoading || !!clientsLoadError}
-                  className="flex-1 p-2.5 border-[2.5px] border-[#0C0C0C] bg-white font-['Space_Grotesk'] text-[0.9rem] uppercase rounded-[4px] cursor-pointer"
+                  className="bx-input flex-1 cursor-pointer p-2.5 font-['Space_Grotesk'] text-[0.9rem] uppercase"
                 >
                   <option value="">{clientsLoading ? 'Loading client profiles…' : clientsLoadError ? 'Client profiles unavailable' : '-- SELECT CLIENT TO AUTO-FETCH DETAILS --'}</option>
                   {savedClients.map(c => (
@@ -849,7 +848,7 @@ export default function TrademarkApplicationPage() {
                 </select>
                 {clientsLoadError && (
                   <div className="flex items-center gap-2" role="alert">
-                    <p className="text-xs font-semibold text-red-700">{clientsLoadError}</p>
+                    <p className="text-xs font-semibold text-[var(--danger)]">{clientsLoadError}</p>
                     <button
                       type="button"
                       onClick={() => {
@@ -857,7 +856,7 @@ export default function TrademarkApplicationPage() {
                         setClientsLoadError('');
                         setClientsReload(current => current + 1);
                       }}
-                      className="text-xs font-bold underline whitespace-nowrap"
+                      className="cursor-pointer whitespace-nowrap text-xs font-bold underline"
                     >
                       Retry client list
                     </button>
@@ -867,7 +866,7 @@ export default function TrademarkApplicationPage() {
                   <button
                     type="button"
                     onClick={() => handleClientSelect(selectedClientId)}
-                    className="font-['DM_Mono',monospace] text-[0.75rem] font-bold py-2.5 px-4 bg-[#0D9970] text-white border-[2.5px] border-[#0C0C0C] rounded-[4px] shadow-[3px_3px_0_#0C0C0C] cursor-pointer whitespace-nowrap"
+                    className="bx-btn bx-btn-teal whitespace-nowrap px-4 py-2.5 text-[0.75rem]"
                   >
                     ✓ Re-fetch Client Data
                   </button>
@@ -876,14 +875,14 @@ export default function TrademarkApplicationPage() {
             </div>
 
             {/* Card 1: Case References */}
-            <div className="bg-[#FAF6EE] border-[3px] border-[#0C0C0C] shadow-[5px_5px_0_#0C0C0C] p-5 rounded-[6px]">
-              <div className="font-['Bebas_Neue'] text-[1.2rem] tracking-[1px] mb-4 pb-2 border-b-2 border-[#0C0C0C]">
+            <div className="bx-card p-5">
+              <div className="bx-display mb-4 border-b-2 border-[var(--black)] pb-2 text-[1.25rem]">
                 Case Reference &amp; Menu
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                 <div>
-                  <label className="block font-['DM_Mono',monospace] text-[0.75rem] mb-1 font-bold">
-                    Selection Menu <span className="text-[#C94A00]">*</span>
+                  <label className="bx-label mb-1 block text-[0.75rem]">
+                    Selection Menu <span className="text-[var(--accent)]">*</span>
                   </label>
                   <select
                     required
@@ -892,7 +891,7 @@ export default function TrademarkApplicationPage() {
                     onChange={e => {
                       handleSeriesChange(e.target.value);
                     }}
-                    className="w-full p-2.5 border-[2.5px] border-[#0C0C0C] bg-[#FAF6EE] font-['Space_Grotesk'] text-[0.9rem] uppercase rounded-[4px] font-bold disabled:opacity-60"
+                    className="bx-input w-full p-2.5 font-['Space_Grotesk'] text-[0.9rem] font-bold uppercase"
                   >
                     {seriesLoading && <option value={selectionMenu}>Loading shared series…</option>}
                     {!seriesLoading && seriesOptions.filter(item => item.is_active || (generationPending && item.series_code === selectionMenu)).map(item => (
@@ -901,7 +900,7 @@ export default function TrademarkApplicationPage() {
                   </select>
                   {seriesLoadError && (
                     <div className="mt-1 flex flex-wrap items-center gap-2">
-                      <p role="alert" className="text-xs font-semibold text-red-700">{seriesLoadError}</p>
+                      <p role="alert" className="text-xs font-semibold text-[var(--danger)]">{seriesLoadError}</p>
                       <button
                         type="button"
                         onClick={() => {
@@ -911,7 +910,7 @@ export default function TrademarkApplicationPage() {
                           setStatusType('');
                           setSeriesReload(current => current + 1);
                         }}
-                        className="text-xs font-bold underline"
+                        className="cursor-pointer text-xs font-bold underline"
                       >
                         Retry shared series
                       </button>
@@ -919,8 +918,8 @@ export default function TrademarkApplicationPage() {
                   )}
                 </div>
                 <div>
-                  <label className="block font-['DM_Mono',monospace] text-[0.75rem] mb-1 font-bold">
-                    Client Code (3 Digits) <span className="text-[#C94A00]">*</span>
+                  <label className="bx-label mb-1 block text-[0.75rem]">
+                    Client Code (3 Digits) <span className="text-[var(--accent)]">*</span>
                   </label>
                   <input
                     type="text"
@@ -943,12 +942,12 @@ export default function TrademarkApplicationPage() {
                         }
                       }
                     }}
-                    className="w-full p-2.5 border-[2.5px] border-[#0C0C0C] bg-[#FAF6EE] font-['Space_Grotesk'] text-[0.9rem] uppercase rounded-[4px]"
+                    className="bx-input w-full p-2.5 font-['DM_Mono',monospace] text-[0.9rem] font-bold uppercase"
                   />
                 </div>
                 <div>
-                  <label className="block font-['DM_Mono',monospace] text-[0.75rem] mb-1 font-bold">
-                    Case No (Auto 3 Digits) <span className="text-[#C94A00]">*</span>
+                  <label className="bx-label mb-1 block text-[0.75rem]">
+                    Case No (Auto 3 Digits) <span className="text-[var(--accent)]">*</span>
                   </label>
                   <input
                     type="text"
@@ -958,26 +957,26 @@ export default function TrademarkApplicationPage() {
                     value={caseNo}
                     disabled={numberingLoading}
                     onChange={e => setCaseNo(e.target.value.replace(/\D/g, '').slice(0, 3))}
-                    className="w-full p-2.5 border-[2.5px] border-[#0C0C0C] bg-[#E8DFC7] font-['Space_Grotesk'] text-[0.9rem] uppercase rounded-[4px] font-bold"
+                    className="bx-input w-full bg-[var(--bg-alt)] p-2.5 font-['DM_Mono',monospace] text-[0.9rem] font-bold uppercase"
                   />
-                  {numberingLoading && <p role="status" className="mt-1 text-xs">Checking the next case number…</p>}
-                  {numberingError && <p role="alert" className="mt-1 text-xs text-red-700">{numberingError}</p>}
+                  {numberingLoading && <p role="status" className="mt-1 text-xs text-[var(--muted)]">Checking the next case number…</p>}
+                  {numberingError && <p role="alert" className="mt-1 text-xs text-[var(--danger)]">{numberingError}</p>}
                 </div>
               </div>
-              <div className="mt-3 text-sm font-['DM_Mono',monospace] text-[#0C0C0C]">
-                Case Reference Preview: <strong className="text-[#C94A00]">{formatCaseReference(selectionMenu, clientCode, caseNo) || '—'}</strong>
+              <div className="mt-3 font-['DM_Mono',monospace] text-sm text-[var(--black)]">
+                Case Reference Preview: <strong className="text-[var(--accent)]">{formatCaseReference(selectionMenu, clientCode, caseNo) || '—'}</strong>
               </div>
             </div>
 
             {/* Card 2: Case Information */}
-            <div className="bg-[#FAF6EE] border-[3px] border-[#0C0C0C] shadow-[5px_5px_0_#0C0C0C] p-5 rounded-[6px]">
-              <div className="font-['Bebas_Neue'] text-[1.2rem] tracking-[1px] mb-4 pb-2 border-b-[2px] border-[#0C0C0C]">
+            <div className="bx-card p-5">
+              <div className="bx-display mb-4 border-b-2 border-[var(--black)] pb-2 text-[1.25rem]">
                 Case Information &amp; Trademark Acknowledgment
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
-                  <label className="block font-['DM_Mono',monospace] text-[0.75rem] mb-1 font-bold">
-                    Case / Mark Name <span className="text-[#C94A00]">*</span>
+                  <label className="bx-label mb-1 block text-[0.75rem]">
+                    Case / Mark Name <span className="text-[var(--accent)]">*</span>
                   </label>
                   <input
                     type="text"
@@ -985,30 +984,30 @@ export default function TrademarkApplicationPage() {
                     placeholder="HUSNA BEAUTY SOAP"
                     value={folder}
                     onChange={e => setFolder(e.target.value.toUpperCase())}
-                    className="w-full p-2.5 border-[2.5px] border-[#0C0C0C] bg-[#FAF6EE] font-['Space_Grotesk'] text-[0.9rem] uppercase rounded-[4px]"
+                    className="bx-input w-full p-2.5 font-['Space_Grotesk'] text-[0.9rem] uppercase"
                   />
                 </div>
                 <div>
-                  <label className="block font-['DM_Mono',monospace] text-[0.75rem] mb-1 font-bold">
-                    Trademark No <span className="text-[0.65rem] opacity-70">(Acknowledgment stage - optional)</span>
+                  <label className="bx-label mb-1 block text-[0.75rem]">
+                    Trademark No <span className="text-[0.65rem] text-[var(--muted)] normal-case">(Acknowledgment stage - optional)</span>
                   </label>
                   <input
                     type="text"
                     placeholder="E.G. 123456 (OPTIONAL)"
                     value={tm}
                     onChange={e => setTm(e.target.value.toUpperCase())}
-                    className="w-full p-2.5 border-[2.5px] border-[#0C0C0C] bg-[#FAF6EE] font-['Space_Grotesk'] text-[0.9rem] uppercase rounded-[4px]"
+                    className="bx-input w-full p-2.5 font-['DM_Mono',monospace] text-[0.9rem] uppercase"
                   />
                 </div>
                 <div>
-                  <label className="block font-['DM_Mono',monospace] text-[0.75rem] mb-1 font-bold">
-                    Class <span className="text-[#C94A00]">*</span>
+                  <label className="bx-label mb-1 block text-[0.75rem]">
+                    Class <span className="text-[var(--accent)]">*</span>
                   </label>
                   <select
                     required
                     value={classNo}
                     onChange={e => onClassChange(e.target.value)}
-                    className="w-full p-2.5 border-[2.5px] border-[#0C0C0C] bg-[#FAF6EE] font-['Space_Grotesk'] text-[0.9rem] uppercase rounded-[4px] cursor-pointer"
+                    className="bx-input w-full cursor-pointer p-2.5 font-['DM_Mono',monospace] text-[0.9rem] font-bold uppercase"
                   >
                     <option value="">-- SELECT CLASS (1–45) --</option>
                     {classList.map(c => (
@@ -1019,15 +1018,15 @@ export default function TrademarkApplicationPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block font-['DM_Mono',monospace] text-[0.75rem] mb-1 font-bold">
-                    Workflow Status <span className="text-[#C94A00]">*</span>
+                  <label className="bx-label mb-1 block text-[0.75rem]">
+                    Workflow Status <span className="text-[var(--accent)]">*</span>
                   </label>
                   <select
                     required
                     value={status}
                     disabled={generationPending}
                     onChange={e => setStatus(e.target.value)}
-                    className="w-full p-2.5 border-[2.5px] border-[#0C0C0C] bg-[#FAF6EE] font-['Space_Grotesk'] text-[0.9rem] uppercase rounded-[4px] cursor-pointer"
+                    className="bx-input w-full cursor-pointer p-2.5 font-['DM_Mono',monospace] text-[0.9rem] font-bold uppercase"
                   >
                     {(generationPending ? [status] : WORKFLOW_STATUSES).map(s => (
                       <option key={s} value={s}>{s}</option>
@@ -1035,22 +1034,22 @@ export default function TrademarkApplicationPage() {
                   </select>
                 </div>
                 <div className="sm:col-span-2">
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="font-['DM_Mono',monospace] text-[0.75rem] font-bold">
+                  <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                    <label className="bx-label text-[0.75rem]">
                       Class Description / Specification of Services
                     </label>
                     <div className="flex gap-2">
                       <button
                         type="button"
                         onClick={() => setClassDescEditable(!classDescEditable)}
-                        className="font-['DM_Mono',monospace] text-[0.65rem] border border-[#0C0C0C] px-2 py-0.5 bg-[#E8DFC7] cursor-pointer"
+                        className="bx-btn-icon bg-[var(--bg-alt)] px-2 py-0.5 font-['DM_Mono',monospace] text-[0.65rem] font-bold uppercase hover:bg-white"
                       >
                         ✏️ {classDescEditable ? 'Lock' : 'Edit'}
                       </button>
                       <button
                         type="button"
                         onClick={handleRemoveClassDesc}
-                        className="font-['DM_Mono',monospace] text-[0.65rem] border border-[#0C0C0C] px-2 py-0.5 bg-[#fee2e2] text-[#991b1b] cursor-pointer"
+                        className="bx-btn-icon bg-[var(--danger-soft)] px-2 py-0.5 font-['DM_Mono',monospace] text-[0.65rem] font-bold text-[var(--danger)] uppercase"
                       >
                         🗑️ Clear
                       </button>
@@ -1062,18 +1061,18 @@ export default function TrademarkApplicationPage() {
                     value={classDesc}
                     onChange={e => setClassDesc(e.target.value.toUpperCase())}
                     placeholder="SELECT A CLASS ABOVE OR TYPE MANUALLY"
-                    className="w-full p-2.5 border-[2.5px] border-[#0C0C0C] bg-[#FAF6EE] font-['Space_Grotesk'] text-[0.85rem] uppercase rounded-[4px]"
+                    className="bx-input w-full p-2.5 font-['Space_Grotesk'] text-[0.85rem] uppercase"
                   />
                 </div>
                 <div className="sm:col-span-2">
-                  <label className="block font-['DM_Mono',monospace] text-[0.75rem] mb-1 font-bold">
-                    Application Type <span className="text-[#C94A00]">*</span>
+                  <label className="bx-label mb-1 block text-[0.75rem]">
+                    Application Type <span className="text-[var(--accent)]">*</span>
                   </label>
                   <select
                     required
                     value={appType}
                     onChange={e => setAppType(e.target.value)}
-                    className="w-full p-2.5 border-[2.5px] border-[#0C0C0C] bg-[#FAF6EE] font-['Space_Grotesk'] text-[0.9rem] uppercase rounded-[4px] cursor-pointer"
+                    className="bx-input w-full cursor-pointer p-2.5 font-['Space_Grotesk'] text-[0.9rem] uppercase"
                   >
                     <option value="SOLE PROPRIETOR">SOLE PROPRIETOR</option>
                     <option value="PARTNERS">PARTNERS</option>
@@ -1084,45 +1083,45 @@ export default function TrademarkApplicationPage() {
             </div>
 
             {/* Card 3: Applicant Details */}
-            <div className="bg-[#FAF6EE] border-[3px] border-[#0C0C0C] shadow-[5px_5px_0_#0C0C0C] p-5 rounded-[6px]">
-              <div className="font-['Bebas_Neue'] text-[1.2rem] tracking-[1px] mb-4 pb-2 border-b-[2px] border-[#0C0C0C]">
+            <div className="bx-card p-5">
+              <div className="bx-display mb-4 border-b-2 border-[var(--black)] pb-2 text-[1.25rem]">
                 Applicant Details
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div className="sm:col-span-2">
-                  <label className="block font-['DM_Mono',monospace] text-[0.75rem] mb-1 font-bold">
-                    Applicant Name <span className="text-[#C94A00]">*</span>
+                  <label className="bx-label mb-1 block text-[0.75rem]">
+                    Applicant Name <span className="text-[var(--accent)]">*</span>
                   </label>
                   <input
                     type="text"
                     required
                     value={appName}
                     onChange={e => setAppName(e.target.value.toUpperCase())}
-                    className="w-full p-2.5 border-[2.5px] border-[#0C0C0C] bg-[#FAF6EE] font-['Space_Grotesk'] text-[0.9rem] uppercase rounded-[4px]"
+                    className="bx-input w-full p-2.5 font-['Space_Grotesk'] text-[0.9rem] uppercase"
                   />
                 </div>
                 <div>
-                  <label className="block font-['DM_Mono',monospace] text-[0.75rem] mb-1 font-bold">Fathers Name</label>
+                  <label className="bx-label mb-1 block text-[0.75rem]">Fathers Name</label>
                   <input
                     type="text"
                     value={appSo}
                     onChange={e => setAppSo(e.target.value.toUpperCase())}
-                    className="w-full p-2.5 border-[2.5px] border-[#0C0C0C] bg-[#FAF6EE] font-['Space_Grotesk'] text-[0.9rem] uppercase rounded-[4px]"
+                    className="bx-input w-full p-2.5 font-['Space_Grotesk'] text-[0.9rem] uppercase"
                   />
                 </div>
                 <div>
-                  <label className="block font-['DM_Mono',monospace] text-[0.75rem] mb-1 font-bold">CNIC No</label>
+                  <label className="bx-label mb-1 block text-[0.75rem]">CNIC No</label>
                   <input
                     type="text"
                     placeholder="37405-1234567-9"
                     value={appCnic}
                     onChange={handleCnicInput}
-                    className="w-full p-2.5 border-[2.5px] border-[#0C0C0C] bg-[#FAF6EE] font-['Space_Grotesk'] text-[0.9rem] uppercase rounded-[4px]"
+                    className="bx-input w-full p-2.5 font-['DM_Mono',monospace] text-[0.9rem]"
                   />
                 </div>
                 <div>
-                  <label className="block font-['DM_Mono',monospace] text-[0.75rem] mb-1 font-bold">
-                    E-Stamp Issue Date <span className="text-[#C94A00]">*</span>
+                  <label className="bx-label mb-1 block text-[0.75rem]">
+                    E-Stamp Issue Date <span className="text-[var(--accent)]">*</span>
                   </label>
                   <input
                     type="datetime-local"
@@ -1130,49 +1129,49 @@ export default function TrademarkApplicationPage() {
                     value={issueDate}
                     onChange={handleIssueDateChange}
                     suppressHydrationWarning
-                    className="w-full p-2.5 border-[2.5px] border-[#0C0C0C] bg-[#FAF6EE] font-['Space_Grotesk'] text-[0.9rem] uppercase rounded-[4px]"
+                    className="bx-input w-full p-2.5 font-['DM_Mono',monospace] text-[0.9rem]"
                   />
                 </div>
                 <div>
-                  <label className="block font-['DM_Mono',monospace] text-[0.75rem] mb-1 font-bold">
-                    E-Stamp Expiry Date <span className="text-[0.65rem] opacity-70">(auto = issue +7 days)</span>
+                  <label className="bx-label mb-1 block text-[0.75rem]">
+                    E-Stamp Expiry Date <span className="text-[0.65rem] text-[var(--muted)] normal-case">(auto = issue +7 days)</span>
                   </label>
                   <input
                     type="text"
                     readOnly
                     value={expiryDate}
                     suppressHydrationWarning
-                    className="w-full p-2.5 border-[2.5px] border-[#0C0C0C] bg-[#E8DFC7] font-['Space_Grotesk'] text-[0.9rem] uppercase rounded-[4px]"
+                    className="bx-input w-full p-2.5 font-['DM_Mono',monospace] text-[0.9rem] uppercase"
                   />
                 </div>
                 <div>
-                  <label htmlFor="application-filing-date" className="block text-xs mb-1 font-bold">Application Filing Date (optional)</label>
-                  <input id="application-filing-date" type="date" value={filingDate} onChange={event => setFilingDate(event.target.value)} className="w-full p-2.5 border-2 border-[#0C0C0C] bg-[#FAF6EE] rounded" />
+                  <label htmlFor="application-filing-date" className="bx-label mb-1 block text-[0.75rem]">Application Filing Date <span className="text-[0.65rem] text-[var(--muted)] normal-case">(optional)</span></label>
+                  <input id="application-filing-date" type="date" value={filingDate} onChange={event => setFilingDate(event.target.value)} className="bx-input w-full p-2.5 font-['DM_Mono',monospace] text-[0.9rem]" />
                 </div>
                 <div className="sm:col-span-2">
-                  <label className="block font-['DM_Mono',monospace] text-[0.75rem] mb-1 font-bold">
-                    Business Name / Trading As <span className="text-[#C94A00]">*</span>
+                  <label className="bx-label mb-1 block text-[0.75rem]">
+                    Business Name / Trading As <span className="text-[var(--accent)]">*</span>
                   </label>
                   <input
                     type="text"
                     required
                     value={appTrade}
                     onChange={e => setAppTrade(e.target.value.toUpperCase())}
-                    className="w-full p-2.5 border-[2.5px] border-[#0C0C0C] bg-[#FAF6EE] font-['Space_Grotesk'] text-[0.9rem] uppercase rounded-[4px]"
+                    className="bx-input w-full p-2.5 font-['Space_Grotesk'] text-[0.9rem] uppercase"
                   />
                 </div>
                 <div className="sm:col-span-2">
-                  <label className="block font-['DM_Mono',monospace] text-[0.75rem] mb-1 font-bold">Applicant Address</label>
+                  <label className="bx-label mb-1 block text-[0.75rem]">Applicant Address</label>
                   <textarea
                     rows={2}
                     value={appAdd}
                     onChange={e => setAppAdd(e.target.value.toUpperCase())}
-                    className="w-full p-2.5 border-[2.5px] border-[#0C0C0C] bg-[#FAF6EE] font-['Space_Grotesk'] text-[0.85rem] uppercase rounded-[4px]"
+                    className="bx-input w-full p-2.5 font-['Space_Grotesk'] text-[0.85rem] uppercase"
                   />
                 </div>
                 <div>
-                  <label className="block font-['DM_Mono',monospace] text-[0.75rem] mb-1 font-bold">
-                    USING Year / Since <span className="text-[#C94A00]">*</span>
+                  <label className="bx-label mb-1 block text-[0.75rem]">
+                    USING Year / Since <span className="text-[var(--accent)]">*</span>
                   </label>
                   <input
                     type="text"
@@ -1180,7 +1179,7 @@ export default function TrademarkApplicationPage() {
                     list="yearList"
                     value={year}
                     onChange={e => setYear(e.target.value)}
-                    className="w-full p-2.5 border-[2.5px] border-[#0C0C0C] bg-[#FAF6EE] font-['Space_Grotesk'] text-[0.9rem] uppercase rounded-[4px]"
+                    className="bx-input w-full p-2.5 font-['DM_Mono',monospace] text-[0.9rem]"
                   />
                   <datalist id="yearList">
                     <option value="2020" />
@@ -1198,20 +1197,20 @@ export default function TrademarkApplicationPage() {
             </div>
 
             {/* Card 4: Law Firm / Consultant & Dispatch Tracking */}
-            <div className="bg-[#FAF6EE] border-[3px] border-[#0C0C0C] shadow-[5px_5px_0_#0C0C0C] p-5 rounded-[6px]">
-              <div className="font-['Bebas_Neue'] text-[1.2rem] tracking-[1px] mb-4 pb-2 border-b-[2px] border-[#0C0C0C]">
+            <div className="bx-card p-5">
+              <div className="bx-display mb-4 border-b-2 border-[var(--black)] pb-2 text-[1.25rem]">
                 Law Firm / Consultant &amp; Dispatch Tracking
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="font-['DM_Mono',monospace] text-[0.75rem] font-bold">
-                      Law Firm Name <span className="text-[#C94A00]">*</span>
+                  <div className="mb-1 flex items-center justify-between gap-2">
+                    <label className="bx-label text-[0.75rem]">
+                      Law Firm Name <span className="text-[var(--accent)]">*</span>
                     </label>
                     <button
                       type="button"
                       onClick={() => setConEditable(!conEditable)}
-                      className="font-['DM_Mono',monospace] text-[0.65rem] border border-[#0C0C0C] px-2 py-0.5 bg-[#E8DFC7] cursor-pointer"
+                      className="bx-btn-icon bg-[var(--bg-alt)] px-2 py-0.5 font-['DM_Mono',monospace] text-[0.65rem] font-bold uppercase hover:bg-white"
                     >
                       ✏️ {conEditable ? 'Lock' : 'Edit'}
                     </button>
@@ -1221,21 +1220,21 @@ export default function TrademarkApplicationPage() {
                     readOnly={!conEditable}
                     value={conName}
                     onChange={e => setConName(e.target.value.toUpperCase())}
-                    className="w-full p-2.5 border-[2.5px] border-[#0C0C0C] bg-[#FAF6EE] font-['Space_Grotesk'] text-[0.9rem] uppercase rounded-[4px]"
+                    className="bx-input w-full p-2.5 font-['Space_Grotesk'] text-[0.9rem] uppercase"
                   />
                 </div>
                 <div>
-                  <label className="block font-['DM_Mono',monospace] text-[0.75rem] mb-1 font-bold">Law Firm Address</label>
+                  <label className="bx-label mb-1 block text-[0.75rem]">Law Firm Address</label>
                   <input
                     type="text"
                     readOnly={!conEditable}
                     value={conAdd}
                     onChange={e => setConAdd(e.target.value.toUpperCase())}
-                    className="w-full p-2.5 border-[2.5px] border-[#0C0C0C] bg-[#FAF6EE] font-['Space_Grotesk'] text-[0.9rem] uppercase rounded-[4px]"
+                    className="bx-input w-full p-2.5 font-['Space_Grotesk'] text-[0.9rem] uppercase"
                   />
                 </div>
                 <div className="sm:col-span-2">
-                  <label className="block font-['DM_Mono',monospace] text-[0.75rem] mb-1 font-bold">
+                  <label className="bx-label mb-1 block text-[0.75rem]">
                     Dispatch Tracking ID
                   </label>
                   <input
@@ -1243,23 +1242,23 @@ export default function TrademarkApplicationPage() {
                     placeholder="E.G. TCS-TRK-982341"
                     value={trackingId}
                     onChange={e => setTrackingId(e.target.value.toUpperCase())}
-                    className="w-full p-2.5 border-[2.5px] border-[#0C0C0C] bg-[#FAF6EE] font-['Space_Grotesk'] text-[0.9rem] uppercase rounded-[4px]"
+                    className="bx-input w-full p-2.5 font-['DM_Mono',monospace] text-[0.9rem] uppercase"
                   />
                 </div>
               </div>
             </div>
 
             {/* Card 5: Trademark Image & Multiple Document Uploads */}
-            <div className="bg-[#FAF6EE] border-[3px] border-[#0C0C0C] shadow-[5px_5px_0_#0C0C0C] p-5 rounded-[6px]">
-              <div className="font-['Bebas_Neue'] text-[1.2rem] tracking-[1px] mb-4 pb-2 border-b-[2px] border-[#0C0C0C]">
+            <div className="bx-card p-5">
+              <div className="bx-display mb-4 border-b-2 border-[var(--black)] pb-2 text-[1.25rem]">
                 Trademark Logo &amp; Supporting Documents (PDFs, Scans)
               </div>
               <div
                 onClick={() => fileInputRef.current?.click()}
-                className="border-2 border-dashed border-[#0C0C0C] p-6 text-center bg-[#E8DFC7] cursor-pointer hover:bg-[#dfd7bf] transition-colors rounded-[4px] mb-4"
+                className="mb-4 cursor-pointer rounded-[4px] border-2 border-dashed border-[var(--black)] bg-[var(--bg-alt)] p-6 text-center transition-colors hover:bg-[var(--bg)]"
               >
                 <p className="font-['DM_Mono',monospace] text-[0.85rem] font-bold">Click or Drag &amp; Drop Logo Image Here</p>
-                <p className="font-['DM_Mono',monospace] text-[0.65rem] text-[#666] mt-1">PNG or JPEG · Maximum 2 MB</p>
+                <p className="mt-1 font-['DM_Mono',monospace] text-[0.68rem] text-[var(--muted)]">PNG or JPEG · Maximum 2 MB</p>
                 <input
                   type="file"
                   ref={fileInputRef}
@@ -1273,18 +1272,18 @@ export default function TrademarkApplicationPage() {
                     alt="Preview"
                     width={128}
                     height={128}
-                    className="mt-3 max-h-32 mx-auto border-2 border-[#0C0C0C] bg-white object-contain"
+                    className="mx-auto mt-3 max-h-32 border-2 border-[var(--black)] bg-white object-contain"
                     referrerPolicy="no-referrer"
                     unoptimized
                   />
                 )}
               </div>
 
-              {previewSrc && <button type="button" onClick={() => { setSelectedFile(null); setRetryImageData(''); setPreviewSrc(null); setLogoRemoved(true); setNoImg(''); }} className="mb-3 text-xs font-bold underline">Remove logo from this case</button>}
+              {previewSrc && <button type="button" onClick={() => { setSelectedFile(null); setRetryImageData(''); setPreviewSrc(null); setLogoRemoved(true); setNoImg(''); }} className="mb-3 cursor-pointer text-xs font-bold text-[var(--danger)] underline">Remove logo from this case</button>}
 
               {/* Multiple Document Upload */}
-              <div className="p-4 border-2 border-[#0C0C0C] bg-white rounded-[4px] mb-4">
-                <label className="block font-['DM_Mono',monospace] text-[0.75rem] mb-2 font-bold">
+              <div className="mb-4 rounded-[4px] border-2 border-[var(--black)] bg-white p-4">
+                <label className="bx-label mb-2 block text-[0.75rem]">
                   Attach Additional Documents (PDFs, scans, XLS/XLSX spreadsheets)
                 </label>
                 <input
@@ -1293,10 +1292,10 @@ export default function TrademarkApplicationPage() {
                   accept={CASE_ATTACHMENT_ACCEPT}
                   ref={multiFileInputRef}
                   onChange={handleMultipleFilesChange}
-                  className="font-['DM_Mono',monospace] text-[0.75rem]"
+                  className="w-full font-['DM_Mono',monospace] text-[0.75rem]"
                 />
                 {additionalFiles.length > 0 && (
-                  <ul className="mt-2 text-[0.75rem] font-['DM_Mono',monospace] text-[#0D9970]">
+                  <ul className="mt-2 font-['DM_Mono',monospace] text-[0.75rem] font-bold text-[var(--accent4)]">
                     {additionalFiles.map((f, i) => (
                       <li key={i}>✓ {f.name} ({(f.size / 1024).toFixed(1)} KB)</li>
                     ))}
@@ -1305,8 +1304,8 @@ export default function TrademarkApplicationPage() {
               </div>
 
               <div>
-                <label className="block font-['DM_Mono',monospace] text-[0.75rem] mb-1 font-bold">
-                  Fallback Text (If No Image) <span className="text-[#C94A00]">*</span>
+                <label className="bx-label mb-1 block text-[0.75rem]">
+                  Fallback Text (If No Image) <span className="text-[var(--accent)]">*</span>
                 </label>
                 <input
                   type="text"
@@ -1314,24 +1313,24 @@ export default function TrademarkApplicationPage() {
                   value={noImg}
                   onChange={e => setNoImg(e.target.value.toUpperCase())}
                   placeholder="Enter the trademark text if no image is attached"
-                  className="w-full p-2.5 border-[2.5px] border-[#0C0C0C] bg-[#FAF6EE] font-['Space_Grotesk'] text-[0.9rem] uppercase rounded-[4px]"
+                  className="bx-input w-full p-2.5 font-['Space_Grotesk'] text-[0.9rem] uppercase"
                 />
               </div>
             </div>
 
             {/* Submit buttons */}
-            <div className="flex gap-4">
+            <div className="flex flex-wrap gap-3 sm:gap-4">
               <button
                 type="submit"
                 disabled={submitting || clientsLoading || !!clientsLoadError || seriesLoading || !!seriesLoadError || (!generationPending && seriesOptions.every(item => !item.is_active))}
-                className="font-['DM_Mono',monospace] text-[0.9rem] font-bold tracking-[1px] uppercase py-3.5 px-6 bg-[#C94A00] text-white border-[2.5px] border-[#0C0C0C] rounded-[6px] shadow-[5px_5px_0_#0C0C0C] cursor-pointer hover:translate-x-[-2px] hover:translate-y-[-2px] hover:shadow-[7px_7px_0_#0C0C0C] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none disabled:opacity-50"
+                className="bx-btn bx-btn-primary px-6 py-3.5 text-[0.88rem]"
               >
                 {submitting ? 'Saving & Generating Case...' : generationPending ? 'Retry Case Documents' : 'Create Case & Generate Documents'}
               </button>
               <button
                 type="button"
                 onClick={handleReset}
-                className="font-['DM_Mono',monospace] text-[0.9rem] font-bold tracking-[1px] uppercase py-3.5 px-6 bg-[#FAF6EE] text-[#0C0C0C] border-[2.5px] border-[#0C0C0C] rounded-[6px] shadow-[5px_5px_0_#0C0C0C] cursor-pointer hover:translate-x-[-2px] hover:translate-y-[-2px] hover:shadow-[7px_7px_0_#0C0C0C] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none"
+                className="bx-btn bx-btn-panel px-6 py-3.5 text-[0.88rem]"
               >
                 Reset Case Form
               </button>
@@ -1341,14 +1340,14 @@ export default function TrademarkApplicationPage() {
 
         {/* Progress bar */}
         {showProgress && (
-          <div className="mt-6 p-4 bg-[#FAF6EE] border-[3px] border-[#0C0C0C] shadow-[3px_3px_0_#0C0C0C] rounded-[6px]">
-            <div className="flex justify-between font-['DM_Mono',monospace] text-[0.8rem] mb-2 font-bold">
+          <div className="bx-card-sm mt-6 p-4">
+            <div className="mb-2 flex justify-between font-['DM_Mono',monospace] text-[0.8rem] font-bold">
               <span>{progressLabel}</span>
-              <span>{progressPercent}%</span>
+              <span className="tabular-nums">{progressPercent}%</span>
             </div>
-            <div role="progressbar" aria-label={progressLabel} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progressPercent} className="w-full h-4 bg-[#E8DFC7] border-2 border-[#0C0C0C] overflow-hidden rounded-[2px]">
+            <div role="progressbar" aria-label={progressLabel} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progressPercent} className="h-4 w-full overflow-hidden border-2 border-[var(--black)] bg-[var(--bg-alt)]">
               <div
-                className="h-full bg-[#0D9970] transition-all duration-300"
+                className="h-full bg-[var(--accent4)] transition-all duration-300"
                 style={{ width: `${progressPercent}%` }}
               />
             </div>
@@ -1358,11 +1357,11 @@ export default function TrademarkApplicationPage() {
         {/* Status box */}
         {statusMsg && (
           <div
-            className={`mt-6 p-5 border-[3px] border-[#0C0C0C] shadow-[5px_5px_0_#0C0C0C] rounded-[6px] font-['Space_Grotesk'] text-[0.95rem] ${statusType === 'success'
-              ? 'bg-[#d1fae5] text-[#065f46]'
+            className={`mt-6 border-[3px] p-5 font-['Space_Grotesk'] text-[0.95rem] font-medium shadow-[5px_5px_0_#0C0C0C] ${statusType === 'success'
+              ? 'bx-alert-success'
               : statusType === 'error'
-                ? 'bg-[#fee2e2] text-[#991b1b]'
-                : 'bg-[#fef3c7] text-[#92400e]'
+                ? 'bx-alert-error'
+                : 'bx-alert-warning'
               }`}
           >
             <div role={statusType === 'error' ? 'alert' : 'status'} aria-live="polite">{statusMsg}</div>
@@ -1371,64 +1370,64 @@ export default function TrademarkApplicationPage() {
 
         {/* Apps Script Permission Authorization Guide Modal */}
         {permissionErrorModalOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-            <div className="bg-[#FAF6EE] border-[3px] border-[#0C0C0C] shadow-[8px_8px_0_#0C0C0C] rounded-[6px] max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 text-[#0C0C0C]">
+          <div className="bx-modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4">
+            <div className="bx-modal max-h-[90vh] w-full max-w-2xl overflow-y-auto p-5 text-[var(--black)] sm:p-6">
               {/* Header */}
-              <div className="flex items-start justify-between pb-3 border-b-2 border-[#0C0C0C] mb-4">
+              <div className="mb-4 flex items-start justify-between border-b-2 border-[var(--black)] pb-3">
                 <div>
-                  <div className="inline-flex items-center gap-1.5 font-['DM_Mono',monospace] text-[0.7rem] font-bold px-2 py-0.5 bg-[#FFE066] border border-[#0C0C0C] rounded-[3px] mb-1">
-                    <ShieldAlert className="w-3.5 h-3.5 text-[#C94A00]" />
+                  <div className="bx-badge mb-1.5 bg-[var(--accent3)] px-2 py-0.5 text-[0.7rem] text-[var(--black)]">
+                    <ShieldAlert className="h-3.5 w-3.5 text-[var(--accent)]" />
                     ACTION REQUIRED: GOOGLE DOCS SCOPE
                   </div>
-                  <h3 className="font-['Bebas_Neue'] text-[1.8rem] tracking-[1px] leading-tight">
+                  <h3 className="bx-display text-[1.8rem]">
                     Authorize Google Apps Script Permissions
                   </h3>
                 </div>
                 <button
                   type="button"
                   onClick={() => setPermissionErrorModalOpen(false)}
-                  className="p-1 border-2 border-[#0C0C0C] bg-[#FAF6EE] hover:bg-[#F0E8D0] rounded-[4px] cursor-pointer shadow-[2px_2px_0_#0C0C0C]"
+                  className="bx-btn-icon bg-[var(--bg-alt)] p-1.5 hover:bg-white"
                 >
-                  <X className="w-5 h-5" />
+                  <X className="h-5 w-5" />
                 </button>
               </div>
 
               {/* Status Note */}
-              <div className="bg-[#d1fae5] border-2 border-[#0C0C0C] p-3 rounded-[4px] mb-4 text-[0.85rem] font-['Space_Grotesk']">
-                <strong className="text-[#065f46] font-bold">Good news:</strong> Your case <strong>{lastSavedFolder || folder || 'Trademark Case'}</strong> (Client {clientCode} · Case #{caseNo}) has a copy saved in this browser. You can view it in this browser&apos;s Records Dashboard.
+              <div className="bx-alert-success mb-4 p-3 font-['Space_Grotesk'] text-[0.85rem]">
+                <strong className="font-bold">Good news:</strong> Your case <strong>{lastSavedFolder || folder || 'Trademark Case'}</strong> (Client {clientCode} · Case #{caseNo}) has a copy saved in this browser. You can view it in this browser&apos;s Records Dashboard.
               </div>
 
-              <p className="text-[0.88rem] mb-4 font-['Space_Grotesk'] leading-relaxed">
-                To auto-generate live <strong>TM-1</strong> and <strong>TM-48</strong> Google Docs in your Drive folder, Google requires you to grant the <code className="bg-[#E8DFC7] px-1 py-0.5 rounded border border-[#0C0C0C] text-[0.8rem] font-mono">https://www.googleapis.com/auth/documents</code> OAuth permission to your Apps Script deployment.
+              <p className="mb-4 font-['Space_Grotesk'] text-[0.88rem] leading-relaxed">
+                To auto-generate live <strong>TM-1</strong> and <strong>TM-48</strong> Google Docs in your Drive folder, Google requires you to grant the <code className="border border-[var(--black)] bg-[var(--bg-alt)] px-1 py-0.5 font-['DM_Mono',monospace] text-[0.8rem]">https://www.googleapis.com/auth/documents</code> OAuth permission to your Apps Script deployment.
               </p>
 
               {/* 4 Steps */}
-              <div className="space-y-4 mb-6">
+              <div className="mb-6 space-y-4">
                 {/* Step 1 */}
-                <div className="p-3.5 bg-white border-2 border-[#0C0C0C] rounded-[4px] shadow-[3px_3px_0_#0C0C0C]">
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="font-['DM_Mono',monospace] text-[0.75rem] font-bold px-2 py-0.5 bg-[#C94A00] text-white rounded">
+                <div className="rounded-[4px] border-2 border-[var(--black)] bg-white p-3.5 shadow-[3px_3px_0_#0C0C0C]">
+                  <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                    <span className="bx-badge bg-[var(--accent)] px-2 py-0.5 text-[0.75rem] text-white">
                       STEP 1
                     </span>
                     <a
                       href="https://script.google.com"
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="font-['DM_Mono',monospace] text-[0.72rem] underline font-bold flex items-center gap-1 text-[#C94A00]"
+                      className="flex items-center gap-1 font-['DM_Mono',monospace] text-[0.72rem] font-bold text-[var(--accent)] underline"
                     >
-                      Open Google Apps Script <ExternalLink className="w-3 h-3" />
+                      Open Google Apps Script <ExternalLink className="h-3 w-3" />
                     </a>
                   </div>
-                  <p className="text-[0.85rem] font-bold mb-1">Open your Apps Script Project</p>
-                  <p className="text-[0.8rem] text-[#444]">
+                  <p className="mb-1 text-[0.85rem] font-bold">Open your Apps Script Project</p>
+                  <p className="text-[0.8rem] text-[var(--muted)]">
                     Open your Brandex mailmerge project at script.google.com. On the left sidebar, click <strong>Project Settings (⚙️)</strong> and check <strong>&quot;Show &apos;appsscript.json&apos; manifest file in editor&quot;</strong>.
                   </p>
                 </div>
 
                 {/* Step 2 */}
-                <div className="p-3.5 bg-white border-2 border-[#0C0C0C] rounded-[4px] shadow-[3px_3px_0_#0C0C0C]">
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="font-['DM_Mono',monospace] text-[0.75rem] font-bold px-2 py-0.5 bg-[#0D9970] text-white rounded">
+                <div className="rounded-[4px] border-2 border-[var(--black)] bg-white p-3.5 shadow-[3px_3px_0_#0C0C0C]">
+                  <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                    <span className="bx-badge bg-[var(--accent2)] px-2 py-0.5 text-[0.75rem] text-white">
                       STEP 2
                     </span>
                     <button
@@ -1448,22 +1447,22 @@ export default function TrademarkApplicationPage() {
                         setCopiedManifest(true);
                         setTimeout(() => setCopiedManifest(false), 2000);
                       }}
-                      className="font-['DM_Mono',monospace] text-[0.72rem] py-1 px-2.5 bg-[#FAF6EE] border border-[#0C0C0C] rounded font-bold cursor-pointer hover:bg-white flex items-center gap-1"
+                      className="bx-btn-icon flex items-center gap-1 bg-[var(--panel)] px-2.5 py-1 font-['DM_Mono',monospace] text-[0.72rem] font-bold hover:bg-white"
                     >
-                      {copiedManifest ? <Check className="w-3 h-3 text-[#0D9970]" /> : <Copy className="w-3 h-3" />}
+                      {copiedManifest ? <Check className="h-3 w-3 text-[var(--accent4)]" /> : <Copy className="h-3 w-3" />}
                       {copiedManifest ? 'Copied Manifest!' : 'Copy appsscript.json'}
                     </button>
                   </div>
-                  <p className="text-[0.85rem] font-bold mb-1">Verify appsscript.json Manifest</p>
-                  <p className="text-[0.8rem] text-[#444]">
-                    Switch to the Editor tab (<code className="font-mono text-xs">&lt; &gt;</code>), click <strong>appsscript.json</strong>, and ensure <code className="font-mono text-xs">&quot;https://www.googleapis.com/auth/documents&quot;</code> is listed in <code className="font-mono text-xs">oauthScopes</code>.
+                  <p className="mb-1 text-[0.85rem] font-bold">Verify appsscript.json Manifest</p>
+                  <p className="text-[0.8rem] text-[var(--muted)]">
+                    Switch to the Editor tab (<code className="font-['DM_Mono',monospace] text-xs">&lt; &gt;</code>), click <strong>appsscript.json</strong>, and ensure <code className="font-['DM_Mono',monospace] text-xs">&quot;https://www.googleapis.com/auth/documents&quot;</code> is listed in <code className="font-['DM_Mono',monospace] text-xs">oauthScopes</code>.
                   </p>
                 </div>
 
                 {/* Step 3 */}
-                <div className="p-3.5 bg-white border-2 border-[#0C0C0C] rounded-[4px] shadow-[3px_3px_0_#0C0C0C]">
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="font-['DM_Mono',monospace] text-[0.75rem] font-bold px-2 py-0.5 bg-[#D4A800] text-[#0C0C0C] rounded">
+                <div className="rounded-[4px] border-2 border-[var(--black)] bg-white p-3.5 shadow-[3px_3px_0_#0C0C0C]">
+                  <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                    <span className="bx-badge bg-[var(--accent3)] px-2 py-0.5 text-[0.75rem] text-[var(--black)]">
                       STEP 3
                     </span>
                     <button
@@ -1474,29 +1473,29 @@ export default function TrademarkApplicationPage() {
                         setCopiedScript(true);
                         setTimeout(() => setCopiedScript(false), 2000);
                       }}
-                      className="font-['DM_Mono',monospace] text-[0.72rem] py-1 px-2.5 bg-[#FAF6EE] border border-[#0C0C0C] rounded font-bold cursor-pointer hover:bg-white flex items-center gap-1"
+                      className="bx-btn-icon flex items-center gap-1 bg-[var(--panel)] px-2.5 py-1 font-['DM_Mono',monospace] text-[0.72rem] font-bold hover:bg-white"
                     >
-                      {copiedScript ? <Check className="w-3 h-3 text-[#0D9970]" /> : <Copy className="w-3 h-3" />}
+                      {copiedScript ? <Check className="h-3 w-3 text-[var(--accent4)]" /> : <Copy className="h-3 w-3" />}
                       {copiedScript ? 'Copied Function!' : 'Copy authorizeScript'}
                     </button>
                   </div>
-                  <p className="text-[0.85rem] font-bold mb-1">Run authorizeScript to grant Preview Google permissions</p>
-                  <p className="text-[0.8rem] text-[#444]">
+                  <p className="mb-1 text-[0.85rem] font-bold">Run authorizeScript to grant Preview Google permissions</p>
+                  <p className="text-[0.8rem] text-[var(--muted)]">
                     In <strong>Code.gs</strong>, select <strong>authorizeScript</strong> in the toolbar dropdown and click <strong>Run</strong>. When Google prompts &quot;Authorization required&quot;, click:
                     <br />
-                    <span className="font-semibold text-[#0C0C0C]">Review permissions → Select Google Account → Advanced → Go to Brandex (unsafe) → Allow</span>.
+                    <span className="font-semibold text-[var(--black)]">Review permissions → Select Google Account → Advanced → Go to Brandex (unsafe) → Allow</span>.
                   </p>
                 </div>
 
                 {/* Step 4 */}
-                <div className="p-3.5 bg-[#fff8e1] border-2 border-[#0C0C0C] rounded-[4px] shadow-[3px_3px_0_#0C0C0C]">
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="font-['DM_Mono',monospace] text-[0.75rem] font-bold px-2 py-0.5 bg-[#0C0C0C] text-white rounded">
+                <div className="rounded-[4px] border-2 border-[var(--black)] bg-[var(--accent3-soft)] p-3.5 shadow-[3px_3px_0_#0C0C0C]">
+                  <div className="mb-1 flex items-center justify-between">
+                    <span className="bx-badge bg-[var(--black)] px-2 py-0.5 text-[0.75rem] text-[var(--panel)]">
                       STEP 4 · CRITICAL
                     </span>
                   </div>
-                  <p className="text-[0.85rem] font-bold mb-1">Deploy as a &quot;New Version&quot;</p>
-                  <p className="text-[0.8rem] text-[#444]">
+                  <p className="mb-1 text-[0.85rem] font-bold">Deploy as a &quot;New Version&quot;</p>
+                  <p className="text-[0.8rem] text-[var(--black)]/80">
                     In Google Apps Script, web app permissions only update when a new version is created:
                     <br />
                     Click <strong>Deploy → Manage deployments → ✏️ Edit icon</strong>.
@@ -1507,17 +1506,17 @@ export default function TrademarkApplicationPage() {
               </div>
 
               {/* Modal Actions */}
-              <div className="flex flex-wrap gap-3 justify-end pt-3 border-t-2 border-[#0C0C0C]">
+              <div className="flex flex-wrap justify-end gap-3 border-t-2 border-[var(--black)] pt-3">
                 <Link
                   href="/records"
-                  className="font-['DM_Mono',monospace] text-[0.8rem] font-bold py-2.5 px-4 bg-[#0D9970] text-white border-2 border-[#0C0C0C] rounded-[4px] shadow-[2px_2px_0_#0C0C0C] hover:bg-[#0b805d] flex items-center gap-1.5"
+                  className="bx-btn bx-btn-success px-4 py-2.5 text-[0.78rem] no-underline"
                 >
-                  <ArrowRight className="w-4 h-4" /> Go to Records Dashboard
+                  <ArrowRight className="h-4 w-4" /> Go to Records Dashboard
                 </Link>
                 <button
                   type="button"
                   onClick={() => setPermissionErrorModalOpen(false)}
-                  className="font-['DM_Mono',monospace] text-[0.8rem] font-bold py-2.5 px-4 bg-[#FAF6EE] text-[#0C0C0C] border-2 border-[#0C0C0C] rounded-[4px] shadow-[2px_2px_0_#0C0C0C] hover:bg-white cursor-pointer"
+                  className="bx-btn bx-btn-secondary px-4 py-2.5 text-[0.78rem]"
                 >
                   Close &amp; Continue
                 </button>
