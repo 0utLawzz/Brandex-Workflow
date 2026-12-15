@@ -16,7 +16,7 @@ import { caseLogoSource } from '@/lib/asset-url';
 import { requestWithTransfer } from '@/lib/api-request-client';
 import { CASE_ATTACHMENT_ACCEPT, CASE_ATTACHMENT_MIME_TYPES, CASE_ATTACHMENT_MAX_FILES, CASE_ATTACHMENT_MAX_FILE_BYTES, CASE_ATTACHMENT_MAX_TOTAL_BYTES } from '@/lib/attachment-policy';
 import { formatCaseReference, getNextCaseNumber, normalizeCaseSeries, formatPakistaniCnic, isValidPakistaniCnic } from '@/lib/case-reference';
-import { Copy, Check, ExternalLink, X, ShieldAlert, BookOpen, ArrowRight, CheckCircle2, Database } from 'lucide-react';
+import { Copy, Check, ExternalLink, X, ShieldAlert, BookOpen, ArrowRight, CheckCircle2, Database, Printer } from 'lucide-react';
 
 export default function TrademarkApplicationPage() {
   const router = useRouter();
@@ -437,7 +437,22 @@ export default function TrademarkApplicationPage() {
     await submitApplication(generationPending);
   };
 
-  const submitApplication = async (retryGeneration: boolean) => {
+  const handleSaveAndOpenDocStudio = async () => {
+    if (submitting) return;
+    if (!folder.trim() || !classNo.trim() || !appName.trim() || !issueDate || !appTrade.trim() || !year.trim()) {
+      setStatusType('error');
+      setStatusMsg('❌ Error: Please fill in all required fields before opening Doc Studio.');
+      return;
+    }
+    if (!isValidPakistaniCnic(appCnic)) {
+      setStatusType('error');
+      setStatusMsg('CNIC must contain exactly 13 digits in XXXXX-XXXXXXX-X format.');
+      return;
+    }
+    await submitApplication(generationPending, true);
+  };
+
+  const submitApplication = async (retryGeneration: boolean, openHtmlStudioOnly = false) => {
     if (submitting) return;
     const hasImage = !!selectedFile || (retryGeneration && !!retryImageData && !logoRemoved);
     if (!hasImage && (!noImg.trim() || /^\[(TEXT HERE|NO IMAGE PROVIDED)\]$/i.test(noImg.trim()))) {
@@ -642,6 +657,16 @@ export default function TrademarkApplicationPage() {
       if (!retryGeneration && !insertedRecordId) throw new Error('The saved case could not be found for document generation.');
       payload.recordId = insertedRecordId;
       payload.serialNo = retryGeneration ? lastSavedSerialNo : '';
+
+      if (openHtmlStudioOnly && insertedRecordId) {
+        setProgressPercent(100);
+        setProgressLabel('Opening HTML Doc Studio');
+        setStatusType('success');
+        setStatusMsg(`Case saved to database (${formatCaseReference(selectionMenu, clientCode, caseNo)}). Opening HTML Doc Studio for TM-1 & TM-48...`);
+        setGenerationPending(false);
+        router.push(`/doc-studio?caseId=${encodeURIComponent(String(insertedRecordId))}&doc=both`);
+        return;
+      }
 
       setProgressPercent(60);
       setProgressLabel('Generating documents via Google Apps Script');
@@ -1329,6 +1354,15 @@ export default function TrademarkApplicationPage() {
               </button>
               <button
                 type="button"
+                onClick={() => void handleSaveAndOpenDocStudio()}
+                disabled={submitting || clientsLoading || !!clientsLoadError || seriesLoading || !!seriesLoadError || (!generationPending && seriesOptions.every(item => !item.is_active))}
+                className="bx-btn bx-btn-teal px-5 py-3.5 text-[0.85rem]"
+              >
+                <Printer className="h-4 w-4" />
+                Save &amp; Open HTML Doc Studio
+              </button>
+              <button
+                type="button"
                 onClick={handleReset}
                 className="bx-btn bx-btn-panel px-6 py-3.5 text-[0.88rem]"
               >
@@ -1365,6 +1399,17 @@ export default function TrademarkApplicationPage() {
               }`}
           >
             <div role={statusType === 'error' ? 'alert' : 'status'} aria-live="polite">{statusMsg}</div>
+            {lastSavedCaseId && statusType === 'error' && (
+              <div className="mt-3">
+                <Link
+                  href={`/doc-studio?caseId=${encodeURIComponent(String(lastSavedCaseId))}&doc=both`}
+                  className="bx-btn bx-btn-teal px-4 py-2 text-xs no-underline"
+                >
+                  <Printer className="h-3.5 w-3.5" />
+                  Generate TM-1 &amp; TM-48 Offline in HTML Doc Studio →
+                </Link>
+              </div>
+            )}
           </div>
         )}
 
@@ -1507,6 +1552,14 @@ export default function TrademarkApplicationPage() {
 
               {/* Modal Actions */}
               <div className="flex flex-wrap justify-end gap-3 border-t-2 border-[var(--black)] pt-3">
+                {lastSavedCaseId && (
+                  <Link
+                    href={`/doc-studio?caseId=${encodeURIComponent(String(lastSavedCaseId))}&doc=both`}
+                    className="bx-btn bx-btn-teal px-4 py-2.5 text-[0.78rem] no-underline"
+                  >
+                    <Printer className="h-4 w-4" /> Open HTML Doc Studio (No Google Docs)
+                  </Link>
+                )}
                 <Link
                   href="/records"
                   className="bx-btn bx-btn-success px-4 py-2.5 text-[0.78rem] no-underline"

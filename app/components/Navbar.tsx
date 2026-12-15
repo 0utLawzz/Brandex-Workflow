@@ -5,13 +5,14 @@ import { DEFAULT_BRAND, validateSharedSettings } from '@/lib/shared-settings';
 import Link from 'next/link';
 import Image from 'next/image';
 import { usePathname } from 'next/navigation';
-import { Menu, X, Table2, FilePlus2, Users, Settings, Home, LogOut } from 'lucide-react';
+import { Menu, X, Table2, FilePlus2, Users, Settings, Home, LogOut, Printer } from 'lucide-react';
 
 const NAV_ITEMS = [
   { href: '/', label: 'Home', icon: Home },
   { href: '/clients', label: 'Clients', icon: Users },
   { href: '/records', label: 'Cases', icon: Table2 },
-  { href: '/trademark-application', label: 'Create Case', icon: FilePlus2 }
+  { href: '/trademark-application', label: 'Create Case', icon: FilePlus2 },
+  { href: '/doc-studio', label: 'Doc Studio', icon: Printer }
 ];
 
 export default function Navbar() {

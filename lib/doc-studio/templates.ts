@@ -1,0 +1,1242 @@
+import { CLASS_DATA, CONSULTANT_DATA, LAW_FIRM_DEFAULT } from '../data.ts';
+import type { RecordItem } from '../standalone-db.ts';
+import { caseLogoSource, safeAssetHref } from '../asset-url.ts';
+import { toDateInputValue } from '../case-reference.ts';
+import { buildCode128BarcodeSvg, buildQrCodeSvg } from './barcode.ts';
+import {
+  DEFAULT_ADVOCATES_LIST,
+  DEFAULT_RENDER_OPTIONS,
+  FONT_FAMILIES,
+  PAPER_SIZES,
+  type TmDocData,
+  type TmDocumentType,
+  type TmRenderOptions,
+} from './types.ts';
+
+const LONG_DAYS = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
+const LONG_MONTHS = [
+  'JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE',
+  'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER',
+];
+const SHORT_MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+
+export function escapeHtml(value: unknown): string {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+export function generateEStampSerial(): string {
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+  let suffix = '';
+  for (let i = 0; i < 18; i++) {
+    suffix += chars.charAt(Math.floor(Math.random() * chars.length));
+  }
+  return `PB-ISB-${suffix}`;
+}
+
+export function formatLongLegalDate(raw?: string): string {
+  const inputDate = toDateInputValue(raw || '');
+  let d: Date;
+  if (inputDate) {
+    const [y, m, day] = inputDate.split('-').map(Number);
+    d = new Date(Date.UTC(y, m - 1, day, 12, 0, 0));
+    return `${LONG_DAYS[d.getUTCDay()]}, ${String(d.getUTCDate()).padStart(2, '0')} ${LONG_MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+  }
+  const parsed = raw ? Date.parse(raw) : NaN;
+  if (Number.isFinite(parsed)) {
+    d = new Date(parsed);
+  } else {
+    d = new Date();
+  }
+  return `${LONG_DAYS[d.getDay()]}, ${String(d.getDate()).padStart(2, '0')} ${LONG_MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+}
+
+export function formatIssueDateDisplay(raw?: string): string {
+  if (raw && /\d{2}-[A-Z]{3}-\d{4}\s+\d{2}:\d{2}\s+(AM|PM)/i.test(raw.trim())) {
+    return raw.trim().toUpperCase();
+  }
+  const parsed = raw ? Date.parse(raw) : NaN;
+  const d = Number.isFinite(parsed) ? new Date(parsed) : new Date();
+  let hh = d.getHours();
+  const ampm = hh >= 12 ? 'PM' : 'AM';
+  hh = hh % 12;
+  if (hh === 0) hh = 12;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(d.getDate())}-${SHORT_MONTHS[d.getMonth()]}-${d.getFullYear()} ${pad(hh)}:${pad(d.getMinutes())} ${ampm}`;
+}
+
+export function resolveClassMetadata(classNoRaw?: string | number | null): {
+  classDigits: string;
+  goodsServices: 'GOODS' | 'SERVICES';
+  defaultDesc: string;
+} {
+  const digits = String(classNoRaw ?? '').replace(/\D/g, '');
+  const numeric = digits ? parseInt(digits, 10) : 0;
+  const found = CLASS_DATA.find(item => item.n === numeric);
+  const goodsServices: 'GOODS' | 'SERVICES' =
+    found?.type || (numeric >= 1 && numeric <= 34 ? 'GOODS' : 'SERVICES');
+  return {
+    classDigits: digits || '1',
+    goodsServices,
+    defaultDesc: found?.desc || '',
+  };
+}
+
+export function resolveConsultantAddress(conName?: string, conAddr?: string | null): string {
+  if (conAddr && conAddr.trim()) return conAddr.trim().toUpperCase();
+  const normalizedName = String(conName || '').trim().toUpperCase();
+  const match = CONSULTANT_DATA.find(c => c.name.toUpperCase() === normalizedName);
+  return (match?.addr || LAW_FIRM_DEFAULT.addr).toUpperCase();
+}
+
+export function createBlankTmDocData(): TmDocData {
+  const now = new Date();
+  const classInfo = resolveClassMetadata('45');
+  return {
+    selectionMenu: 'A',
+    clientCode: '001',
+    caseNo: '001',
+    folder: 'SAMPLE TRADEMARK',
+    tm: '',
+    classNo: classInfo.classDigits,
+    goodsServices: classInfo.goodsServices,
+    classDesc: classInfo.defaultDesc.toUpperCase(),
+    appType: 'SOLE PROPRIETOR',
+    appName: 'MUHAMMAD USMAN',
+    fatherName: 'NAZAR MUHAMMAD',
+    cnic: '36103-8454379-7',
+    appTrade: 'AL KHAIR RISHTA CENTER',
+    address: 'NEAR POLICE STATION, TEHSIL & ZELA KHANEWAL',
+    year: String(now.getFullYear()),
+    conName: LAW_FIRM_DEFAULT.name,
+    conAddr: LAW_FIRM_DEFAULT.addr,
+    serialNo: generateEStampSerial(),
+    issueDate: formatIssueDateDisplay(now.toISOString()),
+    expiryDate: '',
+    longDate: formatLongLegalDate(now.toISOString()),
+    imgSrc: '',
+    noImg: 'SAMPLE TRADEMARK',
+    seriesCount: 'NIL',
+    domainType: 'NIL',
+    colorClaimed: 'ALL',
+    tm1RegistrarLines: 'IPO LAHORE/ TMR KARACHI.',
+    signatoryName: 'MUMTAZ ALI GHURI',
+    signatoryTitle: '(ADVOCATE HIGH COURT)',
+    signatoryEmail: 'BRANDEX004@GMAIL.COM',
+    tm48Heading: 'FROM TM-48',
+    stampType: 'Low Denomination',
+    stampAmount: 'Rs 300/-',
+    stampDesc: 'AFFIDAVIT',
+    amountWords: 'THREE HUNDRED RUPEES ONLY',
+    vendorInfo: 'TARIQ IQBAL | PB-499 | TRAMERY TARLIE, ISLAMABAD',
+    vendorNameShort: 'MUHAMMAD SUBHANI MUGHAL',
+    vendorLicenseNo: 'Lic No 499',
+    vendorLocationShort: 'Tramery Tarlai Islamabad',
+    advocatesList: DEFAULT_ADVOCATES_LIST,
+    sigPrefix: 'MR. ',
+    tm48RegistrarCity: 'KARACHI',
+  };
+}
+
+export function mapRecordToTmDocData(
+  record: RecordItem,
+  overrides: Partial<TmDocData> = {}
+): TmDocData {
+  const blank = createBlankTmDocData();
+  const classInfo = resolveClassMetadata(record.classNo);
+  const conName = (record.conName || record.lawFirm || LAW_FIRM_DEFAULT.name).trim().toUpperCase();
+  const conAddr = resolveConsultantAddress(conName, record.conAddr);
+  const resolvedImg = record.id
+    ? caseLogoSource(record.id, record.img)
+    : safeAssetHref(record.img || '');
+  const rawAppType = (record.appType || 'SOLE PROPRIETOR').trim().toUpperCase();
+  const defaultSigPrefix =
+    rawAppType.includes('COMPANY') || rawAppType.includes('PARTNER') ? '' : 'MR. ';
+
+  return {
+    ...blank,
+    recordId: record.id,
+    selectionMenu: String(record.selectionMenu || 'A').trim().toUpperCase() || 'A',
+    clientCode: String(record.clientCode || '000').replace(/\D/g, '').padStart(3, '0'),
+    caseNo: String(record.caseNo || '001').replace(/\D/g, '').padStart(3, '0'),
+    folder: (record.folder || 'UNTITLED CASE').trim().toUpperCase(),
+    tm: (record.tm || '').trim().toUpperCase(),
+    classNo: classInfo.classDigits,
+    goodsServices: classInfo.goodsServices,
+    classDesc: (record.classDesc || classInfo.defaultDesc || '').trim().toUpperCase(),
+    appType: rawAppType,
+    appName: (record.appName || '').trim().toUpperCase(),
+    fatherName: (record.fatherName || '').trim().toUpperCase(),
+    cnic: (record.cnic || '').trim(),
+    appTrade: (record.appTrade || '').trim().toUpperCase(),
+    address: (record.address || '').trim().toUpperCase(),
+    year: (record.year || String(new Date().getFullYear())).trim().toUpperCase(),
+    conName,
+    conAddr,
+    serialNo: (record.serialNo || '').trim().toUpperCase() || generateEStampSerial(),
+    issueDate: formatIssueDateDisplay(record.issueDate || record.date),
+    expiryDate: (record.expiryDate || '').trim().toUpperCase(),
+    longDate: formatLongLegalDate(record.issueDate || record.date),
+    imgSrc: resolvedImg,
+    noImg: (record.noImg || record.folder || '').trim().toUpperCase(),
+    sigPrefix: defaultSigPrefix,
+    ...overrides,
+  };
+}
+
+function buildSignatorySignatureSvg(): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 78" width="146" height="62" role="img" aria-label="Authorized Signatory Signature">
+    <path d="M22,52 C28,44 35,34 42,24 C45,19 46,35 44,44 C42,54 39,65 37,71 C36,64 48,46 58,36 C63,31 64,41 60,48 C58,51 67,44 74,38 C78,35 76,47 82,42 C89,36 96,24 103,16 C100,29 94,45 92,55 C99,45 110,33 119,25 C124,20 124,33 116,42 C108,50 116,49 128,39 C137,31 146,21 154,14 M134,35 L157,20 M139,40 L161,26"
+      fill="none" stroke="#0c0c0c" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M51,48 C63,46 86,43 106,46 C113,47 110,55 98,55 C87,55 83,46 95,41 C106,36 122,38 128,43"
+      fill="none" stroke="#0c0c0c" stroke-width="2.1" stroke-linecap="round"/>
+  </svg>`;
+}
+
+function buildVendorStampsSvg(data: TmDocData): string {
+  const vendor = escapeHtml(data.vendorNameShort || 'MUHAMMAD SUBHANI MUGHAL');
+  const lic = escapeHtml(data.vendorLicenseNo || 'Lic No 499');
+  const loc = escapeHtml(data.vendorLocationShort || 'Tramery Tarlai Islamabad');
+  return `<div class="vendor-stamps-wrap">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="84" height="84" class="vendor-seal" role="img" aria-label="Stamp Vendor Circular Seal">
+      <circle cx="60" cy="60" r="52" fill="none" stroke="#2c449c" stroke-width="2.2" opacity="0.82"/>
+      <circle cx="60" cy="60" r="35" fill="none" stroke="#2c449c" stroke-width="1.2" opacity="0.72"/>
+      <defs>
+        <path id="topArc" d="M 18,60 A 42,42 0 1,1 102,60" />
+        <path id="botArc" d="M 102,64 A 42,42 0 1,1 18,64" />
+      </defs>
+      <text font-family="Georgia, serif" font-size="8.5" font-weight="bold" fill="#2c449c" letter-spacing="1.2" opacity="0.85">
+        <textPath href="#topArc" startOffset="50%" text-anchor="middle">TARIQ IQBAL · PB-499</textPath>
+      </text>
+      <text font-family="Georgia, serif" font-size="8" font-weight="bold" fill="#2c449c" letter-spacing="1.4" opacity="0.82">
+        <textPath href="#botArc" startOffset="50%" text-anchor="middle">ISLAMABAD</textPath>
+      </text>
+      <path d="M40,66 C45,45 55,41 53,63 C52,72 60,44 69,48 C74,50 66,73 79,57 M45,59 L82,53"
+        fill="none" stroke="#2c449c" stroke-width="2.1" stroke-linecap="round" opacity="0.8"/>
+    </svg>
+    <div class="vendor-text-stamp">
+      <div class="vendor-line">${vendor}</div>
+      <div class="vendor-line">STAMP VENDOR ${lic}</div>
+      <div class="vendor-line">${loc}</div>
+    </div>
+    <div class="vendor-urdu-box" dir="rtl">
+      <div class="vendor-urdu-title">نوٹ</div>
+      <div class="vendor-urdu-body">یہ اسٹامپ پیپر کسی بھی سرکاری اراضی یا CDA و ریاستی اداروں کی زمین کی خرید و فروخت کیلئے جاری نہیں کیا گیا۔</div>
+    </div>
+  </div>`;
+}
+
+function buildNotaryStampSvg(): string {
+  return `<div class="notary-stamp-wrap" aria-label="Notary Public Attestation">
+    <div class="notary-title">ATTESTED</div>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="84" height="84" class="notary-seal">
+      <circle cx="60" cy="60" r="51" fill="none" stroke="#243c96" stroke-width="2.2" opacity="0.82"/>
+      <circle cx="60" cy="60" r="35" fill="none" stroke="#243c96" stroke-width="1.2" opacity="0.72"/>
+      <defs>
+        <path id="notaryTop" d="M 18,60 A 42,42 0 1,1 102,60" />
+        <path id="notaryBot" d="M 102,64 A 42,42 0 1,1 18,64" />
+      </defs>
+      <text font-family="Arial, sans-serif" font-size="8" font-weight="bold" fill="#243c96" letter-spacing="1" opacity="0.85">
+        <textPath href="#notaryTop" startOffset="50%" text-anchor="middle">ADVOCATE · NOTARY PUBLIC</textPath>
+      </text>
+      <text font-family="Arial, sans-serif" font-size="7.5" font-weight="bold" fill="#243c96" letter-spacing="0.8" opacity="0.82">
+        <textPath href="#notaryBot" startOffset="50%" text-anchor="middle">DISTRICT COURTS</textPath>
+      </text>
+      <text x="60" y="56" text-anchor="middle" font-family="Arial, sans-serif" font-size="8.5" font-weight="bold" fill="#243c96" opacity="0.85">Notary Public</text>
+      <text x="60" y="72" text-anchor="middle" font-family="Arial, sans-serif" font-size="7" fill="#243c96" opacity="0.75">Date _______</text>
+      <path d="M32,62 C44,46 52,44 50,64 C55,48 68,45 78,56 L92,50"
+        fill="none" stroke="#1e2d70" stroke-width="2" stroke-linecap="round" opacity="0.72"/>
+    </svg>
+  </div>`;
+}
+
+function editableAttrs(opts: TmRenderOptions, fieldKey: string): string {
+  return opts.editablePreview
+    ? ` contenteditable="true" spellcheck="false" data-field="${escapeHtml(fieldKey)}"`
+    : '';
+}
+
+function dynSpan(opts: TmRenderOptions, fieldKey: string, value: string, extraClass = ''): string {
+  const cls = ['dyn-val', opts.showBlueUnderlines ? 'dyn-navy-underline' : 'dyn-plain-underline', extraClass]
+    .filter(Boolean)
+    .join(' ');
+  return `<span class="${cls}"${editableAttrs(opts, fieldKey)}>${escapeHtml(value)}</span>`;
+}
+
+export function buildTmFooterReference(data: TmDocData, includeSeries: boolean): string {
+  const prefix = includeSeries && data.selectionMenu ? `${data.selectionMenu}-` : '';
+  const code = String(data.clientCode || '000').padStart(3, '0');
+  const caseNo = String(data.caseNo || '001').padStart(3, '0');
+  const mark = data.folder || 'UNTITLED CASE';
+  const cls = data.classNo ? ` C${data.classNo}` : '';
+  return `${prefix}${code}-${caseNo} ${mark}${cls}`;
+}
+
+export function buildTm1PageHtml(data: TmDocData, opts: TmRenderOptions): string {
+  const logoHtml = data.imgSrc
+    ? `<img src="${escapeHtml(data.imgSrc)}" alt="${escapeHtml(data.folder)} Trademark Logo" class="tm1-logo-img" />`
+    : `<div class="tm1-logo-fallback"${editableAttrs(opts, 'noImg')}>${escapeHtml(data.noImg || data.folder || 'TRADEMARK')}</div>`;
+
+  const footerRef = buildTmFooterReference(data, opts.footerIncludeSeries);
+  const registrarLinesHtml = escapeHtml(data.tm1RegistrarLines || 'IPO LAHORE/ TMR KARACHI.')
+    .replace(/\n/g, '<br/>');
+
+  return `<section class="doc-page tm1-page" aria-label="Form TM-1">
+    <div class="tm1-top-banner">TM-1</div>
+
+    <header class="tm1-title-block">
+      <div class="tm1-title-line">APPLICATION FOR REGISTRATION OF TRADE MARK FOR GOODS OR SERVICES AND TO REGISTER A DOMAIN NAME</div>
+      <div class="tm1-subtitle-line">UNDER SECTION 22(1), SECTION 84(2) ; RULE 12</div>
+    </header>
+
+    <div class="tm1-logo-stage">
+      ${logoHtml}
+    </div>
+
+    <hr class="tm1-rule" />
+
+    <p class="tm1-lead">
+      APPLICATION IS HEREBY MADE FOR REGISTRATION OF THE ACCOMPANYING TRADE MARK IN
+      ${dynSpan(opts, 'classNoPrefix', `CLASS-${data.classNo}`)}
+    </p>
+
+    <table class="tm1-spec-table">
+      <tbody>
+        <tr>
+          <td class="tm1-spec-label">IN<br/>RESPECT(S)<br/>OF</td>
+          <td class="tm1-spec-desc"${editableAttrs(opts, 'classDesc')}>${escapeHtml(data.classDesc || 'SPECIFICATION OF GOODS OR SERVICES')}</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <p class="tm1-proprietor">
+      IN THE NAME(S) OF ${dynSpan(opts, 'appName', data.appName)}
+      <span class="tm1-parens" ${editableAttrs(opts, 'appType')}>(${escapeHtml(data.appType)})</span>
+      ${dynSpan(opts, 'nationality', 'PAKISTANI NATIONAL')}
+      TRADING AS ${dynSpan(opts, 'appTrade', data.appTrade)}
+      WHOSE TRADE OR BUSINESS ADDRESS IS ${dynSpan(opts, 'address', data.address)}.
+    </p>
+
+    <div class="tm1-declarations">
+      <p>WHO CLAIM(S) TO BE THE PROPRIETOR(S) THEREOF AND BY WHOM THE SAID MARK IS PROPOSED TO BE USED / BEING USED SINCE ${dynSpan(opts, 'year', data.year)} IN RESPECT OF SAID ${dynSpan(opts, 'goodsServices', data.goodsServices)}.</p>
+      <p>IF THE APPLICATION IS FOR A SERIES OF MARKS, INDICATE HOW MANY MARKS IN THE SERVICES ${dynSpan(opts, 'seriesCount', data.seriesCount || 'NIL')}.</p>
+      <p>IF THE APPLICATION IS FOR DOMAIN NAME INDICATE WHETHER IT IS IN RESPECT OF GOODS OR SERVICES ${dynSpan(opts, 'domainType', data.domainType || 'NIL')}.</p>
+      <p>IF COLOR IS CLAIMED, INDICATE HERE AND STATE THE COLOR(S) ${dynSpan(opts, 'colorClaimed', data.colorClaimed || 'ALL')}.</p>
+      <p>ADDRESS FOR SERVICE IN PAKISTAN TO WHICH ALL CORRESPONDENCE SHOULD BE SENT:</p>
+    </div>
+
+    <hr class="tm1-rule" />
+
+    <div class="tm1-service-address">
+      <div class="tm1-firm-name"${editableAttrs(opts, 'conName')}>${escapeHtml(data.conName)}</div>
+      <div class="tm1-firm-box"${editableAttrs(opts, 'conAddr')}>${escapeHtml(data.conAddr)}</div>
+    </div>
+
+    <div class="tm1-date-row">
+      <span class="dyn-val ${opts.showBlueUnderlines ? 'dyn-navy-underline' : 'dyn-plain-underline'}">DATE: <span${editableAttrs(opts, 'longDate')}>${escapeHtml(data.longDate)}</span></span>
+    </div>
+
+    <div class="tm1-bottom-grid">
+      <div class="tm1-bottom-left">
+        <div class="tm1-registrar">
+          <div>To,</div>
+          <div>THE REGISTRAR OF TRADE MARKS,</div>
+          <div${editableAttrs(opts, 'tm1RegistrarLines')}>${registrarLinesHtml}</div>
+        </div>
+
+        <table class="tm1-enclosure-table">
+          <tbody>
+            <tr>
+              <td rowspan="3" class="tm1-enclosure-title">LIST OF<br/>ENCLOSURE</td>
+              <td class="tm1-enclosure-num">1</td>
+              <td class="tm1-enclosure-text"${editableAttrs(opts, 'enclosure1')}>FORM TM-1 + 7, ADDITIONAL COPIES</td>
+            </tr>
+            <tr>
+              <td class="tm1-enclosure-num">2</td>
+              <td class="tm1-enclosure-text"${editableAttrs(opts, 'enclosure2')}>POWER OF ATTORNEY</td>
+            </tr>
+            <tr>
+              <td class="tm1-enclosure-num">3</td>
+              <td class="tm1-enclosure-text"${editableAttrs(opts, 'enclosure3')}>P.O OF PRESCRIBED FEE.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="tm1-bottom-right">
+        <div class="tm1-sig-area">
+          ${opts.showSignatureGraphic ? buildSignatorySignatureSvg() : '<div class="tm1-sig-spacer"></div>'}
+        </div>
+        <div class="tm1-signatory-row">
+          <div class="tm1-signatory-label">NAME OF<br/>SIGNATORY:-</div>
+          <div class="tm1-signatory-info">
+            <div class="tm1-signatory-name"${editableAttrs(opts, 'signatoryName')}>${escapeHtml(data.signatoryName)}</div>
+            <div class="tm1-signatory-sub"${editableAttrs(opts, 'signatoryTitle')}>${escapeHtml(data.signatoryTitle)}</div>
+            <div class="tm1-signatory-sub"${editableAttrs(opts, 'signatoryEmail')}>${escapeHtml(data.signatoryEmail)}</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <footer class="tm1-footer-bar">
+      <div class="tm1-footer-left"${editableAttrs(opts, 'footerRef')}>${escapeHtml(footerRef)}</div>
+      <div class="tm1-footer-sep" aria-hidden="true">|</div>
+      <div class="tm1-footer-right">WEBSITE: WWW.IPO.GOV.PK &nbsp;EMAIL: TMR@IPO.GOV.PK</div>
+    </footer>
+  </section>`;
+}
+
+export function buildTm48PageHtml(data: TmDocData, opts: TmRenderOptions): string {
+  const barcodeSvg = buildCode128BarcodeSvg(data.serialNo, { height: 34, className: 'estamp-barcode-svg' });
+  const qrSvg = buildQrCodeSvg(data.serialNo, { sizePx: 66, className: 'estamp-qr-svg' });
+  const appWithCnic = data.cnic ? `${data.appName} [${data.cnic}]` : data.appName;
+  const sigDisplay = `${data.sigPrefix}${data.appName}`.trim();
+
+  return `<section class="doc-page tm48-page" aria-label="Form TM-48">
+    <div class="estamp-header-row">
+      <div class="estamp-barcode-col">
+        ${barcodeSvg}
+      </div>
+      <div class="estamp-title-col">
+        <div class="estamp-heading">E-STAMP</div>
+      </div>
+      <div class="estamp-qr-col">
+        ${qrSvg}
+      </div>
+      <div class="estamp-vendor-col">
+        ${opts.showVendorStamps ? buildVendorStampsSvg(data) : ''}
+      </div>
+    </div>
+
+    <table class="estamp-meta-table">
+      <tbody>
+        <tr>
+          <td class="meta-k">E-Stamp ID:</td>
+          <td class="meta-v strong"${editableAttrs(opts, 'serialNo')}>${escapeHtml(data.serialNo)}</td>
+        </tr>
+        <tr>
+          <td class="meta-k">Stamp Type:</td>
+          <td class="meta-v"${editableAttrs(opts, 'stampType')}>${escapeHtml(data.stampType)}</td>
+        </tr>
+        <tr>
+          <td class="meta-k">Amount:</td>
+          <td class="meta-v"${editableAttrs(opts, 'stampAmount')}>${escapeHtml(data.stampAmount)}</td>
+        </tr>
+        <tr>
+          <td class="meta-k">Description:</td>
+          <td class="meta-v"${editableAttrs(opts, 'stampDesc')}>${escapeHtml(data.stampDesc)}</td>
+        </tr>
+        <tr class="meta-spacer"><td colspan="2"></td></tr>
+        <tr>
+          <td class="meta-k">Applicant:</td>
+          <td class="meta-v strong"${editableAttrs(opts, 'appWithCnic')}>${escapeHtml(appWithCnic)}</td>
+        </tr>
+        <tr>
+          <td class="meta-k">S/O:</td>
+          <td class="meta-v"${editableAttrs(opts, 'fatherName')}>${escapeHtml(data.fatherName || '—')}</td>
+        </tr>
+        <tr>
+          <td class="meta-k">Address:</td>
+          <td class="meta-v"${editableAttrs(opts, 'address')}>${escapeHtml(data.address || '—')}</td>
+        </tr>
+        <tr>
+          <td class="meta-k">Issue Date:</td>
+          <td class="meta-v"${editableAttrs(opts, 'issueDate')}>${escapeHtml(data.issueDate)}</td>
+        </tr>
+        <tr>
+          <td class="meta-k">Amount in Words:</td>
+          <td class="meta-v strong"${editableAttrs(opts, 'amountWords')}>${escapeHtml(data.amountWords)}</td>
+        </tr>
+        <tr>
+          <td class="meta-k">Vendor Information:</td>
+          <td class="meta-v"${editableAttrs(opts, 'vendorInfo')}>${escapeHtml(data.vendorInfo)}</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="estamp-notice-box">
+      <div class="estamp-notice-urdu" dir="rtl">نوٹ یہ ٹرانزیکشن تاریخ اجرہ سے سات دنوں تک کے لیے قابل استعمال ہے ای اسٹامپ کی تصدیق بذریعہ ویب سائٹ، کیو آر کوڈ یا ایس ایم ایس سے کی جا سکتی ہے</div>
+      <div class="estamp-notice-en">Type “eStamp” &lt;16 digit eStamp Number&gt;” send to 8100</div>
+    </div>
+
+    <header class="tm48-title-block">
+      <h1 class="tm48-form-heading"${editableAttrs(opts, 'tm48Heading')}>${escapeHtml(data.tm48Heading)}</h1>
+      <div class="tm48-act-line">TRADE MARKS ACT, 2001</div>
+      <div class="tm48-sub-underlined">FORM OF AUTHORIZATION OF AGENT IN A MATTER OR PROCEEDING</div>
+      <div class="tm48-sub-underlined">UNDER THE ACT UNDER SECTION 84, RULE 12</div>
+    </header>
+
+    <div class="tm48-body">
+      <p class="tm48-para">
+        I/WE, ${dynSpan(opts, 'appNameAndType', `${data.appName} ${data.appType}`.trim())}
+        PAKISTANI NATIONAL TRADING AS ${dynSpan(opts, 'appTrade', data.appTrade)}
+        WHOSE TRADE OR BUSINESS ADDRESS IS ${dynSpan(opts, 'addressBody', data.address)}
+        HEREBY AUTHORIZE <span${editableAttrs(opts, 'advocatesList')}>${escapeHtml(data.advocatesList)}</span>
+        OF THE LAW FIRM ${dynSpan(opts, 'lawFirmAndAddr', `${data.conName}, ${data.conAddr}`)}
+        JOINTLY OR SEVERALLY TO ACT AS OUR AGENTS FOR THE REGISTRATION OF OUR TRADE MARK AND TO REPRESENT US IN ALL MATTERS IN CONNECTION WITH THE REGISTRATION AND POST RECTIFICATION(S), RENEWAL(S) AND GENERALLY ALL PRE-REGISTRATION AND POST-REGISTRATION MATTERS AND PROCEEDINGS, AND TO WITHDRAW THE SAME IF CONSIDERED NECESSARY OR EXPEDIENT, AND REQUEST THAT ALL NOTICES REQUISITIONS AND COMMUNICATIONS RELATING THERETO MAY BE SENT TO SUCH AGENTS ALL THE ABOVE ADDRESS &amp; I, HEREBY RECTIFY AND CONFIRM ALL ACTS DONE BY THE SAID AGENTS OR ANY OF THEM IN RESPECT OF THE SAID MATTERS OR PROCEEDINGS &amp; FURTHER, I HEREBY REVOKE ALL PREVIOUS AUTHORIZATIONS IN RESPECT OF THE SAID MATTERS OR PROCEEDINGS
+      </p>
+
+      <p class="tm48-para">
+        WE, ALSO AUTHORIZE THE SAID AGENTS JOINTLY OR SEVERALLY TO COMPLETE FORM (S) TM-50 REQUESTING THE ENTRY OF AN ADDRESS FOR SERVICE AS PART OF OUR REGISTRATION (S) OBTAINED OR MAINTAINED UNDER THE ABOVE AUTHORIZATION.
+      </p>
+    </div>
+
+    <div class="tm48-date-row">
+      <span class="dyn-val ${opts.showBlueUnderlines ? 'dyn-navy-underline' : 'dyn-plain-underline'}">DATED: <span${editableAttrs(opts, 'longDate')}>${escapeHtml(data.longDate)}</span></span>
+    </div>
+
+    <div class="tm48-signature-block">
+      <div class="tm48-sig-caption">(SIGNATURES / THUMB IMPRESSION)</div>
+      <div class="tm48-sig-name"${editableAttrs(opts, 'sigDisplay')}>${escapeHtml(sigDisplay)}</div>
+      <div class="tm48-sig-type" ${editableAttrs(opts, 'appTypeSig')}>(${escapeHtml(data.appType)})</div>
+    </div>
+
+    <footer class="tm48-footer">
+      <div class="tm48-notary-slot">
+        ${opts.showNotaryStamp ? buildNotaryStampSvg() : ''}
+      </div>
+      <div class="tm48-registrar">
+        <div>To,</div>
+        <div class="tm48-registrar-indent">THE REGISTRAR OF TRADE MARKS</div>
+        <div class="tm48-registrar-indent"${editableAttrs(opts, 'tm48RegistrarCity')}>${escapeHtml(data.tm48RegistrarCity)}</div>
+      </div>
+    </footer>
+  </section>`;
+}
+
+export function buildDocumentCss(opts: TmRenderOptions): string {
+  const paper = PAPER_SIZES[opts.paperSize] || PAPER_SIZES.A4;
+  const font = FONT_FAMILIES[opts.fontFamily] || FONT_FAMILIES['cambria-legal'];
+  const pt = Math.min(12.5, Math.max(8, opts.baseFontPt || 10));
+
+  return `
+    @page {
+      size: ${paper.cssPageSize} portrait;
+      margin: 0;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: #e5e7eb;
+      color: #0c0c0c;
+      font-family: ${font.bodyCss};
+      font-size: ${pt}pt;
+      line-height: 1.38;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    .doc-stack {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 20px;
+      padding: 16px;
+    }
+
+    .doc-page {
+      width: ${paper.widthCss};
+      min-height: ${paper.heightCss};
+      background: #ffffff;
+      color: #0c0c0c;
+      padding: 0.42in 0.48in 0.36in 0.48in;
+      box-shadow: 0 4px 18px rgba(0, 0, 0, 0.14);
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .doc-page + .doc-page {
+      page-break-before: always;
+      break-before: page;
+    }
+${opts.editablePreview ? `
+    [contenteditable="true"] {
+      outline: none;
+      border-radius: 2px;
+      transition: background-color 120ms ease;
+    }
+
+    [contenteditable="true"]:hover,
+    [contenteditable="true"]:focus {
+      background-color: rgba(212, 168, 0, 0.16);
+    }
+` : ''}
+    .dyn-val {
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+
+    .dyn-navy-underline {
+      color: #0B1254;
+      text-decoration-color: #0B1254;
+    }
+
+    .dyn-plain-underline {
+      color: #0c0c0c;
+      text-decoration-color: #0c0c0c;
+    }
+
+    /* ================= TM-1 STYLES ================= */
+    .tm1-top-banner {
+      background: #0B1254;
+      color: #ffffff;
+      font-family: ${font.headingCss};
+      font-weight: 700;
+      font-size: ${pt * 1.15}pt;
+      letter-spacing: 0.08em;
+      text-align: center;
+      padding: 4px 10px;
+      margin-bottom: 10px;
+    }
+
+    .tm1-title-block {
+      text-align: center;
+      border-bottom: 1.5px solid #222222;
+      padding-bottom: 8px;
+      margin-bottom: 10px;
+      font-variant: small-caps;
+      font-weight: 700;
+    }
+
+    .tm1-title-line {
+      font-size: ${pt * 1.05}pt;
+      letter-spacing: 0.02em;
+    }
+
+    .tm1-subtitle-line {
+      font-size: ${pt * 1.0}pt;
+      margin-top: 2px;
+    }
+
+    .tm1-logo-stage {
+      min-height: 150px;
+      max-height: 195px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 8px 16px;
+      margin: 4px 0 8px 0;
+    }
+
+    .tm1-logo-img {
+      max-height: 175px;
+      max-width: 280px;
+      width: auto;
+      height: auto;
+      object-fit: contain;
+    }
+
+    .tm1-logo-fallback {
+      font-family: ${font.headingCss};
+      font-size: ${pt * 2.2}pt;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      text-align: center;
+      color: #0c0c0c;
+    }
+
+    .tm1-rule {
+      border: none;
+      border-top: 1.5px solid #222222;
+      margin: 6px 0 10px 0;
+    }
+
+    .tm1-lead {
+      margin: 0 0 10px 0;
+      font-size: ${pt * 0.98}pt;
+      font-weight: 700;
+      font-variant: small-caps;
+    }
+
+    .tm1-spec-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 12px;
+    }
+
+    .tm1-spec-table td {
+      border: 1px solid #d1d5db;
+      padding: 8px 10px;
+      vertical-align: middle;
+    }
+
+    .tm1-spec-label {
+      width: 16%;
+      background: #efefef;
+      font-size: ${pt * 0.92}pt;
+      font-weight: 700;
+      font-variant: small-caps;
+      line-height: 1.3;
+    }
+
+    .tm1-spec-desc {
+      width: 84%;
+      background: #ffffff;
+      font-family: ${font.headingCss};
+      font-size: ${pt * 0.88}pt;
+      font-weight: 700;
+      line-height: 1.35;
+      text-transform: uppercase;
+    }
+
+    .tm1-proprietor {
+      margin: 0 0 10px 0;
+      font-size: ${pt * 1.12}pt;
+      font-weight: 700;
+      font-variant: small-caps;
+      line-height: 1.38;
+    }
+
+    .tm1-parens {
+      font-family: ${font.headingCss};
+      font-size: ${pt * 1.0}pt;
+    }
+
+    .tm1-declarations {
+      font-family: ${font.headingCss};
+      font-size: ${pt * 0.88}pt;
+      font-weight: 700;
+      line-height: 1.48;
+      margin-bottom: 6px;
+    }
+
+    .tm1-declarations p {
+      margin: 0 0 2px 0;
+    }
+
+    .tm1-service-address {
+      text-align: center;
+      margin: 10px 0 16px 0;
+    }
+
+    .tm1-firm-name {
+      font-family: ${font.headingCss};
+      font-size: ${pt * 2.15}pt;
+      font-weight: 800;
+      color: #0B1254;
+      letter-spacing: 0.02em;
+      line-height: 1.15;
+      margin-bottom: 8px;
+    }
+
+    .tm1-firm-box {
+      display: inline-block;
+      width: 92%;
+      border: 2px solid #0B1254;
+      padding: 8px 14px;
+      font-family: ${font.headingCss};
+      font-size: ${pt * 0.92}pt;
+      font-weight: 700;
+      color: #0B1254;
+      line-height: 1.35;
+      text-transform: uppercase;
+    }
+
+    .tm1-date-row {
+      font-weight: 700;
+      font-variant: small-caps;
+      font-size: ${pt * 1.05}pt;
+      margin-bottom: 12px;
+    }
+
+    .tm1-bottom-grid {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 20px;
+      margin-top: auto;
+      padding-bottom: 10px;
+    }
+
+    .tm1-bottom-left {
+      width: 52%;
+    }
+
+    .tm1-registrar {
+      font-weight: 700;
+      font-variant: small-caps;
+      font-size: ${pt * 1.0}pt;
+      line-height: 1.38;
+      margin-bottom: 10px;
+    }
+
+    .tm1-enclosure-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: ${font.headingCss};
+      font-size: ${pt * 0.78}pt;
+    }
+
+    .tm1-enclosure-table td {
+      border: 1.25px solid #0c0c0c;
+      padding: 2px 6px;
+    }
+
+    .tm1-enclosure-title {
+      font-weight: 700;
+      text-align: center;
+      width: 30%;
+      line-height: 1.25;
+    }
+
+    .tm1-enclosure-num {
+      text-align: center;
+      font-weight: 700;
+      width: 8%;
+    }
+
+    .tm1-enclosure-text {
+      font-weight: 600;
+    }
+
+    .tm1-bottom-right {
+      width: 45%;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      text-align: right;
+    }
+
+    .tm1-sig-area {
+      min-height: 62px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      width: 100%;
+      margin-bottom: 4px;
+    }
+
+    .tm1-sig-spacer {
+      height: 54px;
+    }
+
+    .tm1-signatory-row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: flex-end;
+      gap: 12px;
+      width: 100%;
+    }
+
+    .tm1-signatory-label {
+      font-family: ${font.headingCss};
+      font-size: ${pt * 0.72}pt;
+      font-weight: 700;
+      color: #4b5563;
+      text-align: right;
+      line-height: 1.25;
+      padding-top: 3px;
+    }
+
+    .tm1-signatory-info {
+      text-align: center;
+      color: #0B1254;
+      font-family: ${font.headingCss};
+    }
+
+    .tm1-signatory-name {
+      font-size: ${pt * 1.38}pt;
+      font-weight: 800;
+      line-height: 1.1;
+    }
+
+    .tm1-signatory-sub {
+      font-size: ${pt * 0.7}pt;
+      font-weight: 700;
+      line-height: 1.25;
+    }
+
+    .tm1-footer-bar {
+      background: #0B1254;
+      color: #ffffff;
+      font-family: ${font.headingCss};
+      font-size: ${pt * 0.78}pt;
+      font-weight: 700;
+      padding: 4px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-top: 4px;
+    }
+
+    .tm1-footer-left {
+      flex: 1;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .tm1-footer-sep {
+      opacity: 0.75;
+    }
+
+    .tm1-footer-right {
+      white-space: nowrap;
+    }
+
+    /* ================= TM-48 STYLES ================= */
+    .estamp-header-row {
+      display: grid;
+      grid-template-columns: 1.25fr 0.75fr 0.55fr 1fr;
+      align-items: start;
+      gap: 8px;
+      margin-bottom: 4px;
+      position: relative;
+    }
+
+    .estamp-barcode-svg {
+      width: 100%;
+      max-width: 220px;
+      height: 36px;
+      display: block;
+    }
+
+    .estamp-title-col {
+      text-align: center;
+      padding-top: 2px;
+    }
+
+    .estamp-heading {
+      font-size: ${pt * 1.45}pt;
+      font-weight: 700;
+      text-decoration: underline;
+      letter-spacing: 0.04em;
+    }
+
+    .estamp-qr-col {
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+    }
+
+    .estamp-qr-svg {
+      width: 66px;
+      height: 66px;
+      display: block;
+    }
+
+    .estamp-vendor-col {
+      position: relative;
+      min-height: 70px;
+    }
+
+    .vendor-stamps-wrap {
+      position: absolute;
+      right: 0;
+      top: -6px;
+      width: 185px;
+      text-align: center;
+      pointer-events: none;
+      z-index: 2;
+    }
+
+    .vendor-seal {
+      display: block;
+      margin: 0 auto 2px auto;
+    }
+
+    .vendor-text-stamp {
+      font-family: Arial, sans-serif;
+      font-size: 7.5pt;
+      font-weight: 700;
+      color: #243c96;
+      line-height: 1.18;
+      transform: rotate(-4deg);
+      opacity: 0.85;
+      margin-bottom: 3px;
+    }
+
+    .vendor-urdu-box {
+      border: 1px solid #243c96;
+      padding: 2px 4px;
+      font-size: 6.5pt;
+      color: #243c96;
+      line-height: 1.25;
+      background: rgba(255, 255, 255, 0.85);
+      opacity: 0.82;
+    }
+
+    .vendor-urdu-title {
+      font-weight: 700;
+    }
+
+    .estamp-meta-table {
+      width: 78%;
+      border-collapse: collapse;
+      font-size: ${pt * 0.92}pt;
+      line-height: 1.32;
+      margin-top: -24px;
+      margin-bottom: 8px;
+      position: relative;
+      z-index: 1;
+    }
+
+    .estamp-meta-table td {
+      padding: 1px 4px 1px 0;
+      vertical-align: top;
+    }
+
+    .estamp-meta-table .meta-k {
+      width: 29%;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .estamp-meta-table .meta-v.strong {
+      font-weight: 700;
+    }
+
+    .estamp-meta-table .meta-spacer td {
+      height: 10px;
+    }
+
+    .estamp-notice-box {
+      border: 1px solid #222222;
+      padding: 4px 8px;
+      margin-bottom: 10px;
+      background: #ffffff;
+    }
+
+    .estamp-notice-urdu {
+      font-size: ${pt * 0.92}pt;
+      text-align: center;
+      line-height: 1.45;
+    }
+
+    .estamp-notice-en {
+      font-size: ${pt * 0.78}pt;
+      text-align: left;
+      margin-top: 2px;
+    }
+
+    .tm48-title-block {
+      text-align: center;
+      margin-bottom: 12px;
+    }
+
+    .tm48-form-heading {
+      font-family: ${font.headingCss};
+      font-size: ${pt * 1.9}pt;
+      font-weight: 800;
+      margin: 0 0 2px 0;
+      letter-spacing: 0.02em;
+    }
+
+    .tm48-act-line {
+      font-family: ${font.headingCss};
+      font-size: ${pt * 1.32}pt;
+      font-weight: 700;
+      margin-bottom: 3px;
+    }
+
+    .tm48-sub-underlined {
+      font-family: ${font.headingCss};
+      font-size: ${pt * 0.92}pt;
+      font-weight: 700;
+      text-decoration: underline;
+      text-underline-offset: 2px;
+      line-height: 1.32;
+    }
+
+    .tm48-body {
+      text-align: justify;
+      font-size: ${pt * 1.0}pt;
+      font-variant: small-caps;
+      font-weight: 600;
+      line-height: 1.46;
+      margin-bottom: 12px;
+    }
+
+    .tm48-para {
+      margin: 0 0 10px 0;
+      text-indent: 0.45in;
+    }
+
+    .tm48-date-row {
+      font-weight: 700;
+      font-variant: small-caps;
+      font-size: ${pt * 1.05}pt;
+      margin-bottom: 24px;
+    }
+
+    .tm48-signature-block {
+      text-align: right;
+      margin-left: auto;
+      width: 65%;
+      margin-bottom: 14px;
+    }
+
+    .tm48-sig-caption {
+      font-size: ${pt * 0.84}pt;
+      font-variant: small-caps;
+      font-weight: 700;
+      text-decoration: underline;
+      margin-bottom: 2px;
+    }
+
+    .tm48-sig-name {
+      font-size: ${pt * 1.65}pt;
+      font-weight: 800;
+      color: #0B1254;
+      text-decoration: underline;
+      text-underline-color: #0B1254;
+      line-height: 1.15;
+    }
+
+    .tm48-sig-type {
+      font-size: ${pt * 0.92}pt;
+      font-weight: 700;
+      text-decoration: underline;
+      margin-top: 2px;
+    }
+
+    .tm48-footer {
+      margin-top: auto;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 6px;
+    }
+
+    .tm48-notary-slot {
+      min-height: 86px;
+      padding-left: 52px;
+    }
+
+    .notary-stamp-wrap {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      transform: rotate(-4deg);
+    }
+
+    .notary-title {
+      font-family: Arial, sans-serif;
+      font-size: 11pt;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      color: #243c96;
+      opacity: 0.78;
+      margin-bottom: -6px;
+    }
+
+    .tm48-registrar {
+      font-variant: small-caps;
+      font-weight: 700;
+      font-size: ${pt * 0.96}pt;
+      line-height: 1.32;
+    }
+
+    .tm48-registrar-indent {
+      padding-left: 36px;
+    }
+
+    @media print {
+      html, body {
+        background: #ffffff !important;
+      }
+      .doc-stack {
+        padding: 0 !important;
+        gap: 0 !important;
+      }
+      .doc-page {
+        box-shadow: none !important;
+        margin: 0 !important;
+        width: ${paper.widthCss} !important;
+        min-height: ${paper.heightCss} !important;
+      }
+${opts.editablePreview ? `
+      [contenteditable="true"]:hover,
+      [contenteditable="true"]:focus {
+        background-color: transparent !important;
+      }
+` : ''}
+    }
+  `;
+}
+
+export function buildTmDocumentHtml(
+  docType: TmDocumentType,
+  data: TmDocData,
+  options: Partial<TmRenderOptions> = {}
+): string {
+  const opts: TmRenderOptions = { ...DEFAULT_RENDER_OPTIONS, ...options };
+  const pages: string[] = [];
+
+  if (docType === 'tm1' || docType === 'both') {
+    pages.push(buildTm1PageHtml(data, opts));
+  }
+  if (docType === 'tm48' || docType === 'both') {
+    pages.push(buildTm48PageHtml(data, opts));
+  }
+
+  const label =
+    docType === 'both'
+      ? 'TM-1 & TM-48 Packet'
+      : docType === 'tm1'
+      ? 'TM-1 Application'
+      : 'TM-48 Authorization';
+
+  const title = `${buildTmFooterReference(data, true)} — ${label}`;
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${escapeHtml(title)}</title>
+  <style>${buildDocumentCss(opts)}</style>
+</head>
+<body>
+  <main class="doc-stack">
+    ${pages.join('\n')}
+  </main>
+</body>
+</html>`;
+}
+
+export function buildTmWordDoc(
+  docType: TmDocumentType,
+  data: TmDocData,
+  options: Partial<TmRenderOptions> = {}
+): string {
+  const html = buildTmDocumentHtml(docType, data, {
+    ...options,
+    editablePreview: false,
+  });
+  return html
+    .replace(
+      '<html lang="en">',
+      '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40" lang="en">'
+    )
+    .replace(
+      '</head>',
+      `<!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom></w:WordDocument></xml><![endif]-->\n</head>`
+    );
+}
+
+export function buildTmDownloadFilename(
+  docType: TmDocumentType,
+  data: TmDocData,
+  extension: 'html' | 'doc'
+): string {
+  const ref = buildTmFooterReference(data, true)
+    .replace(/[^A-Za-z0-9-_ ]+/g, '')
+    .trim()
+    .replace(/\s+/g, '_');
+  const suffix = docType === 'both' ? 'TM-1_TM-48' : docType === 'tm1' ? 'TM-1' : 'TM-48';
+  return `${ref || 'Brandex_Case'}_${suffix}.${extension}`;
+}

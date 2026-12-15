@@ -45,6 +45,7 @@ import {
   Search,
   ChevronUp,
   ChevronDown,
+  Printer,
 } from 'lucide-react';
 
 // Highlight query matches in text
@@ -1416,7 +1417,15 @@ export default function RecordsPage() {
 
                         {/* Col 12: Actions */}
                         <td className="p-2.5 text-center whitespace-nowrap">
-                          <div className="grid grid-cols-3 items-center justify-items-center gap-1">
+                          <div className="grid grid-cols-4 items-center justify-items-center gap-1">
+                            <Link
+                              href={`/doc-studio?caseId=${encodeURIComponent(String(r.id))}&doc=both`}
+                              className="bx-btn-icon p-1.5 bg-[var(--accent3-soft)] hover:bg-[var(--accent3)]"
+                              title="Open HTML Doc Studio (TM-1 & TM-48)"
+                              aria-label={`Open HTML Doc Studio for case ${r.folder}`}
+                            >
+                              <Printer className="w-3.5 h-3.5 text-[var(--black)]" />
+                            </Link>
                             <Link
                               href={`/trademark-application?retryId=${encodeURIComponent(String(r.id))}&retryFolder=${encodeURIComponent(r.folder || '')}&retryTm=${encodeURIComponent(r.tm || '')}`}
                               className="bx-btn-icon p-1.5 bg-[var(--panel)] hover:bg-[var(--accent4-soft)]"
@@ -2281,21 +2290,30 @@ export default function RecordsPage() {
                 ) : <p className="text-xs text-[var(--muted)]">No workflow history recorded for this case yet.</p>}
               </section>
 
-              <div className="flex justify-end gap-2 pt-3 border-t-2 border-[var(--black)] mt-2">
-                <button
-                  type="button"
-                  onClick={() => setEditingRecord(null)}
-                  className="bx-btn bx-btn-secondary text-[0.75rem] py-2 px-4"
+              <div className="flex flex-wrap justify-between gap-2 pt-3 border-t-2 border-[var(--black)] mt-2">
+                <Link
+                  href={`/doc-studio?caseId=${encodeURIComponent(String(editingRecord.id))}&doc=both`}
+                  className="bx-btn bx-btn-teal text-[0.75rem] py-2 px-4 no-underline"
                 >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={savingRecord}
-                  className="bx-btn bx-btn-primary text-[0.75rem] py-2 px-5"
-                >
-                  {savingRecord ? 'Saving...' : 'Save Changes'}
-                </button>
+                  <Printer className="w-3.5 h-3.5" />
+                  Doc Studio (TM-1 &amp; TM-48)
+                </Link>
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditingRecord(null)}
+                    className="bx-btn bx-btn-secondary text-[0.75rem] py-2 px-4"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingRecord}
+                    className="bx-btn bx-btn-primary text-[0.75rem] py-2 px-5"
+                  >
+                    {savingRecord ? 'Saving...' : 'Save Changes'}
+                  </button>
+                </div>
               </div>
             </form>
           </div>
