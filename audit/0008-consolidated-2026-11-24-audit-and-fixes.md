@@ -7,6 +7,12 @@
 
 ## Decision — Single current audit and task log
 
+### 2026-12-19 — Local TM-11/TM-57 approval packets
+
+- **PASS — local generator.** Verified seven synthetic regression tests and both forms' vector/text placement. It validates form, TM, class, applicant and the current TM-57 Demand Note reference/date. Individual bad rows are skipped; the combined print pack includes only verified rows. No private input, PDF, or case data is committed.
+- **PASS — route observation only.** The live Trademark Application page is the initial Create Case flow. It was inspected read-only; this change is a local tool for existing cases and does not alter that route.
+- **PENDING — hosted integration.** A future existing-case entry point is separate work. No change to database, IPO, Apps Script, Drive, or production. The new local checks do not resolve existing GitHub Actions npm installation failures.
+
 ### 2026-12-17 — Multi-identity clients, summary speed optimization, form defaults, split references, Studio fonts & fixed exports
 
 - **Multi-identity client support & same-mark cases.** Added `create_client_identity(JSONB)` and updated `guard_client_identity()` and `import_case_csv(JSONB)` in `supabase/migrations/20261217000000_fast_case_summaries_and_multi_identity.sql` (verified in disposable PGlite). Raw `INSERT` statements without `create_client_identity` continue to reject duplicate normalized codes, while explicit multi-identity creation permits distinct profiles sharing a normalized client code (`010`) and `create_case_record` disambiguates via explicit `client_id`. `resolveCaseClient()` enforces identity selection on `/trademark-application` without modifying existing DB rows.
