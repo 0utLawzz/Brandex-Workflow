@@ -111,8 +111,11 @@ export default function DashboardPortfolioCharts({
               <div>
                 <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--black)]/15 pb-2 font-['DM_Mono',monospace] text-[10px] font-bold text-[var(--muted)] tabular-nums">
                   <span>
-                    Saved Clients: <strong className="text-[var(--black)]">{portfolio.savedClientCount}</strong> · Active Accounts:{' '}
+                    Profiles: <strong className="text-[var(--black)]">{portfolio.savedClientCount}</strong> · Active:{' '}
                     <strong className="text-[var(--black)]">{portfolio.uniqueClientsInCases}</strong>
+                    {portfolio.multiIdentityCodes > 0 && (
+                      <> · Shared Codes: <strong className="text-[var(--accent)]">{portfolio.multiIdentityCodes}</strong></>
+                    )}
                   </span>
                   <span className="flex flex-wrap items-center gap-2">
                     <span className="inline-flex items-center gap-1"><i aria-hidden="true" className="h-2 w-2 bg-[var(--accent4)]" />Delivered</span>
@@ -126,7 +129,7 @@ export default function DashboardPortfolioCharts({
                     const dispatchedW = (client.dispatched / maxClientTotal) * 100;
                     const activeCount = client.review + client.approved;
                     const activeW = (activeCount / maxClientTotal) * 100;
-                    const filterToken = client.clientCode || client.clientName;
+                    const filterToken = client.clientName || client.clientCode;
 
                     return (
                       <button
@@ -134,12 +137,13 @@ export default function DashboardPortfolioCharts({
                         type="button"
                         onClick={() => onFilterByClient(filterToken)}
                         className="block w-full cursor-pointer rounded-[3px] p-1 text-left transition hover:bg-[var(--panel)]"
-                        title={`Filter cases by ${client.clientName}`}
+                        title={`Filter cases by ${client.clientName}${client.tradingAs ? ` (${client.tradingAs})` : ''}`}
                       >
                         <div className="mb-0.5 flex items-center justify-between gap-2 text-[11px]">
                           <span className="truncate font-bold text-[var(--black)]">
                             {client.clientCode ? `[${client.clientCode}] ` : ''}
                             {client.clientName}
+                            {client.tradingAs ? <span className="font-normal text-[var(--muted)]"> · {client.tradingAs}</span> : ''}
                           </span>
                           <span className="shrink-0 font-['DM_Mono',monospace] text-[10px] font-bold text-[var(--muted)] tabular-nums">
                             {client.total} ({client.delivered} del)

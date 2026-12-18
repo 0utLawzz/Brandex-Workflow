@@ -1,5 +1,5 @@
 import { CLASS_DATA, CONSULTANT_DATA, LAW_FIRM_DEFAULT } from '../data.ts';
-import type { RecordItem } from '../standalone-db.ts';
+import type { ClientProfile, RecordItem } from '../standalone-db.ts';
 import { caseLogoSource, safeAssetHref } from '../asset-url.ts';
 import { toDateInputValue } from '../case-reference.ts';
 import { buildCode128BarcodeSvg, buildQrCodeSvg } from './barcode.ts';
@@ -8,6 +8,8 @@ import {
   DEFAULT_RENDER_OPTIONS,
   FONT_FAMILIES,
   PAPER_SIZES,
+  type FontFamilyId,
+  type PaperSizeId,
   type TmDocData,
   type TmDocumentType,
   type TmRenderOptions,
@@ -305,6 +307,10 @@ export function buildTm1PageHtml(data: TmDocData, opts: TmRenderOptions): string
     </p>
 
     <table class="tm1-spec-table">
+      <colgroup>
+        <col style="width: 18%;" />
+        <col style="width: 82%;" />
+      </colgroup>
       <tbody>
         <tr>
           <td class="tm1-spec-label">IN<br/>RESPECT(S)<br/>OF</td>
@@ -349,6 +355,11 @@ export function buildTm1PageHtml(data: TmDocData, opts: TmRenderOptions): string
         </div>
 
         <table class="tm1-enclosure-table">
+          <colgroup>
+            <col style="width: 30%;" />
+            <col style="width: 8%;" />
+            <col style="width: 62%;" />
+          </colgroup>
           <tbody>
             <tr>
               <td rowspan="3" class="tm1-enclosure-title">LIST OF<br/>ENCLOSURE</td>
@@ -413,6 +424,10 @@ export function buildTm48PageHtml(data: TmDocData, opts: TmRenderOptions): strin
     </div>
 
     <table class="estamp-meta-table">
+      <colgroup>
+        <col style="width: 30%;" />
+        <col style="width: 70%;" />
+      </colgroup>
       <tbody>
         <tr>
           <td class="meta-k">E-Stamp ID:</td>
@@ -662,6 +677,7 @@ ${opts.editablePreview ? `
 
     .tm1-spec-table {
       width: 100%;
+      table-layout: fixed;
       border-collapse: collapse;
       margin-bottom: 12px;
     }
@@ -670,10 +686,12 @@ ${opts.editablePreview ? `
       border: 1px solid #d1d5db;
       padding: 8px 10px;
       vertical-align: middle;
+      overflow-wrap: break-word;
+      word-break: break-word;
     }
 
     .tm1-spec-label {
-      width: 16%;
+      width: 18%;
       background: #efefef;
       font-size: ${pt * 0.92}pt;
       font-weight: 700;
@@ -682,7 +700,7 @@ ${opts.editablePreview ? `
     }
 
     .tm1-spec-desc {
-      width: 84%;
+      width: 82%;
       background: #ffffff;
       font-family: ${font.headingCss};
       font-size: ${pt * 0.88}pt;
@@ -774,6 +792,7 @@ ${opts.editablePreview ? `
 
     .tm1-enclosure-table {
       width: 100%;
+      table-layout: fixed;
       border-collapse: collapse;
       font-family: ${font.headingCss};
       font-size: ${pt * 0.78}pt;
@@ -782,6 +801,7 @@ ${opts.editablePreview ? `
     .tm1-enclosure-table td {
       border: 1.25px solid #0c0c0c;
       padding: 2px 6px;
+      overflow-wrap: break-word;
     }
 
     .tm1-enclosure-title {
@@ -890,9 +910,9 @@ ${opts.editablePreview ? `
     /* ================= TM-48 STYLES ================= */
     .estamp-header-row {
       display: grid;
-      grid-template-columns: 1.25fr 0.75fr 0.55fr 1fr;
+      grid-template-columns: 34% 21% 16% 29%;
       align-items: start;
-      gap: 8px;
+      gap: 6px;
       margin-bottom: 4px;
       position: relative;
     }
@@ -975,6 +995,7 @@ ${opts.editablePreview ? `
 
     .estamp-meta-table {
       width: 78%;
+      table-layout: fixed;
       border-collapse: collapse;
       font-size: ${pt * 0.92}pt;
       line-height: 1.32;
@@ -987,6 +1008,8 @@ ${opts.editablePreview ? `
     .estamp-meta-table td {
       padding: 1px 4px 1px 0;
       vertical-align: top;
+      overflow-wrap: break-word;
+      word-break: break-word;
     }
 
     .estamp-meta-table .meta-k {
@@ -1240,3 +1263,155 @@ export function buildTmDownloadFilename(
   const suffix = docType === 'both' ? 'TM-1_TM-48' : docType === 'tm1' ? 'TM-1' : 'TM-48';
   return `${ref || 'Brandex_Case'}_${suffix}.${extension}`;
 }
+
+const CLIENT_FIXED_COLUMNS = [
+  { key: 'prefix', label: 'Series', width: '6%' },
+  { key: 'code', label: 'Code', width: '7%' },
+  { key: 'name', label: 'Client Name', width: '14%' },
+  { key: 'city', label: 'City', width: '9%' },
+  { key: 'father', label: 'Father / Rep (S/O)', width: '13%' },
+  { key: 'trading', label: 'Trading As / Business', width: '16%' },
+  { key: 'firm', label: 'Law Firm / Consultant', width: '15%' },
+  { key: 'phone', label: 'Phone', width: '9%' },
+  { key: 'email', label: 'Email', width: '11%' },
+] as const;
+
+export function buildClientDirectoryFixedHtml(
+  clients: ClientProfile[],
+  options: { fontFamily?: FontFamilyId; paperSize?: PaperSizeId; title?: string } = {}
+): string {
+  const font = FONT_FAMILIES[options.fontFamily || 'cambria-legal'] || FONT_FAMILIES['cambria-legal'];
+  const paper = PAPER_SIZES[options.paperSize || 'A4'] || PAPER_SIZES.A4;
+  const title = options.title || 'BrandEx Client Directory — Fixed-Column Register';
+  const generatedStamp = formatLongLegalDate(new Date().toISOString());
+
+  const colgroupHtml = CLIENT_FIXED_COLUMNS.map(col => `<col style="width: ${col.width};" />`).join('\n      ');
+  const headerHtml = CLIENT_FIXED_COLUMNS.map(col => `<th>${escapeHtml(col.label)}</th>`).join('');
+  const rowsHtml = clients.length
+    ? clients.map((c, idx) => `
+      <tr class="${idx % 2 === 0 ? 'row-even' : 'row-odd'}">
+        <td class="mono center">${escapeHtml(c.client_prefix || '—')}</td>
+        <td class="mono center bold">${escapeHtml(c.client_code ? String(c.client_code).padStart(3, '0') : '—')}</td>
+        <td class="bold">${escapeHtml(c.client_name || '—')}</td>
+        <td>${escapeHtml(c.city || '—')}</td>
+        <td>${escapeHtml(c.father_name ? `S/O: ${c.father_name}` : '—')}</td>
+        <td class="bold">${escapeHtml(c.trading_as || '—')}</td>
+        <td>${escapeHtml(c.consultant_name || '—')}</td>
+        <td class="mono">${escapeHtml(c.phone || '—')}</td>
+        <td class="mono">${escapeHtml(c.email || '—')}</td>
+      </tr>`).join('\n')
+    : `<tr><td colspan="${CLIENT_FIXED_COLUMNS.length}" class="center muted">No client records available.</td></tr>`;
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${escapeHtml(title)}</title>
+  <style>
+    @page { size: ${paper.cssPageSize} landscape; margin: 10mm; }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: #ffffff;
+      color: #0c0c0c;
+      font-family: ${font.bodyCss};
+      font-size: 8.5pt;
+      line-height: 1.32;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    .sheet { padding: 14px; }
+    .sheet-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      border-bottom: 2.5px solid #0c0c0c;
+      padding-bottom: 8px;
+      margin-bottom: 10px;
+    }
+    .sheet-title {
+      font-family: ${font.headingCss};
+      font-size: 13pt;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: #0b1254;
+    }
+    .sheet-meta {
+      font-size: 7.5pt;
+      color: #4b5563;
+      text-align: right;
+    }
+    .client-fixed-table {
+      width: 100%;
+      table-layout: fixed;
+      border-collapse: collapse;
+    }
+    .client-fixed-table th {
+      background: #0c0c0c;
+      color: #faf6ee;
+      font-family: ${font.headingCss};
+      font-size: 7.5pt;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      text-align: left;
+      padding: 6px 5px;
+      border: 1px solid #0c0c0c;
+      overflow-wrap: break-word;
+    }
+    .client-fixed-table td {
+      border: 1px solid #9ca3af;
+      padding: 5px;
+      vertical-align: top;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+      font-size: 8pt;
+    }
+    .row-even td { background: #ffffff; }
+    .row-odd td { background: #f9fafb; }
+    .mono { font-family: "Courier New", Courier, monospace; }
+    .center { text-align: center; }
+    .bold { font-weight: 700; }
+    .muted { color: #6b7280; padding: 16px; }
+  </style>
+</head>
+<body>
+  <div class="sheet">
+    <header class="sheet-head">
+      <div class="sheet-title">${escapeHtml(title)}</div>
+      <div class="sheet-meta">TOTAL PROFILES: ${clients.length} &nbsp;|&nbsp; ${escapeHtml(generatedStamp)}</div>
+    </header>
+    <table class="client-fixed-table">
+      <colgroup>
+      ${colgroupHtml}
+      </colgroup>
+      <thead>
+        <tr>${headerHtml}</tr>
+      </thead>
+      <tbody>
+        ${rowsHtml}
+      </tbody>
+    </table>
+  </div>
+</body>
+</html>`;
+}
+
+export function buildClientDirectoryFixedWordDoc(
+  clients: ClientProfile[],
+  options: { fontFamily?: FontFamilyId; paperSize?: PaperSizeId; title?: string } = {}
+): string {
+  return buildClientDirectoryFixedHtml(clients, options)
+    .replace(
+      '<html lang="en">',
+      '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40" lang="en">'
+    )
+    .replace(
+      '</head>',
+      '<!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom></w:WordDocument></xml><![endif]-->\n</head>'
+    );
+}
+

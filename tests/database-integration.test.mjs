@@ -395,3 +395,105 @@ test('API transport rejects the retired recovery purpose and preserves supported
   } finally {await db.exec('ROLLBACK');}
 });
 
+test('case summaries scrub inline receipt/dispatch data URLs while preserving HTTPS links', async () => {
+  await db.exec('BEGIN');
+  try {
+    const recId = (await db.query(`
+      INSERT INTO public.trademark_records(mark_name,selection_menu,client_code,case_no,receipt_image)
+      VALUES ('INLINE PROOF','PRF','914','001','data:image/png;base64,aW5saW5l')
+      RETURNING id
+    `)).rows[0].id;
+    const docId = (await db.query(`
+      INSERT INTO public.trademark_documents(record_id,file_name,file_type,file_url)
+      VALUES ($1,'dispatch.pdf','','data:application/pdf;base64,JVBERi0=')
+      RETURNING id
+    `, [recId])).rows[0].id;
+    await db.query('UPDATE public.trademark_records SET dispatch_document_id=$1 WHERE id=$2', [docId, recId]);
+
+    const row = (await db.query('SELECT case_row FROM public.get_case_record_summaries(NULL,10)')).rows[0].case_row;
+    assert.equal(row.has_receipt_image, true);
+    assert.equal(Object.hasOwn(row, 'receipt_image'), false);
+    assert.equal(row.dispatch_document.file_type, 'application/pdf');
+    assert.equal(row.dispatch_document.file_url, `/api/case-proof?recordId=${recId}&kind=dispatch`);
+  } finally {
+    await db.exec('ROLLBACK');
+  }
+});
+
+test('multi-identity client RPC permits distinct profiles under one code while keeping raw duplicate guards intact', async () => {
+  await db.exec('BEGIN; SET LOCAL ROLE service_role');
+  const rejectSafely = async (sql, params, pattern) => {
+    await db.exec('SAVEPOINT multi_identity_failure');
+    await assert.rejects(db.query(sql, params), pattern);
+    await db.exec('ROLLBACK TO SAVEPOINT multi_identity_failure');
+  };
+  try {
+    const first = (await db.query("SELECT (public.create_client_identity($1::jsonb)).id AS id", [JSON.stringify({
+      client_prefix: 'A',
+      client_code: '010',
+      name: 'ASHAR',
+      company_name: 'WEAVE',
+      father_name: 'MUHAMMAD ALI',
+      city: 'KARACHI',
+      email: 'abc@gmail.com',
+    })])).rows[0].id;
+
+    // Raw duplicate INSERT without create_client_identity still fails strict baseline check
+    await rejectSafely(
+      "INSERT INTO public.clients(client_code,name,company_name) VALUES('010','RAW DUP','OTHER')",
+      [],
+      /Duplicate normalized client code/
+    );
+
+    // Distinct identity under 010 succeeds via create_client_identity
+    const second = (await db.query("SELECT (public.create_client_identity($1::jsonb)).id AS id", [JSON.stringify({
+      client_prefix: 'A',
+      client_code: '010',
+      name: 'MUHAMMAD KAMRAN',
+      company_name: 'BATTERO FAST CHARGE',
+      father_name: 'MUHAMMAD USMAN',
+      city: 'KARACHI',
+    })])).rows[0].id;
+    assert.notEqual(String(first), String(second));
+
+    // Case creation without explicit client_id rejects ambiguous 010
+    await rejectSafely(
+      "SELECT public.create_case_record($1::jsonb)",
+      [JSON.stringify({ selection_menu: 'A', client_code: '010', case_no: '001', mark_name: 'WEAVE' })],
+      /missing or ambiguous/
+    );
+
+    // Case creation with explicit client_id links to the chosen identity and allows same mark across classes
+    const caseOne = (await db.query("SELECT public.create_case_record($1::jsonb) AS saved", [JSON.stringify({
+      selection_menu: 'A',
+      client_code: '010',
+      case_no: '001',
+      client_id: first,
+      mark_name: 'WEAVE',
+      class_no: '25',
+    })])).rows[0].saved;
+    const caseTwo = (await db.query("SELECT public.create_case_record($1::jsonb) AS saved", [JSON.stringify({
+      selection_menu: 'A',
+      client_code: '010',
+      case_no: '002',
+      client_id: first,
+      mark_name: 'WEAVE',
+      class_no: '35',
+    })])).rows[0].saved;
+    const caseThree = (await db.query("SELECT public.create_case_record($1::jsonb) AS saved", [JSON.stringify({
+      selection_menu: 'A',
+      client_code: '010',
+      case_no: '003',
+      client_id: second,
+      mark_name: 'BATTERO FAST CHARGE',
+      class_no: '9',
+    })])).rows[0].saved;
+
+    assert.equal(String(caseOne.client_id), String(first));
+    assert.equal(String(caseTwo.client_id), String(first));
+    assert.equal(String(caseThree.client_id), String(second));
+  } finally {
+    await db.exec('ROLLBACK');
+  }
+});
+

@@ -4,10 +4,12 @@ import React, { useState, useEffect, useMemo } from 'react';
 import Navbar from '@/app/components/Navbar';
 import Footer from '@/app/components/Footer';
 import DriveFolderPicker from '@/app/components/DriveFolderPicker';
+import { CONSULTANT_DATA, LAW_FIRM_DEFAULT } from '@/lib/data';
+import { buildClientDirectoryFixedHtml, buildClientDirectoryFixedWordDoc } from '@/lib/doc-studio/templates';
 import { ClientProfile } from '@/lib/standalone-db';
 import { supabaseDB } from '@/lib/supabase-db';
 import { formatPakistaniCnic, isValidPakistaniCnic } from '@/lib/case-reference';
-import { Trash2, Plus, Users, Pencil, X } from 'lucide-react';
+import { Trash2, Plus, Users, Pencil, X, Download, FileCode2, Printer } from 'lucide-react';
 
 export default function ClientsPage() {
   const [clients, setClients] = useState<ClientProfile[]>([]);
@@ -22,7 +24,11 @@ export default function ClientsPage() {
   const [tradingAs, setTradingAs] = useState('');
   const [cnic, setCnic] = useState('');
   const [address, setAddress] = useState('');
-  const [consultantName, setConsultantName] = useState('BRANDEX LAW ASSOCIATES');
+  const [consultantName, setConsultantName] = useState(LAW_FIRM_DEFAULT.name);
+  const [customConsultant, setCustomConsultant] = useState(false);
+  const [driveFolderId, setDriveFolderId] = useState('');
+  const [driveFolderName, setDriveFolderName] = useState('');
+  const [allowMultiIdentity, setAllowMultiIdentity] = useState(false);
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -37,6 +43,14 @@ export default function ClientsPage() {
     [client.client_prefix, client.client_code, client.client_name, client.father_name, client.trading_as, client.consultant_name, client.city, client.phone, client.email]
       .some(value => String(value || '').toLowerCase().includes(search.trim().toLowerCase()))
   ).sort((a, b) => String(a[sort.field] || '').localeCompare(String(b[sort.field] || ''), undefined, { numeric: true, sensitivity: 'base' }) * (sort.descending ? -1 : 1)), [clients, search, prefixFilter, sort]);
+  const matchingCodeClients = useMemo(() => {
+    const normalized = clientCode.trim().padStart(3, '0');
+    if (!/^\d{1,3}$/.test(clientCode.trim())) return [];
+    return clients.filter(c => String(c.client_code || '').trim().padStart(3, '0') === normalized);
+  }, [clients, clientCode]);
+  useEffect(() => {
+    if (matchingCodeClients.length === 0) setAllowMultiIdentity(false);
+  }, [matchingCodeClients.length]);
   useEffect(() => {
     if (!successMsg) return;
     const timeout = window.setTimeout(() => setSuccessMsg(''), 5000);
@@ -47,7 +61,50 @@ export default function ClientsPage() {
   // Edit Client Modal State
   const [editingClient, setEditingClient] = useState<ClientProfile | null>(null);
   const [editFormData, setEditFormData] = useState<Partial<ClientProfile>>({});
+  const [editCustomConsultant, setEditCustomConsultant] = useState(false);
   const [editSaving, setEditSaving] = useState(false);
+
+  const printFixedClientSheet = () => {
+    const list = visibleClients.length ? visibleClients : clients;
+    const html = buildClientDirectoryFixedHtml(list, { title: 'BrandEx Client Directory — Fixed-Column Sheet' });
+    const frame = document.createElement('iframe');
+    frame.style.position = 'fixed';
+    frame.style.right = '0';
+    frame.style.bottom = '0';
+    frame.style.width = '0';
+    frame.style.height = '0';
+    frame.style.border = '0';
+    frame.setAttribute('aria-hidden', 'true');
+    frame.srcdoc = html;
+    frame.onload = () => {
+      try {
+        frame.contentWindow?.focus();
+        frame.contentWindow?.print();
+      } finally {
+        window.setTimeout(() => frame.remove(), 60000);
+      }
+    };
+    document.body.appendChild(frame);
+  };
+
+  const downloadFixedClientFile = (format: 'html' | 'doc') => {
+    const list = visibleClients.length ? visibleClients : clients;
+    const content = format === 'doc'
+      ? buildClientDirectoryFixedWordDoc(list)
+      : buildClientDirectoryFixedHtml(list);
+    const blob = new Blob([format === 'doc' ? '\ufeff' : '', content], {
+      type: format === 'doc' ? 'application/msword;charset=utf-8' : 'text/html;charset=utf-8',
+    });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `brandex-clients-fixed-columns.${format}`;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setSuccessMsg(`Exported ${list.length} client profiles in fixed-column ${format.toUpperCase()} layout.`);
+  };
 
   useEffect(() => {
     loadClients();
@@ -91,6 +148,8 @@ export default function ClientsPage() {
   };
 
   const handleOpenEdit = (client: ClientProfile) => {
+    const firmName = (client.consultant_name || LAW_FIRM_DEFAULT.name).trim().toUpperCase();
+    setEditCustomConsultant(!CONSULTANT_DATA.some(c => c.name.toUpperCase() === firmName));
     setEditingClient(client);
     setEditFormData({
       client_code: client.client_code,
@@ -104,7 +163,7 @@ export default function ClientsPage() {
       trading_as: client.trading_as || '',
       cnic: client.cnic || '',
       address: client.address || '',
-      consultant_name: client.consultant_name || 'BRANDEX LAW ASSOCIATES'
+      consultant_name: firmName
     });
   };
 
@@ -165,6 +224,10 @@ export default function ClientsPage() {
       setErrorMsg('Client code must contain 1 to 3 digits.');
       return;
     }
+    if (matchingCodeClients.length > 0 && !allowMultiIdentity) {
+      setErrorMsg(`Client code ${clientCode.trim().padStart(3, '0')} already has ${matchingCodeClients.length} profile(s). Enable "Register as an additional identity under this client code" or use a new code.`);
+      return;
+    }
     setSubmitting(true);
     setSuccessMsg('');
     setErrorMsg('');
@@ -175,6 +238,8 @@ export default function ClientsPage() {
         client_prefix: clientPrefix.trim().toUpperCase(),
         city: clientCity.trim().toUpperCase(),
         folder_reference: clientFolderReference.trim().toUpperCase(),
+        drive_folder_id: driveFolderId || undefined,
+        allowMultiIdentity: matchingCodeClients.length > 0 && allowMultiIdentity,
         client_name: clientName.trim().toUpperCase(),
         father_name: fatherName.trim().toUpperCase(),
         trading_as: tradingAs.trim().toUpperCase(),
@@ -198,6 +263,9 @@ export default function ClientsPage() {
       setCnic('');
       setAddress('');
       setPhone(''); setEmail('');
+      setDriveFolderId('');
+      setDriveFolderName('');
+      setAllowMultiIdentity(false);
       setClientCode(String(parseInt(clientCode, 10) + 1).padStart(3, '0'));
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to save client');
@@ -269,6 +337,32 @@ export default function ClientsPage() {
               />
             </div>
 
+            {matchingCodeClients.length > 0 && (
+              <div className="sm:col-span-3 rounded-[4px] border-2 border-[var(--black)] bg-[var(--accent3-soft)] p-3 text-xs">
+                <div className="font-bold text-[var(--black)]">
+                  Existing {matchingCodeClients.length === 1 ? 'identity' : 'identities'} using code {clientCode.trim().padStart(3, '0')}:
+                </div>
+                <ul className="mt-1 space-y-0.5 font-['DM_Mono',monospace] text-[0.72rem]">
+                  {matchingCodeClients.map(m => (
+                    <li key={m.id}>
+                      [{m.client_prefix || 'A'}-{String(m.client_code).padStart(3, '0')}] {m.client_name}
+                      {m.father_name ? ` · S/O: ${m.father_name}` : ''}
+                      {m.trading_as ? ` · ${m.trading_as}` : ''}
+                    </li>
+                  ))}
+                </ul>
+                <label className="mt-2 flex cursor-pointer items-center gap-2 font-bold text-[var(--black)]">
+                  <input
+                    type="checkbox"
+                    checked={allowMultiIdentity}
+                    onChange={e => setAllowMultiIdentity(e.target.checked)}
+                    className="h-4 w-4 cursor-pointer accent-[var(--accent)]"
+                  />
+                  <span>Register as an additional identity under client code {clientCode.trim().padStart(3, '0')} (multi-identity)</span>
+                </label>
+              </div>
+            )}
+
             <div>
               <label className="bx-label mb-1 block text-[0.72rem]">
                 Client Full Name *
@@ -325,15 +419,41 @@ export default function ClientsPage() {
             </div>
 
             <div>
-              <label className="bx-label mb-1 block text-[0.72rem]">
-                Default Legal Consultant
-              </label>
-              <input
-                type="text"
-                value={consultantName}
-                onChange={e => setConsultantName(e.target.value.toUpperCase())}
-                className="bx-input w-full p-2.5 font-['Space_Grotesk'] uppercase"
-              />
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <label className="bx-label text-[0.72rem]">
+                  Law Firm / Consultant
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setCustomConsultant(v => !v)}
+                  className="bx-btn-icon bg-[var(--bg-alt)] px-2 py-0.5 font-['DM_Mono',monospace] text-[0.65rem] font-bold uppercase hover:bg-white"
+                >
+                  {customConsultant ? 'Preset List' : 'Custom'}
+                </button>
+              </div>
+              {customConsultant ? (
+                <input
+                  type="text"
+                  value={consultantName}
+                  onChange={e => setConsultantName(e.target.value.toUpperCase())}
+                  className="bx-input w-full p-2.5 font-['Space_Grotesk'] uppercase"
+                />
+              ) : (
+                <select
+                  value={consultantName}
+                  onChange={e => setConsultantName(e.target.value.toUpperCase())}
+                  className="bx-input w-full cursor-pointer p-2.5 font-['Space_Grotesk'] uppercase"
+                >
+                  {!CONSULTANT_DATA.some(c => c.name.toUpperCase() === consultantName.toUpperCase()) && consultantName && (
+                    <option value={consultantName}>{consultantName}</option>
+                  )}
+                  {CONSULTANT_DATA.map(c => (
+                    <option key={c.name} value={c.name.toUpperCase()}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              )}
             </div>
 
             <div>
@@ -362,6 +482,48 @@ export default function ClientsPage() {
               />
             </div>
 
+            <div className="sm:col-span-2 rounded-[4px] border-2 border-[var(--black)] bg-[var(--bg-alt)] p-3">
+              <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                <span className="bx-label text-[0.72rem]">Google Drive Folder (Optional)</span>
+                {driveFolderId && (
+                  <button
+                    type="button"
+                    onClick={() => { setDriveFolderId(''); setDriveFolderName(''); }}
+                    className="cursor-pointer text-[0.7rem] font-bold text-[var(--danger)] underline"
+                  >
+                    Remove selected folder
+                  </button>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                <DriveFolderPicker
+                  mode="select"
+                  buttonLabel={driveFolderId ? 'Change Google Drive folder' : 'Choose Google Drive folder'}
+                  onError={setErrorMsg}
+                  onSaved={(id, name) => {
+                    setDriveFolderId(id);
+                    setDriveFolderName(name || '');
+                    setSuccessMsg(`Google Drive folder verified${name ? `: ${name}` : ''}.`);
+                  }}
+                />
+                {driveFolderId ? (
+                  <div className="text-xs font-semibold text-[var(--accent4)]">
+                    Selected: <strong>{driveFolderName || driveFolderId}</strong>{' '}
+                    <a
+                      href={`https://drive.google.com/drive/folders/${encodeURIComponent(driveFolderId)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="ml-1 underline"
+                    >
+                      Open
+                    </a>
+                  </div>
+                ) : (
+                  <span className="text-xs text-[var(--muted)]">Pick a Drive folder for automatic case document storage.</span>
+                )}
+              </div>
+            </div>
+
             <div className="flex items-end">
               <button
                 type="submit"
@@ -381,8 +543,19 @@ export default function ClientsPage() {
         <div className="bx-card p-4 sm:p-6">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b-2 border-[var(--black)] pb-3">
             <h2 className="bx-display text-[1.45rem]">Client Directory ({visibleClients.length}/{clients.length})</h2>
-            <div className="font-['DM_Mono',monospace] text-[0.72rem] font-bold text-[var(--accent4)]">
-              ✓ {dbSource === 'supabase' ? 'Connected to cloud' : 'Local data'}
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" onClick={printFixedClientSheet} disabled={clients.length === 0} className="bx-btn bx-btn-panel px-2.5 py-1.5 text-[0.7rem]">
+                <Printer className="h-3.5 w-3.5" /> Fixed Print / PDF
+              </button>
+              <button type="button" onClick={() => downloadFixedClientFile('html')} disabled={clients.length === 0} className="bx-btn bx-btn-panel px-2.5 py-1.5 text-[0.7rem]">
+                <FileCode2 className="h-3.5 w-3.5" /> Fixed HTML
+              </button>
+              <button type="button" onClick={() => downloadFixedClientFile('doc')} disabled={clients.length === 0} className="bx-btn bx-btn-teal px-2.5 py-1.5 text-[0.7rem]">
+                <Download className="h-3.5 w-3.5" /> Fixed Word
+              </button>
+              <div className="font-['DM_Mono',monospace] text-[0.72rem] font-bold text-[var(--accent4)]">
+                ✓ {dbSource === 'supabase' ? 'Connected to cloud' : 'Local data'}
+              </div>
             </div>
           </div>
 
@@ -565,13 +738,37 @@ export default function ClientsPage() {
                 </div>
               </div>
               <div>
-                <label className="bx-label mb-1 block text-[0.7rem]">Assigned Law Firm / Consultant</label>
-                <input
-                  type="text"
-                  value={editFormData.consultant_name || ''}
-                  onChange={e => setEditFormData({ ...editFormData, consultant_name: e.target.value })}
-                  className="bx-input w-full p-2 uppercase"
-                />
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <label className="bx-label text-[0.7rem]">Assigned Law Firm / Consultant</label>
+                  <button
+                    type="button"
+                    onClick={() => setEditCustomConsultant(v => !v)}
+                    className="bx-btn-icon bg-[var(--bg-alt)] px-2 py-0.5 font-['DM_Mono',monospace] text-[0.65rem] font-bold uppercase hover:bg-white"
+                  >
+                    {editCustomConsultant ? 'Preset List' : 'Custom'}
+                  </button>
+                </div>
+                {editCustomConsultant ? (
+                  <input
+                    type="text"
+                    value={editFormData.consultant_name || ''}
+                    onChange={e => setEditFormData({ ...editFormData, consultant_name: e.target.value.toUpperCase() })}
+                    className="bx-input w-full p-2 uppercase"
+                  />
+                ) : (
+                  <select
+                    value={String(editFormData.consultant_name || '').toUpperCase()}
+                    onChange={e => setEditFormData({ ...editFormData, consultant_name: e.target.value.toUpperCase() })}
+                    className="bx-input w-full cursor-pointer p-2 uppercase"
+                  >
+                    {editFormData.consultant_name && !CONSULTANT_DATA.some(c => c.name.toUpperCase() === String(editFormData.consultant_name).toUpperCase()) && (
+                      <option value={String(editFormData.consultant_name).toUpperCase()}>{String(editFormData.consultant_name).toUpperCase()} (Custom)</option>
+                    )}
+                    {CONSULTANT_DATA.map(c => (
+                      <option key={c.name} value={c.name.toUpperCase()}>{c.name}</option>
+                    ))}
+                  </select>
+                )}
               </div>
 
               <div className="mt-2 flex justify-end gap-2.5 border-t-2 border-[var(--black)] pt-3">

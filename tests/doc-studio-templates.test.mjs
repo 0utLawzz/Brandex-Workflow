@@ -2,12 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildCode128BarcodeSvg, buildQrCodeSvg } from '../lib/doc-studio/barcode.ts';
 import {
+  buildClientDirectoryFixedHtml,
+  buildClientDirectoryFixedWordDoc,
   buildTmDocumentHtml,
   buildTmDownloadFilename,
   buildTmFooterReference,
   buildTmWordDoc,
   mapRecordToTmDocData,
 } from '../lib/doc-studio/templates.ts';
+import { FONT_FAMILIES } from '../lib/doc-studio/types.ts';
 
 test('barcode and QR SVG generators output deterministic valid SVGs', () => {
   const barcode = buildCode128BarcodeSvg('PB-ISB-LYS8T34BLNFF8J9RUT');
@@ -139,4 +142,46 @@ test('buildTmWordDoc and buildTmDownloadFilename produce Word-ready non-editable
 
   const file = buildTmDownloadFilename('both', docData, 'html');
   assert.equal(file, 'A-559-007_AL_KHAIR_RISHTA_CENTER_C45_TM-1_TM-48.html');
+});
+
+test('Doc Studio exposes expanded fonts and fixed-column client directory exports', () => {
+  assert.ok(Object.keys(FONT_FAMILIES).length >= 9);
+  for (const id of ['garamond-classic', 'palatino-legal', 'calibri-clean', 'verdana-official', 'courier-mono']) {
+    assert.ok(FONT_FAMILIES[id], `Expected font ${id}`);
+  }
+
+  const fixedHtml = buildClientDirectoryFixedHtml([
+    {
+      id: 1,
+      client_prefix: 'A',
+      client_code: '010',
+      client_name: 'ASHAR',
+      city: 'KARACHI',
+      father_name: 'MUHAMMAD ALI',
+      trading_as: 'WEAVE',
+      consultant_name: 'BRANDEX LAW ASSOCIATES',
+      phone: '',
+      email: 'abc@gmail.com',
+    },
+    {
+      id: 2,
+      client_prefix: 'A',
+      client_code: '010',
+      client_name: 'MUHAMMAD KAMRAN',
+      city: 'KARACHI',
+      father_name: 'MUHAMMAD USMAN',
+      trading_as: 'BATTERO FAST CHARGE',
+      consultant_name: 'BRANDEX LAW ASSOCIATES',
+    },
+  ], { fontFamily: 'garamond-classic', paperSize: 'Legal' });
+
+  assert.match(fixedHtml, /table-layout:\s*fixed/);
+  assert.match(fixedHtml, /<colgroup>/);
+  assert.match(fixedHtml, /size:\s*legal landscape;/);
+  assert.match(fixedHtml, /Garamond/);
+  assert.match(fixedHtml, /BATTERO FAST CHARGE/);
+
+  const fixedWord = buildClientDirectoryFixedWordDoc([], { fontFamily: 'calibri-clean' });
+  assert.match(fixedWord, /urn:schemas-microsoft-com:office:word/);
+  assert.match(fixedWord, /table-layout:\s*fixed/);
 });

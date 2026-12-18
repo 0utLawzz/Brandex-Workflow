@@ -29,7 +29,7 @@ function clearPendingScripts(): void {
   }
 }
 
-export default function DriveFolderPicker({ clientId, recordId, onSaved, onError }: { clientId?: number; recordId?: number; onSaved: (folderId: string) => void; onError?: (message: string) => void }) {
+export default function DriveFolderPicker({ clientId, recordId, mode, buttonLabel, onSaved, onError }: { clientId?: number; recordId?: number; mode?: 'save' | 'select'; buttonLabel?: string; onSaved: (folderId: string, folderName?: string) => void; onError?: (message: string) => void }) {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
   const [message, setMessage] = useState('');
@@ -97,20 +97,21 @@ export default function DriveFolderPicker({ clientId, recordId, onSaved, onError
       }
       const folderId = typeof result?.docs?.[0]?.id === 'string' ? result.docs[0].id : '';
       if (!folderId) { reportError('Google Picker selected no folder. Choose a folder and retry.'); setBusy(false); return; }
-      setStatus('Saving selected folder…');
+      const validateOnly = mode === 'select' || (clientId === undefined && recordId === undefined);
+      setStatus(validateOnly ? 'Validating selected folder…' : 'Saving selected folder…');
       try {
         const controller = new AbortController();
         const requestTimer = setTimeout(() => controller.abort(), 20000);
         let response: Response;
         try {
-          response = await fetch('/api/drive/folder', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ clientId, recordId, folderId, oauthToken: token }), signal: controller.signal });
+          response = await fetch('/api/drive/folder', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ clientId, recordId, folderId, oauthToken: token, validateOnly }), signal: controller.signal });
         } catch (error) {
           if (error instanceof Error && error.name === 'AbortError') throw new Error('Saving the Drive folder timed out. Retry the selection.');
           throw error;
         } finally { clearTimeout(requestTimer); }
         const saved = await response.json();
         if (!response.ok || !saved.ok) throw new Error(saved.error || 'Folder could not be saved.');
-        onSaved(saved.folderId);
+        onSaved(saved.folderId, typeof saved.name === 'string' ? saved.name : undefined);
       } catch (error) { reportError(error instanceof Error ? error.message : 'Folder selection failed.'); }
       finally { setBusy(false); setStatus(''); }
     }).build();
@@ -183,7 +184,7 @@ export default function DriveFolderPicker({ clientId, recordId, onSaved, onError
 
   return <div>
     <button type="button" disabled={busy || (!pickerReady && !pickerLoadError)} onClick={pickerLoadError ? retryPickerLoad : choose} className="bx-btn bx-btn-panel px-3 py-2 text-xs">
-      {pickerLoadError ? 'Retry Google Drive setup' : !pickerReady ? 'Loading Google Drive…' : busy ? status || 'Selecting folder…' : 'Choose Google Drive folder'}
+      {pickerLoadError ? 'Retry Google Drive setup' : !pickerReady ? 'Loading Google Drive…' : busy ? status || 'Selecting folder…' : buttonLabel || 'Choose Google Drive folder'}
     </button>
     {pickerLoadError && <p role="alert" className="mt-2 text-xs font-semibold text-[var(--danger)]">{pickerLoadError}</p>}
     {message && <div role="alert" className="bx-alert-error fixed right-4 bottom-4 left-4 z-[1300] max-w-md p-3 text-sm font-semibold shadow-[4px_4px_0_#0C0C0C] sm:left-auto">{message}</div>}

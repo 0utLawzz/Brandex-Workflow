@@ -5,10 +5,10 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { readWorkspacePreferences } from '@/lib/workspace-preferences';
-import { findUniqueClientByCode, requireClientProfiles } from '@/lib/client-read';
+import { resolveCaseClient, requireClientProfiles } from '@/lib/client-read';
 import Navbar from '@/app/components/Navbar';
 import Footer from '@/app/components/Footer';
-import { CLASS_DATA, LAW_FIRM_DEFAULT, CATEGORIES, WORKFLOW_STATUSES } from '@/lib/data';
+import { CLASS_DATA, CONSULTANT_DATA, LAW_FIRM_DEFAULT, CATEGORIES, WORKFLOW_STATUSES } from '@/lib/data';
 import { supabaseDB, type CaseSeries } from '@/lib/supabase-db';
 import { buildGenerationRetryDraft, buildGenerationRetryUpdates, parseGenerationRetryId } from '@/lib/generation-retry';
 import type { RecordItem } from '@/lib/standalone-db';
@@ -16,7 +16,13 @@ import { caseLogoSource } from '@/lib/asset-url';
 import { requestWithTransfer } from '@/lib/api-request-client';
 import { CASE_ATTACHMENT_ACCEPT, CASE_ATTACHMENT_MIME_TYPES, CASE_ATTACHMENT_MAX_FILES, CASE_ATTACHMENT_MAX_FILE_BYTES, CASE_ATTACHMENT_MAX_TOTAL_BYTES } from '@/lib/attachment-policy';
 import { formatCaseReference, getNextCaseNumber, normalizeCaseSeries, formatPakistaniCnic, isValidPakistaniCnic } from '@/lib/case-reference';
-import { Copy, Check, ExternalLink, X, ShieldAlert, BookOpen, ArrowRight, CheckCircle2, Database, Printer } from 'lucide-react';
+import { Copy, Check, ExternalLink, X, ShieldAlert, ArrowRight, Printer } from 'lucide-react';
+
+function getTodayDateInputValue(): string {
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
 
 export default function TrademarkApplicationPage() {
   const router = useRouter();
@@ -62,7 +68,7 @@ export default function TrademarkApplicationPage() {
   const [filingDate, setFilingDate] = useState('');
   const [appTrade, setAppTrade] = useState('');
   const [appAdd, setAppAdd] = useState('');
-  const [year, setYear] = useState('');
+  const [year, setYear] = useState('2023');
   const [noImg, setNoImg] = useState('');
 
   const [status, setStatus] = useState('IN REVIEW');
@@ -191,6 +197,8 @@ export default function TrademarkApplicationPage() {
       try {
         const retryId = parseGenerationRetryId(new URLSearchParams(window.location.search).get('retryId'));
         if (retryId === null) {
+          setFilingDate(current => current || getTodayDateInputValue());
+          setYear(current => current || '2023');
           setRetryForm('ready');
           return;
         }
@@ -479,18 +487,22 @@ export default function TrademarkApplicationPage() {
     }
     let resolvedClientId: number | undefined = selectedClientId ? Number(selectedClientId) : undefined;
     if (!retryGeneration) {
-      const matchedClient = findUniqueClientByCode(savedClients, clientCode);
-      if (!matchedClient) {
+      const clientResolution = resolveCaseClient(savedClients, { selectedClientId, clientCode });
+      if (!clientResolution.client) {
         setStatusType('error');
-        setStatusMsg('Select a saved client or enter a client code that matches exactly one saved profile.');
+        setStatusMsg(
+          clientResolution.ambiguousMatches.length > 1
+            ? `Client code ${clientCode.trim().padStart(3, '0')} has ${clientResolution.ambiguousMatches.length} identities (${clientResolution.ambiguousMatches.map(m => m.client_name).join(', ')}). Select the exact client identity in the top Client Profile card before continuing.`
+            : 'Select a saved client or enter a client code that matches a saved profile.'
+        );
         return;
       }
-      if (selectedClientId && String(matchedClient.id) !== selectedClientId) {
+      if (selectedClientId && String(clientResolution.client.id) !== selectedClientId) {
         setStatusType('error');
         setStatusMsg('The selected client and client code do not match. Select the client again before creating the case.');
         return;
       }
-      resolvedClientId = matchedClient.id;
+      resolvedClientId = clientResolution.client.id;
     }
     if (retryGeneration) {
       if (!isValidPakistaniCnic(appCnic)) {
@@ -706,8 +718,22 @@ export default function TrademarkApplicationPage() {
           setStatusMsg(`Documents generated and saved successfully for ${formatCaseReference(selectionMenu, clientCode, caseNo)}.`);
           notifyResult(true, `${payload.folder} — saved case and generated documents.`);
           setGenerationPending(false);
-          try { sessionStorage.setItem('brandex_generation_receipt', JSON.stringify({ id: insertedRecordId, completedAt: Date.now(), seconds: Math.round((performance.now() - startedAt) / 1000) })); } catch { /* Navigation and saved case remain available when browser storage is blocked. */ }
-          router.push('/');
+          try {
+            sessionStorage.setItem('brandex_generation_receipt', JSON.stringify({
+              id: insertedRecordId,
+              ref: formatCaseReference(selectionMenu, clientCode, caseNo),
+              folder: payload.folder,
+              classNo: payload.classNo,
+              appName: payload.appName,
+              serialNo: data?.serialNo || lastSavedSerialNo || '',
+              folderUrl: data?.folderUrl || '',
+              tm1Url: data?.tm1Url || '',
+              tm48Url: data?.tm48Url || '',
+              completedAt: Date.now(),
+              seconds: Math.round((performance.now() - startedAt) / 1000),
+            }));
+          } catch { /* Navigation and saved case remain available when browser storage is blocked. */ }
+          router.push(`/records?generatedId=${encodeURIComponent(String(insertedRecordId))}`);
           return;
         } else {
           const errMsg = data?.error || `Google Apps Script returned status ${res.status}`;
@@ -781,8 +807,8 @@ export default function TrademarkApplicationPage() {
     setAppName('');
     setAppSo('');
     setAppCnic('');
-    setYear('');
-    setFilingDate('');
+    setYear('2023');
+    setFilingDate(getTodayDateInputValue());
     setAppTrade('');
     setAppAdd('');
     setStatus('IN REVIEW');
@@ -867,7 +893,7 @@ export default function TrademarkApplicationPage() {
                   <option value="">{clientsLoading ? 'Loading client profiles…' : clientsLoadError ? 'Client profiles unavailable' : '-- SELECT CLIENT TO AUTO-FETCH DETAILS --'}</option>
                   {savedClients.map(c => (
                     <option key={c.id} value={c.id}>
-                      [{c.client_prefix || 'PREFIX NEEDED'}-{String(c.client_code).padStart(3, '0')}] {c.client_name} — {c.trading_as || c.address}
+                      [{c.client_prefix || 'PREFIX NEEDED'}-{String(c.client_code).padStart(3, '0')}] {c.client_name}{c.father_name ? ` (S/O ${c.father_name})` : ''} — {c.trading_as || c.address}
                     </option>
                   ))}
                 </select>
@@ -897,6 +923,31 @@ export default function TrademarkApplicationPage() {
                   </button>
                 )}
               </div>
+              {(() => {
+                const resolution = !selectedClientId ? resolveCaseClient(savedClients, { clientCode }) : null;
+                if (!resolution || resolution.ambiguousMatches.length < 2) return null;
+                return (
+                  <div className="mt-3 rounded-[4px] border-2 border-[var(--black)] bg-[var(--accent3-soft)] p-3">
+                    <p className="font-['DM_Mono',monospace] text-xs font-bold text-[var(--black)]">
+                      Multiple identities share code {String(clientCode).padStart(3, '0')}. Choose the exact client identity:
+                    </p>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {resolution.ambiguousMatches.map(match => (
+                        <button
+                          key={match.id}
+                          type="button"
+                          onClick={() => handleClientSelect(String(match.id))}
+                          className="bx-btn bx-btn-panel px-3 py-1.5 text-xs"
+                        >
+                          [{match.client_prefix || 'A'}-{String(match.client_code).padStart(3, '0')}] {match.client_name}
+                          {match.father_name ? ` · S/O: ${match.father_name}` : ''}
+                          {match.trading_as ? ` · ${match.trading_as}` : ''}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Card 1: Case References */}
@@ -1011,6 +1062,7 @@ export default function TrademarkApplicationPage() {
                     onChange={e => setFolder(e.target.value.toUpperCase())}
                     className="bx-input w-full p-2.5 font-['Space_Grotesk'] text-[0.9rem] uppercase"
                   />
+                  <p className="mt-1 text-[0.68rem] text-[var(--muted)]">Same mark name is allowed across different Class or Case No.</p>
                 </div>
                 <div>
                   <label className="bx-label mb-1 block text-[0.75rem]">
@@ -1229,24 +1281,48 @@ export default function TrademarkApplicationPage() {
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
                   <div className="mb-1 flex items-center justify-between gap-2">
-                    <label className="bx-label text-[0.75rem]">
-                      Law Firm Name <span className="text-[var(--accent)]">*</span>
+                    <label htmlFor="law-firm-select" className="bx-label text-[0.75rem]">
+                      Law Firm / Consultant <span className="text-[var(--accent)]">*</span>
                     </label>
                     <button
                       type="button"
                       onClick={() => setConEditable(!conEditable)}
                       className="bx-btn-icon bg-[var(--bg-alt)] px-2 py-0.5 font-['DM_Mono',monospace] text-[0.65rem] font-bold uppercase hover:bg-white"
                     >
-                      ✏️ {conEditable ? 'Lock' : 'Edit'}
+                      ✏️ {conEditable ? 'Preset List' : 'Custom Edit'}
                     </button>
                   </div>
-                  <input
-                    type="text"
-                    readOnly={!conEditable}
-                    value={conName}
-                    onChange={e => setConName(e.target.value.toUpperCase())}
-                    className="bx-input w-full p-2.5 font-['Space_Grotesk'] text-[0.9rem] uppercase"
-                  />
+                  {conEditable ? (
+                    <input
+                      id="law-firm-select"
+                      type="text"
+                      value={conName}
+                      onChange={e => setConName(e.target.value.toUpperCase())}
+                      className="bx-input w-full p-2.5 font-['Space_Grotesk'] text-[0.9rem] uppercase"
+                    />
+                  ) : (
+                    <select
+                      id="law-firm-select"
+                      required
+                      value={conName.toUpperCase()}
+                      onChange={e => {
+                        const selectedName = e.target.value.toUpperCase();
+                        setConName(selectedName);
+                        const match = CONSULTANT_DATA.find(c => c.name.toUpperCase() === selectedName);
+                        if (match) setConAdd(match.addr.toUpperCase());
+                      }}
+                      className="bx-input w-full cursor-pointer p-2.5 font-['Space_Grotesk'] text-[0.9rem] uppercase"
+                    >
+                      {conName && !CONSULTANT_DATA.some(c => c.name.toUpperCase() === conName.toUpperCase()) && (
+                        <option value={conName.toUpperCase()}>{conName.toUpperCase()} (Custom)</option>
+                      )}
+                      {CONSULTANT_DATA.map(c => (
+                        <option key={c.name} value={c.name.toUpperCase()}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                 </div>
                 <div>
                   <label className="bx-label mb-1 block text-[0.75rem]">Law Firm Address</label>

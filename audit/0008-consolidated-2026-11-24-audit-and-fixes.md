@@ -7,6 +7,13 @@
 
 ## Decision — Single current audit and task log
 
+### 2026-12-17 — Multi-identity clients, summary speed optimization, form defaults, split references, Studio fonts & fixed exports
+
+- **Multi-identity client support & same-mark cases.** Added `create_client_identity(JSONB)` and updated `guard_client_identity()` and `import_case_csv(JSONB)` in `supabase/migrations/20261217000000_fast_case_summaries_and_multi_identity.sql` (verified in disposable PGlite). Raw `INSERT` statements without `create_client_identity` continue to reject duplicate normalized codes, while explicit multi-identity creation permits distinct profiles sharing a normalized client code (`010`) and `create_case_record` disambiguates via explicit `client_id`. `resolveCaseClient()` enforces identity selection on `/trademark-application` without modifying existing DB rows.
+- **Record list latency optimization.** Updated `get_case_record_summaries(BIGINT, INTEGER)` and `readCaseSummaryRows()` to strip inline `receipt_image` and rewrite inline `data:` `dispatch_document.file_url` payloads to lazy `/api/case-proof` URLs (`pageSize = 1000`), while hydrating full record details only when editing or inspecting a single case.
+- **Workflow & Doc Studio enhancements.** Added `DriveFolderPicker` (`mode="select"`) inside client registration, defaulted `filingDate` to today and `year` to `'2023'`, switched Law Firm inputs to `CONSULTANT_DATA` dropdowns across forms, split Case Reference into 3 sortable/filterable columns (`Series`, `Code`, `Case No`), enhanced KPI/chart metrics, added post-generation redirect to `/records?generatedId=...` with a visible result card and finalized Convert-to-PDF support (`APPROVED`, `DISPATCHED`, `DELIVERED`), expanded `FONT_FAMILIES` to 9 options, and added fixed-column Client Directory HTML/Print/Word exports.
+- **Local verification — PASS.** `npm test` passed 151/151, `npx tsc --noEmit` passed, `node scripts/sync-merge-contract.mjs --check` passed. Production migration and deployment remain pending user confirmation.
+
 ### 2026-12-04 — Client CSV Drive folder references
 
 - Client CSV exports included Drive Folder ID, but import silently discarded it. Retain the ID and validate each distinct folder with the Apps Script generation identity before calling the atomic database import. A malformed, inaccessible, or unwritable folder rejects the whole file. Normal client edits still use the Picker. This makes CSV folder references usable without writing unvalidated destinations.

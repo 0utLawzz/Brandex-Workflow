@@ -60,6 +60,17 @@ export default function MonthlyCaseChart({
     [...buckets].reverse().find(b => b.filed + b.created + b.dispatched + b.delivered > 0) ||
     buckets[buckets.length - 1];
 
+  const completionRate = totals.created > 0 ? Math.round((totals.delivered / totals.created) * 100) : 0;
+  const peakBucket = useMemo(
+    () =>
+      buckets.reduce(
+        (best, cur) =>
+          cur.created + cur.filed + cur.delivered > best.created + best.filed + best.delivered ? cur : best,
+        buckets[0]
+      ),
+    [buckets]
+  );
+
   return (
     <section
       aria-label="Monthly case activity"
@@ -114,20 +125,34 @@ export default function MonthlyCaseChart({
 
         {/* 12-month totals strip */}
         <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {METRICS.map(m => (
-            <div
-              key={m.key}
-              className="rounded-[4px] border border-[var(--black)]/25 bg-white px-2.5 py-1.5"
-            >
-              <div className="flex items-center gap-1.5 font-['DM_Mono',monospace] text-[10px] font-bold uppercase text-[var(--muted)]">
-                <span aria-hidden="true" className={`h-2 w-2 ${m.bgClass}`} />
-                {m.label}
+          {METRICS.map(m => {
+            const shareOfCreated =
+              m.key !== 'created' && totals.created > 0
+                ? `${Math.round((totals[m.key] / totals.created) * 100)}% vs created`
+                : `Peak: ${peakBucket ? formatMonthLabel(peakBucket.month) : '—'}`;
+            return (
+              <div
+                key={m.key}
+                className="rounded-[4px] border border-[var(--black)]/25 bg-white px-2.5 py-1.5"
+              >
+                <div className="flex items-center justify-between gap-1 font-['DM_Mono',monospace] text-[10px] font-bold uppercase text-[var(--muted)]">
+                  <span className="flex items-center gap-1.5">
+                    <span aria-hidden="true" className={`h-2 w-2 ${m.bgClass}`} />
+                    {m.label}
+                  </span>
+                  {m.key === 'delivered' && totals.created > 0 && (
+                    <span className="text-[9px] text-[var(--accent4)]">{completionRate}%</span>
+                  )}
+                </div>
+                <div className="bx-display text-[1.3rem] leading-tight text-[var(--black)] tabular-nums">
+                  {loading && records.length === 0 ? '—' : totals[m.key]}
+                </div>
+                <div className="truncate font-['DM_Mono',monospace] text-[9px] text-[var(--muted)] tabular-nums">
+                  {loading && records.length === 0 ? '…' : shareOfCreated}
+                </div>
               </div>
-              <div className="bx-display text-[1.3rem] leading-tight text-[var(--black)] tabular-nums">
-                {loading && records.length === 0 ? '—' : totals[m.key]}
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
 
         {loading && records.length === 0 ? (

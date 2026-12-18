@@ -6,12 +6,14 @@ import { useSearchParams } from 'next/navigation';
 import Navbar from '@/app/components/Navbar';
 import Footer from '@/app/components/Footer';
 import { CLASS_DATA, CONSULTANT_DATA } from '@/lib/data';
-import type { RecordItem } from '@/lib/standalone-db';
+import type { ClientProfile, RecordItem } from '@/lib/standalone-db';
 import { supabaseDB } from '@/lib/supabase-db';
 import { formatCaseReference } from '@/lib/case-reference';
 import { caseLogoSource } from '@/lib/asset-url';
 import { isDisplayableCase } from '@/lib/record-visibility';
 import {
+  buildClientDirectoryFixedHtml,
+  buildClientDirectoryFixedWordDoc,
   buildTmDocumentHtml,
   buildTmDownloadFilename,
   buildTmWordDoc,
@@ -43,6 +45,7 @@ import {
   Search,
   Sparkles,
   Upload,
+  Users,
   X,
 } from 'lucide-react';
 
@@ -62,6 +65,7 @@ export default function TmDocStudio() {
   const searchParams = useSearchParams();
   const initialCaseIdParam = searchParams.get('caseId');
   const initialDocParam = searchParams.get('doc');
+  const initialAutoPrint = searchParams.get('autoprint') === '1';
 
   const [docType, setDocType] = useState<TmDocumentType>(() => {
     if (initialDocParam === 'tm1' || initialDocParam === 'tm48' || initialDocParam === 'both') {
@@ -85,12 +89,15 @@ export default function TmDocStudio() {
   const [fullscreenOpen, setFullscreenOpen] = useState(false);
   const [previewWidthPx, setPreviewWidthPx] = useState(640);
   const [notice, setNotice] = useState('');
+  const [exportingClients, setExportingClients] = useState(false);
 
   const previewContainerRef = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const modalIframeRef = useRef<HTMLIFrameElement>(null);
   const logoUploadRef = useRef<HTMLInputElement>(null);
   const autoLoadedCaseRef = useRef<string | null>(null);
+  const autoPrintTriggeredRef = useRef(false);
+  const cachedClientsRef = useRef<ClientProfile[] | null>(null);
 
   // Measure live preview stage for responsive Fit scaling
   useEffect(() => {
@@ -240,6 +247,23 @@ export default function TmDocStudio() {
       : buildTmDocumentHtml(docType, docData, { ...renderOptions, editablePreview: false });
   };
 
+  const tryAutoPrint = () => {
+    if (!initialAutoPrint || autoPrintTriggeredRef.current) return;
+    if (initialCaseIdParam && (loadingCaseDetail || docData.recordId !== Number(initialCaseIdParam))) return;
+    const win = iframeRef.current?.contentWindow;
+    if (!win) return;
+    autoPrintTriggeredRef.current = true;
+    setTimeout(() => {
+      win.focus();
+      win.print();
+    }, 180);
+  };
+
+  useEffect(() => {
+    tryAutoPrint();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialAutoPrint, initialCaseIdParam, loadingCaseDetail, docData.recordId, generatedHtml]);
+
   const handlePrint = () => {
     const targetIframe = fullscreenOpen ? modalIframeRef.current : iframeRef.current;
     const win = targetIframe?.contentWindow;
@@ -277,6 +301,72 @@ export default function TmDocStudio() {
     a.remove();
     URL.revokeObjectURL(url);
     setNotice(`Downloaded ${a.download}`);
+  };
+
+  const handleExportClientFixedSheet = async (format: 'print' | 'html' | 'word') => {
+    setExportingClients(true);
+    try {
+      let clients = cachedClientsRef.current;
+      if (!clients) {
+        const res = await supabaseDB.getClients();
+        if (res.error) throw new Error(res.error);
+        clients = res.clients;
+        cachedClientsRef.current = clients;
+      }
+      const options = {
+        fontFamily: renderOptions.fontFamily,
+        paperSize: renderOptions.paperSize,
+      };
+      if (format === 'print') {
+        const html = buildClientDirectoryFixedHtml(clients, options);
+        const frame = document.createElement('iframe');
+        frame.style.position = 'fixed';
+        frame.style.right = '0';
+        frame.style.bottom = '0';
+        frame.style.width = '0';
+        frame.style.height = '0';
+        frame.style.border = '0';
+        frame.setAttribute('aria-hidden', 'true');
+        frame.onload = () => {
+          setTimeout(() => {
+            frame.contentWindow?.focus();
+            frame.contentWindow?.print();
+            setTimeout(() => frame.remove(), 1200);
+          }, 120);
+        };
+        frame.srcdoc = html;
+        document.body.appendChild(frame);
+        setNotice(`Prepared fixed-column client directory PDF/Print (${clients.length} profiles).`);
+      } else if (format === 'html') {
+        const html = buildClientDirectoryFixedHtml(clients, options);
+        const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'BrandEx_Client_Directory_Fixed.html';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        setNotice(`Downloaded ${a.download} (${clients.length} profiles).`);
+      } else {
+        const docHtml = buildClientDirectoryFixedWordDoc(clients, options);
+        const blob = new Blob(['\ufeff', docHtml], { type: 'application/msword;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'BrandEx_Client_Directory_Fixed.doc';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        setNotice(`Downloaded ${a.download} (${clients.length} profiles).`);
+      }
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Client fixed-column export failed.');
+    } finally {
+      setExportingClients(false);
+    }
   };
 
   const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -342,7 +432,7 @@ export default function TmDocStudio() {
 
           <div className="flex flex-wrap items-center gap-2">
             <Link
-              href={selectedCaseId ? `/records` : '/trademark-application'}
+              href={selectedCaseId ? `/records?caseId=${encodeURIComponent(selectedCaseId)}` : '/trademark-application'}
               className="bx-btn bx-btn-panel px-3.5 py-2 text-xs whitespace-nowrap shrink-0 no-underline"
             >
               {selectedCaseId ? 'Back to Cases' : 'Create New Case'}
@@ -412,6 +502,46 @@ export default function TmDocStudio() {
             <span>
               {pageCount} {pageCount === 1 ? 'Page' : 'Pages'} · {paperSpec.id}
             </span>
+          </div>
+        </div>
+
+        {/* Client Fixed-Column Sheet Export Bar (respects selected Studio font & paper size) */}
+        <div className="bx-card-sm mb-4 flex flex-wrap items-center justify-between gap-2 bg-[var(--bg-alt)] px-3 py-2">
+          <div className="flex items-center gap-2 font-['DM_Mono',monospace] text-xs font-semibold text-[var(--black)]">
+            <Users className="h-3.5 w-3.5 text-[var(--accent)]" />
+            <span>Client Fixed-Column Export</span>
+            <span className="hidden text-[11px] font-normal text-[var(--muted)] sm:inline">
+              (Uses selected font: {FONT_FAMILIES[renderOptions.fontFamily]?.label || renderOptions.fontFamily})
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              disabled={exportingClients}
+              onClick={() => void handleExportClientFixedSheet('print')}
+              className="bx-btn bx-btn-panel px-2.5 py-1 text-[11px] whitespace-nowrap shrink-0"
+            >
+              <Printer className="h-3 w-3" />
+              {exportingClients ? 'Loading…' : 'Print / PDF Clients'}
+            </button>
+            <button
+              type="button"
+              disabled={exportingClients}
+              onClick={() => void handleExportClientFixedSheet('html')}
+              className="bx-btn bx-btn-dark px-2.5 py-1 text-[11px] whitespace-nowrap shrink-0"
+            >
+              <FileCode2 className="h-3 w-3" />
+              Clients HTML
+            </button>
+            <button
+              type="button"
+              disabled={exportingClients}
+              onClick={() => void handleExportClientFixedSheet('word')}
+              className="bx-btn bx-btn-teal px-2.5 py-1 text-[11px] whitespace-nowrap shrink-0"
+            >
+              <Download className="h-3 w-3" />
+              Clients Word
+            </button>
           </div>
         </div>
 
@@ -1013,6 +1143,7 @@ export default function TmDocStudio() {
                   ref={iframeRef}
                   title="TM-1 and TM-48 Document Preview"
                   srcDoc={generatedHtml}
+                  onLoad={tryAutoPrint}
                   style={{
                     width: `${rawCanvasWidth}px`,
                     height: `${rawCanvasHeight}px`,

@@ -74,6 +74,9 @@ export interface WorkflowPipelineSummary {
   withTm: number;
   withProof: number;
   deliveryRate: number;
+  approvalRate: number;
+  activeCount: number;
+  withProofRate: number;
 }
 
 export function workflowPipelineAnalytics(records: AnalyticsCase[]): WorkflowPipelineSummary {
@@ -103,7 +106,11 @@ export function workflowPipelineAnalytics(records: AnalyticsCase[]): WorkflowPip
 
   const total = records.length;
   const deliveryRate = total > 0 ? Math.round((delivered / total) * 100) : 0;
-  return { total, review, approved, rejected, dispatched, delivered, generating, withTm, withProof, deliveryRate };
+  const progressed = approved + dispatched + delivered;
+  const approvalRate = total > 0 ? Math.round((progressed / total) * 100) : 0;
+  const activeCount = review + approved + dispatched;
+  const withProofRate = total > 0 ? Math.round((withProof / total) * 100) : 0;
+  return { total, review, approved, rejected, dispatched, delivered, generating, withTm, withProof, deliveryRate, approvalRate, activeCount, withProofRate };
 }
 
 export interface ClientPortfolioItem {
@@ -197,6 +204,13 @@ export function clientPortfolioAnalytics(records: AnalyticsCase[], clients: Anal
     else item.review++;
   }
 
+  const codeCounts = new Map<string, number>();
+  for (const client of clients) {
+    const code = normalizeClientCode(client.client_code);
+    if (code) codeCounts.set(code, (codeCounts.get(code) || 0) + 1);
+  }
+  const multiIdentityCodes = Array.from(codeCounts.values()).filter(count => count > 1).length;
+
   const sorted = Array.from(groups.values()).sort((a, b) => b.total - a.total || a.clientName.localeCompare(b.clientName));
   return {
     items: sorted,
@@ -204,6 +218,7 @@ export function clientPortfolioAnalytics(records: AnalyticsCase[], clients: Anal
     uniqueClientsInCases: sorted.filter(item => item.key !== 'unassigned').length,
     savedClientCount: clients.length,
     unassignedCases,
+    multiIdentityCodes,
   };
 }
 

@@ -51,6 +51,9 @@ test('workflowPipelineAnalytics summarizes statuses, TM numbers, proofs, and del
   assert.equal(summary.withTm, 2);
   assert.equal(summary.withProof, 2);
   assert.equal(summary.deliveryRate, 25);
+  assert.equal(summary.approvalRate, 50);
+  assert.equal(summary.activeCount, 5);
+  assert.equal(summary.withProofRate, 25);
 });
 
 test('clientPortfolioAnalytics links cases by clientId or padded clientCode and ranks top clients', () => {
@@ -71,6 +74,7 @@ test('clientPortfolioAnalytics links cases by clientId or padded clientCode and 
   assert.equal(portfolio.topClients[0].dispatched, 1);
   assert.equal(portfolio.savedClientCount, 2);
   assert.equal(portfolio.unassignedCases, 1);
+  assert.equal(portfolio.multiIdentityCodes, 0);
 });
 
 test('legalStageAnalytics, consultantAnalytics, and classAndSeriesAnalytics group real fields cleanly', () => {

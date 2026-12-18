@@ -2,7 +2,16 @@ export type TmDocumentType = 'tm1' | 'tm48' | 'both';
 
 export type PaperSizeId = 'A4' | 'Legal' | 'IndianLegal' | 'Letter';
 
-export type FontFamilyId = 'cambria-legal' | 'times-serif' | 'space-grotesk' | 'arial-sans';
+export type FontFamilyId =
+  | 'cambria-legal'
+  | 'times-serif'
+  | 'garamond-classic'
+  | 'palatino-legal'
+  | 'space-grotesk'
+  | 'arial-sans'
+  | 'calibri-clean'
+  | 'verdana-official'
+  | 'courier-mono';
 
 export interface PaperDimensions {
   id: PaperSizeId;
@@ -64,6 +73,16 @@ export const FONT_FAMILIES: Record<FontFamilyId, { label: string; bodyCss: strin
     bodyCss: '"Times New Roman", Times, Georgia, serif',
     headingCss: '"Times New Roman", Times, serif',
   },
+  'garamond-classic': {
+    label: 'Garamond Court Serif',
+    bodyCss: 'Garamond, "EB Garamond", "Book Antiqua", Georgia, serif',
+    headingCss: 'Garamond, "EB Garamond", Georgia, serif',
+  },
+  'palatino-legal': {
+    label: 'Palatino / Book Antiqua',
+    bodyCss: '"Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif',
+    headingCss: '"Palatino Linotype", "Book Antiqua", Palatino, serif',
+  },
   'space-grotesk': {
     label: 'Modern BrandEx Sans',
     bodyCss: '"Space Grotesk", "Segoe UI", Arial, sans-serif',
@@ -73,6 +92,21 @@ export const FONT_FAMILIES: Record<FontFamilyId, { label: string; bodyCss: strin
     label: 'Clean Official Sans (Arial)',
     bodyCss: 'Arial, Helvetica, sans-serif',
     headingCss: 'Arial, Helvetica, sans-serif',
+  },
+  'calibri-clean': {
+    label: 'Calibri / Segoe Registry Sans',
+    bodyCss: 'Calibri, Carlito, "Segoe UI", Arial, sans-serif',
+    headingCss: 'Calibri, Carlito, "Segoe UI", Arial, sans-serif',
+  },
+  'verdana-official': {
+    label: 'Verdana High-Clarity Sans',
+    bodyCss: 'Verdana, Geneva, Tahoma, sans-serif',
+    headingCss: 'Verdana, Geneva, Tahoma, sans-serif',
+  },
+  'courier-mono': {
+    label: 'Gazette Typewriter Mono (Courier)',
+    bodyCss: '"Courier New", Courier, "DM Mono", monospace',
+    headingCss: '"Courier New", Courier, monospace',
   },
 };
 

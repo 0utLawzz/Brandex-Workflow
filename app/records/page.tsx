@@ -14,8 +14,10 @@ import { safeAssetHref } from '@/lib/asset-url';
 import { validProofFile, DISPATCH_PROOF_TYPES, DELIVERY_RECEIPT_TYPES } from '@/lib/proof-policy';
 import { RecordItem, ClientProfile, DocumentAttachment, HistoryLog } from '@/lib/standalone-db';
 import { supabaseDB } from '@/lib/supabase-db';
-import { CASE_STAGE_OPTIONS } from '@/lib/data';
+import { CASE_STAGE_OPTIONS, CONSULTANT_DATA } from '@/lib/data';
 import { formatCaseReference, toDateInputValue } from '@/lib/case-reference';
+import { caseLogoSource } from '@/lib/asset-url';
+import { buildTmDocumentHtml, mapRecordToTmDocData } from '@/lib/doc-studio/templates';
 import { validateWorkflowTransition } from '@/lib/case-workflow';
 import { workflowPipelineAnalytics } from '@/lib/case-analytics';
 import { buildCaseEditUpdates, getInlineAssetBytes, MAX_INLINE_ASSET_BYTES } from '@/lib/case-edit-payload';
@@ -46,6 +48,9 @@ import {
   ChevronUp,
   ChevronDown,
   Printer,
+  ExternalLink,
+  CheckCircle2,
+  FileDown,
 } from 'lucide-react';
 
 // Highlight query matches in text
@@ -82,10 +87,16 @@ function formatShortDate(d?: string) {
   return `${day}-${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][Number(month) - 1]}-${year.slice(-2)}`;
 }
 
-type TableColumn = 'date' | 'reference' | 'folder' | 'classNo' | 'status' | 'filingProcess' | 'appName';
+type TableColumn = 'date' | 'selectionMenu' | 'clientCode' | 'caseNo' | 'folder' | 'classNo' | 'status' | 'filingProcess' | 'appName';
 function columnValue(record: RecordItem, column: TableColumn): string {
-  if (column === 'reference') return formatCaseReference(record.selectionMenu || '', record.clientCode || '', record.caseNo || '');
+  if (column === 'clientCode') return record.clientCode ? String(record.clientCode).padStart(3, '0') : '';
+  if (column === 'caseNo') return record.caseNo ? String(record.caseNo).padStart(3, '0') : '';
   return String(record[column] || '');
+}
+
+function isApprovedOrFinalizedStatus(status?: string): boolean {
+  const s = String(status || '').toUpperCase();
+  return s.includes('APPROVED') || s.includes('DISPATCHED') || s.includes('DELIVERED');
 }
 
 function ColumnControl({ label, value, direction, onSort, onFilter }: {
@@ -216,6 +227,7 @@ export default function RecordsPage() {
   // Edit Single Record Modal
   const [editingRecord, setEditingRecord] = useState<RecordItem | null>(null);
   const [originalEditingRecord, setOriginalEditingRecord] = useState<RecordItem | null>(null);
+  const [editCustomFirm, setEditCustomFirm] = useState(false);
   const [savingRecord, setSavingRecord] = useState(false);
   const [editingDocuments, setEditingDocuments] = useState<DocumentAttachment[]>([]);
   const [loadingEditingDocuments, setLoadingEditingDocuments] = useState(false);
@@ -224,6 +236,21 @@ export default function RecordsPage() {
   const [workflowHistoryError, setWorkflowHistoryError] = useState('');
   const [newDocumentName, setNewDocumentName] = useState('');
   const [newDocumentUrl, setNewDocumentUrl] = useState('');
+  const [pdfExportingId, setPdfExportingId] = useState<number | null>(null);
+  const [highlightedRecordId, setHighlightedRecordId] = useState<number | null>(null);
+  const [generationReceipt, setGenerationReceipt] = useState<{
+    id: number;
+    ref?: string;
+    folder?: string;
+    classNo?: string;
+    appName?: string;
+    serialNo?: string;
+    folderUrl?: string;
+    tm1Url?: string;
+    tm48Url?: string;
+    completedAt: number;
+    seconds?: number;
+  } | null>(null);
 
   useEffect(() => {
     if (!editingRecord?.id) { setWorkflowHistory([]); setWorkflowHistoryError(''); return; }
@@ -237,14 +264,23 @@ export default function RecordsPage() {
     return () => { active = false; };
   }, [editingRecord?.id]);
 
-  // File input refs
+  // File input refs & post-generation receipt hydration
   useEffect(() => {
     try {
+      const params = new URLSearchParams(window.location.search);
+      const genParam = Number(params.get('generatedId') || params.get('caseId') || '');
+      if (Number.isSafeInteger(genParam) && genParam > 0) {
+        setHighlightedRecordId(genParam);
+      }
       const value = sessionStorage.getItem('brandex_generation_receipt');
       sessionStorage.removeItem('brandex_generation_receipt');
       if (!value) return;
       const receipt = JSON.parse(value);
-      if (Number.isSafeInteger(receipt.id) && receipt.id > 0 && Number.isFinite(receipt.completedAt) && Date.now() - receipt.completedAt >= 0 && Date.now() - receipt.completedAt < 300000) setBulkNotice(`Documents generated and references saved for case #${receipt.id}${Number.isFinite(receipt.seconds) ? ` in ${receipt.seconds} seconds` : ''}.`);
+      if (Number.isSafeInteger(receipt.id) && receipt.id > 0 && Number.isFinite(receipt.completedAt) && Date.now() - receipt.completedAt >= 0 && Date.now() - receipt.completedAt < 300000) {
+        setGenerationReceipt(receipt);
+        setHighlightedRecordId(receipt.id);
+        setBulkNotice(`Documents generated and references saved for case #${receipt.id}${Number.isFinite(receipt.seconds) ? ` in ${receipt.seconds} seconds` : ''}.`);
+      }
     } catch { /* A missing browser receipt must not prevent loading real records. */ }
   }, []);
 
@@ -287,6 +323,82 @@ export default function RecordsPage() {
       setErrorMsg(err.message || 'Failed to load records');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleOpenEditRecord = (r: RecordItem) => {
+    const firm = (r.lawFirm || r.conName || '').trim().toUpperCase();
+    setEditCustomFirm(Boolean(firm && !CONSULTANT_DATA.some(c => c.name.toUpperCase() === firm)));
+    setEditingRecord({ ...r });
+    setOriginalEditingRecord({ ...r });
+    if (!r.id) return;
+    void supabaseDB.getRecord(r.id).then(full => {
+      if (!full) return;
+      setOriginalEditingRecord(full);
+      setEditingRecord(current => {
+        if (!current || current.id !== r.id) return current;
+        return {
+          ...current,
+          img: current.img === r.img ? full.img : current.img,
+          dispatchedImage: current.dispatchedImage === r.dispatchedImage ? full.dispatchedImage : current.dispatchedImage,
+          receiptImage: current.receiptImage === r.receiptImage ? full.receiptImage : current.receiptImage,
+        };
+      });
+    }).catch(() => {});
+  };
+
+  const handleConvertToPdf = async (record: RecordItem) => {
+    if (!record.id || pdfExportingId === record.id) return;
+    setPdfExportingId(record.id);
+    setErrorMsg('');
+    try {
+      const fullRecord = (await supabaseDB.getRecord(record.id)) || record;
+      const mapped = mapRecordToTmDocData(fullRecord);
+      if (mapped.imgSrc && !mapped.imgSrc.startsWith('data:')) {
+        try {
+          const fetchUrl = caseLogoSource(fullRecord.id, fullRecord.img) || mapped.imgSrc;
+          if (fetchUrl.startsWith('/')) {
+            const resp = await fetch(fetchUrl, { credentials: 'same-origin' });
+            if (resp.ok) {
+              const blob = await resp.blob();
+              if (blob.type.startsWith('image/')) {
+                mapped.imgSrc = await new Promise<string>((resolve, reject) => {
+                  const reader = new FileReader();
+                  reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+                  reader.onerror = () => reject(new Error('Failed to read image'));
+                  reader.readAsDataURL(blob);
+                });
+              }
+            }
+          }
+        } catch {
+          // Keep original URL if inline conversion fails
+        }
+      }
+
+      const html = buildTmDocumentHtml('both', mapped, { editablePreview: false });
+      const frame = document.createElement('iframe');
+      frame.style.position = 'fixed';
+      frame.style.right = '0';
+      frame.style.bottom = '0';
+      frame.style.width = '0';
+      frame.style.height = '0';
+      frame.style.border = '0';
+      frame.setAttribute('aria-hidden', 'true');
+      frame.srcdoc = html;
+      frame.onload = () => {
+        try {
+          frame.contentWindow?.focus();
+          frame.contentWindow?.print();
+        } finally {
+          window.setTimeout(() => frame.remove(), 60000);
+        }
+      };
+      document.body.appendChild(frame);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'PDF conversion could not be prepared.');
+    } finally {
+      setPdfExportingId(null);
     }
   };
 
@@ -851,7 +963,7 @@ export default function RecordsPage() {
                 key: 'ALL',
                 label: 'Total Cases',
                 value: caseSummary.total,
-                sub: `${savedClients.length} clients · ${caseSummary.withTm} TM #`,
+                sub: `${savedClients.length} clients · ${caseSummary.withTm} TM # · ${caseSummary.activeCount} active`,
                 bar: 'bg-[var(--black)]',
                 valueColor: 'text-[var(--black)]',
               },
@@ -861,7 +973,7 @@ export default function RecordsPage() {
                 value: caseSummary.review,
                 sub: caseSummary.generating > 0
                   ? `${caseSummary.generating} generating docs`
-                  : `${caseSummary.total > 0 ? Math.round((caseSummary.review / caseSummary.total) * 100) : 0}% in queue`,
+                  : `${caseSummary.total > 0 ? Math.round((caseSummary.review / caseSummary.total) * 100) : 0}% awaiting decision`,
                 bar: 'bg-[var(--accent3)]',
                 valueColor: 'text-[var(--accent)]',
               },
@@ -869,7 +981,7 @@ export default function RecordsPage() {
                 key: 'APPROVED',
                 label: 'Approved',
                 value: caseSummary.approved,
-                sub: 'Ready to dispatch',
+                sub: `${caseSummary.approvalRate}% progressed · PDF ready`,
                 bar: 'bg-[var(--accent2)]',
                 valueColor: 'text-[var(--accent2)]',
               },
@@ -885,7 +997,7 @@ export default function RecordsPage() {
                 key: 'DISPATCHED',
                 label: 'Dispatched',
                 value: caseSummary.dispatched,
-                sub: `${caseSummary.total > 0 ? Math.round((caseSummary.dispatched / caseSummary.total) * 100) : 0}% in transit`,
+                sub: `${caseSummary.withProofRate}% cases with proof`,
                 bar: 'bg-[var(--info)]',
                 valueColor: 'text-[var(--info)]',
               },
@@ -893,7 +1005,7 @@ export default function RecordsPage() {
                 key: 'DELIVERED',
                 label: 'Delivered',
                 value: caseSummary.delivered,
-                sub: `${caseSummary.deliveryRate}% completed`,
+                sub: `${caseSummary.deliveryRate}% final completion`,
                 bar: 'bg-[var(--accent4)]',
                 valueColor: 'text-[var(--accent4)]',
                 hasCheckmark: true,
@@ -989,6 +1101,120 @@ export default function RecordsPage() {
             </div>
           </div>
         )}
+
+        {/* =========================================================================
+            POST-GENERATION RESULT CARD (VISIBLE AFTER CREATING / GENERATING CASE)
+           ========================================================================= */}
+        {(() => {
+          const highlightedRecord = highlightedRecordId
+            ? allRecords.find(r => r.id === highlightedRecordId)
+            : undefined;
+          if (!generationReceipt && !highlightedRecord) return null;
+          const activeCase = highlightedRecord;
+          const displayId = generationReceipt?.id || activeCase?.id;
+          const displayRef =
+            generationReceipt?.ref ||
+            (activeCase ? formatCaseReference(activeCase.selectionMenu || '', activeCase.clientCode || '', activeCase.caseNo || '') : `#${displayId}`);
+          const displayFolder = generationReceipt?.folder || activeCase?.folder || 'Trademark Case';
+          const displaySerial = generationReceipt?.serialNo || activeCase?.serialNo || '';
+          const canConvertPdf = activeCase ? isApprovedOrFinalizedStatus(activeCase.status) : false;
+
+          return (
+            <section
+              aria-label="Document generation result"
+              className="bx-card mb-5 border-[3px] border-[var(--accent4)] bg-[var(--panel)] p-4 sm:p-5"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="bx-badge bg-[var(--accent4)] px-2.5 py-0.5 text-[11px] text-white">
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      {generationReceipt ? 'DOCUMENTS GENERATED' : 'CASE READY'}
+                    </span>
+                    <span className="font-['DM_Mono',monospace] text-xs font-bold text-[var(--accent)]">
+                      {displayRef}
+                    </span>
+                    {generationReceipt?.seconds !== undefined && (
+                      <span className="font-['DM_Mono',monospace] text-[11px] text-[var(--muted)]">
+                        Completed in {generationReceipt.seconds}s
+                      </span>
+                    )}
+                  </div>
+                  <h2 className="bx-display mt-1.5 text-[1.45rem] text-[var(--black)]">
+                    {displayFolder}
+                    {activeCase?.classNo ? ` · Class ${formatClassPure(activeCase.classNo)}` : generationReceipt?.classNo ? ` · Class ${generationReceipt.classNo}` : ''}
+                  </h2>
+                  <p className="mt-0.5 font-['DM_Mono',monospace] text-xs text-[var(--muted)]">
+                    {generationReceipt?.appName || activeCase?.appName || 'Applicant recorded'}
+                    {displaySerial ? ` · Serial: ${displaySerial}` : ''}
+                    {activeCase?.status ? ` · Status: ${activeCase.status}` : ''}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => { setGenerationReceipt(null); setHighlightedRecordId(null); }}
+                  className="bx-btn-icon bg-[var(--bg-alt)] p-1.5 hover:bg-white"
+                  aria-label="Dismiss result card"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[var(--black)]/20 pt-3">
+                {(generationReceipt?.folderUrl || activeCase?.generatedDriveFolderId) && (
+                  <a
+                    href={generationReceipt?.folderUrl || `https://drive.google.com/drive/folders/${encodeURIComponent(activeCase!.generatedDriveFolderId!)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="bx-btn bx-btn-panel px-3 py-1.5 text-xs no-underline"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" /> Drive Folder
+                  </a>
+                )}
+                {generationReceipt?.tm1Url && (
+                  <a href={generationReceipt.tm1Url} target="_blank" rel="noopener noreferrer" className="bx-btn bx-btn-panel px-3 py-1.5 text-xs no-underline">
+                    <ExternalLink className="h-3.5 w-3.5" /> TM-1 Doc
+                  </a>
+                )}
+                {generationReceipt?.tm48Url && (
+                  <a href={generationReceipt.tm48Url} target="_blank" rel="noopener noreferrer" className="bx-btn bx-btn-panel px-3 py-1.5 text-xs no-underline">
+                    <ExternalLink className="h-3.5 w-3.5" /> TM-48 Doc
+                  </a>
+                )}
+                {displayId && (
+                  <Link
+                    href={`/doc-studio?caseId=${encodeURIComponent(String(displayId))}&doc=both`}
+                    className="bx-btn bx-btn-teal px-3 py-1.5 text-xs no-underline"
+                  >
+                    <Printer className="h-3.5 w-3.5" /> Open HTML Doc Studio
+                  </Link>
+                )}
+                {activeCase && (
+                  <button
+                    type="button"
+                    onClick={() => handleOpenEditRecord(activeCase)}
+                    className="bx-btn bx-btn-secondary px-3 py-1.5 text-xs"
+                  >
+                    <Pencil className="h-3.5 w-3.5" /> View / Edit Case
+                  </button>
+                )}
+                {activeCase && (
+                  <button
+                    type="button"
+                    disabled={pdfExportingId === activeCase.id || !canConvertPdf}
+                    onClick={() => void handleConvertToPdf(activeCase)}
+                    title={canConvertPdf ? 'Convert finalized/approved case documents to PDF' : 'Approve & finalize this case to unlock Convert to PDF'}
+                    className={`bx-btn px-3 py-1.5 text-xs ${canConvertPdf ? 'bx-btn-primary' : 'bx-btn-panel opacity-65'}`}
+                  >
+                    <FileDown className="h-3.5 w-3.5" />
+                    {pdfExportingId === activeCase.id ? 'Preparing PDF…' : canConvertPdf ? 'Convert to PDF' : 'PDF (Approve Case First)'}
+                  </button>
+                )}
+              </div>
+            </section>
+          );
+        })()}
 
         {/* =========================================================================
             STREAMLINED SEARCH & TABLE TOOLBAR
@@ -1252,28 +1478,34 @@ export default function RecordsPage() {
                     {columnControl('date', 'Date')}
                   </th>
 
-                  {/* Col 3: Case Ref in box of 3 col */}
+                  {/* Col 3–5: Case Ref split into 3 independent columns */}
                   <th className="p-3 text-center bx-label text-[0.68rem] whitespace-nowrap">
-                    {columnControl('reference', 'Case Reference')}
+                    {columnControl('selectionMenu', 'Series')}
+                  </th>
+                  <th className="p-3 text-center bx-label text-[0.68rem] whitespace-nowrap">
+                    {columnControl('clientCode', 'Code')}
+                  </th>
+                  <th className="p-3 text-center bx-label text-[0.68rem] whitespace-nowrap">
+                    {columnControl('caseNo', 'Case No')}
                   </th>
 
-                  {/* Col 5: Case Name */}
+                  {/* Col 6–7: Case Name */}
                   <th className="p-2 text-center bx-label text-[0.68rem]">Image</th>
                   <th className="p-3 text-left bx-label text-[0.68rem]">
                     {columnControl('folder', 'Case Name')}
                   </th>
 
-                  {/* Col 6: Class (1-45) Just Numbers */}
+                  {/* Col 8: Class (1-45) Just Numbers */}
                   <th className="p-3 text-center bx-label text-[0.68rem]">
                     {columnControl('classNo', 'Class')}
                   </th>
 
-                  {/* Col 7: Workflow Stage */}
+                  {/* Col 9: Workflow Stage */}
                   <th className="p-3 text-center bx-label text-[0.68rem]">
                     {columnControl('status', 'Workflow Status')}
                   </th>
 
-                  {/* Col 8: Applicant */}
+                  {/* Col 10–11: Legal Stage & Applicant */}
                   <th className="p-2 text-left bx-label text-[0.68rem]">{columnControl('filingProcess', 'Legal Case Stage')}</th>
                   <th className="p-3 text-left bx-label text-[0.68rem]">
                     {columnControl('appName', 'Applicant')}
@@ -1289,14 +1521,14 @@ export default function RecordsPage() {
               <tbody>
                 {loading ? (
                   <tr>
-                    <td colSpan={10} className="p-12 text-center font-['DM_Mono',monospace]">
+                    <td colSpan={12} className="p-12 text-center font-['DM_Mono',monospace]">
                       <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-[var(--accent)]" />
                       Loading case records...
                     </td>
                   </tr>
                 ) : pageRecords.length === 0 ? (
                   <tr>
-                    <td colSpan={10} className="p-12 text-center font-['DM_Mono',monospace] text-[var(--muted)]">
+                    <td colSpan={12} className="p-12 text-center font-['DM_Mono',monospace] text-[var(--muted)]">
                       No cases match current filter.
                       <div className="mt-2">
                         <button
@@ -1319,6 +1551,7 @@ export default function RecordsPage() {
                 ) : (
                   pageRecords.map((r, idx) => {
                     const isSelected = selectedIds.includes(r.id);
+                    const isHighlighted = highlightedRecordId === r.id;
                     const isJustCompleted = Boolean(recentlyCompletedWorkflow?.ids.includes(r.id));
                     const classPure = formatClassPure(r.classNo);
                     const shortDate = formatShortDate(r.date);
@@ -1326,7 +1559,7 @@ export default function RecordsPage() {
                     return (
                       <tr
                         key={r.id || idx}
-                        className={`border-b border-[var(--black)]/15 transition-colors ${isJustCompleted ? 'animate-brandex-row-complete ' : ''}${isSelected ? 'bg-[var(--accent3-soft)]' : idx % 2 === 0 ? 'bg-[var(--panel)]' : 'bg-[var(--bg-alt-subtle)]'
+                        className={`border-b border-[var(--black)]/15 transition-colors ${isJustCompleted ? 'animate-brandex-row-complete ' : ''}${isSelected ? 'bg-[var(--accent3-soft)]' : isHighlighted ? 'bg-[var(--accent4-soft)]' : idx % 2 === 0 ? 'bg-[var(--panel)]' : 'bg-[var(--bg-alt-subtle)]'
                           } hover:bg-[var(--bg-alt)]`}
                       >
                         {/* Col 1: Tickmark Checkbox */}
@@ -1349,11 +1582,15 @@ export default function RecordsPage() {
                           {shortDate}
                         </td>
 
-                        {/* Col 3: one reference group with three separately readable segments */}
-                        <td className="p-2.5 text-center whitespace-nowrap">
-                          <span role="group" aria-label={`Case reference ${formatCaseReference(r.selectionMenu || '', r.clientCode || '', r.caseNo || '') || 'unassigned'}`} className="inline-flex items-center gap-1 font-['DM_Mono',monospace] text-[0.72rem] font-bold text-[var(--accent)]">
-                            {formatCaseReference(r.selectionMenu || '', r.clientCode || '', r.caseNo || '').split('-').map((segment, index) => <React.Fragment key={index}>{index > 0 && <span aria-hidden="true" className="text-[#666]">-</span>}<span className="min-w-[1ch]">{segment}</span></React.Fragment>)}
-                          </span>
+                        {/* Col 3–5: Case Reference as 3 separate columns */}
+                        <td className="p-2.5 text-center font-['DM_Mono',monospace] text-[0.75rem] font-bold text-[var(--black)] whitespace-nowrap">
+                          {r.selectionMenu || '—'}
+                        </td>
+                        <td className="p-2.5 text-center font-['DM_Mono',monospace] text-[0.75rem] font-bold text-[var(--accent)] whitespace-nowrap tabular-nums">
+                          {r.clientCode ? String(r.clientCode).padStart(3, '0') : '—'}
+                        </td>
+                        <td className="p-2.5 text-center font-['DM_Mono',monospace] text-[0.75rem] font-bold text-[var(--black)] whitespace-nowrap tabular-nums">
+                          {r.caseNo ? String(r.caseNo).padStart(3, '0') : '—'}
                         </td>
 
                         {/* Col 5: Case Name */}
@@ -1465,10 +1702,23 @@ export default function RecordsPage() {
                               <PackageCheck className="w-3.5 h-3.5 text-[var(--accent4)]" />
                             </button>
 
+                            {isApprovedOrFinalizedStatus(r.status) && (
+                              <button
+                                type="button"
+                                disabled={pdfExportingId === r.id}
+                                onClick={() => void handleConvertToPdf(r)}
+                                className="bx-btn-icon p-1.5 bg-[var(--accent4-soft)] hover:bg-white"
+                                title="Convert finalized/approved case to PDF"
+                                aria-label={`Convert case ${r.folder} to PDF`}
+                              >
+                                <FileDown className="w-3.5 h-3.5 text-[var(--accent4)]" />
+                              </button>
+                            )}
+
                             {/* Edit Case details */}
                             <button
                               type="button"
-                              onClick={() => { setEditingRecord({ ...r }); setOriginalEditingRecord({ ...r }); }}
+                              onClick={() => handleOpenEditRecord(r)}
                               className="bx-btn-icon p-1.5 bg-[var(--panel)] hover:bg-[var(--surface)]"
                               title="Edit Case Details"
                             >
@@ -1961,7 +2211,11 @@ export default function RecordsPage() {
                   <span className="bx-label block text-[0.7rem] mb-1">Client profile</span>
                   <select value={editingRecord.clientId || ''} onChange={event => { if (!event.target.value) { setEditingRecord({ ...editingRecord, clientId: null }); return; } const selected = savedClients.find(client => client.id === Number(event.target.value)); if (selected) setEditingRecord({ ...editingRecord, clientId: selected.id, clientCode: selected.client_code }); }} className="bx-input w-full p-2">
                     <option value="">Unassigned / legacy</option>
-                    {savedClients.map(client => <option key={client.id} value={client.id}>{client.client_code} · {client.client_name}</option>)}
+                    {savedClients.map(client => (
+                      <option key={client.id} value={client.id}>
+                        {client.client_prefix ? `${client.client_prefix}-` : ''}{String(client.client_code).padStart(3, '0')} · {client.client_name}{client.father_name ? ` (S/O ${client.father_name})` : ''}
+                      </option>
+                    ))}
                   </select>
                 </label>
               </div>
@@ -2031,13 +2285,49 @@ export default function RecordsPage() {
               </div>
 
               <div>
-                <label className="bx-label block text-[0.7rem] mb-1">Law Firm Name *</label>
-                <input
-                  type="text"
-                  value={editingRecord.lawFirm || editingRecord.conName || ''}
-                  onChange={e => setEditingRecord({ ...editingRecord, lawFirm: e.target.value.toUpperCase(), conName: e.target.value.toUpperCase() })}
-                  className="bx-input w-full p-2 uppercase font-bold"
-                />
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <label className="bx-label text-[0.7rem]">Law Firm / Consultant *</label>
+                  <button
+                    type="button"
+                    onClick={() => setEditCustomFirm(v => !v)}
+                    className="bx-btn-icon bg-[var(--bg-alt)] px-2 py-0.5 font-['DM_Mono',monospace] text-[0.65rem] font-bold uppercase hover:bg-white"
+                  >
+                    {editCustomFirm ? 'Preset List' : 'Custom'}
+                  </button>
+                </div>
+                {editCustomFirm ? (
+                  <input
+                    type="text"
+                    value={editingRecord.lawFirm || editingRecord.conName || ''}
+                    onChange={e => setEditingRecord({ ...editingRecord, lawFirm: e.target.value.toUpperCase(), conName: e.target.value.toUpperCase() })}
+                    className="bx-input w-full p-2 uppercase font-bold"
+                  />
+                ) : (
+                  <select
+                    value={String(editingRecord.lawFirm || editingRecord.conName || '').toUpperCase()}
+                    onChange={e => {
+                      const firm = e.target.value.toUpperCase();
+                      const match = CONSULTANT_DATA.find(c => c.name.toUpperCase() === firm);
+                      setEditingRecord({
+                        ...editingRecord,
+                        lawFirm: firm,
+                        conName: firm,
+                        conAddr: match ? match.addr.toUpperCase() : editingRecord.conAddr,
+                      });
+                    }}
+                    className="bx-input w-full cursor-pointer p-2 uppercase font-bold"
+                  >
+                    {(editingRecord.lawFirm || editingRecord.conName) &&
+                      !CONSULTANT_DATA.some(c => c.name.toUpperCase() === String(editingRecord.lawFirm || editingRecord.conName || '').toUpperCase()) && (
+                        <option value={String(editingRecord.lawFirm || editingRecord.conName || '').toUpperCase()}>
+                          {String(editingRecord.lawFirm || editingRecord.conName || '').toUpperCase()} (Custom)
+                        </option>
+                      )}
+                    {CONSULTANT_DATA.map(c => (
+                      <option key={c.name} value={c.name.toUpperCase()}>{c.name}</option>
+                    ))}
+                  </select>
+                )}
               </div>
 
               <div>
@@ -2291,13 +2581,26 @@ export default function RecordsPage() {
               </section>
 
               <div className="flex flex-wrap justify-between gap-2 pt-3 border-t-2 border-[var(--black)] mt-2">
-                <Link
-                  href={`/doc-studio?caseId=${encodeURIComponent(String(editingRecord.id))}&doc=both`}
-                  className="bx-btn bx-btn-teal text-[0.75rem] py-2 px-4 no-underline"
-                >
-                  <Printer className="w-3.5 h-3.5" />
-                  Doc Studio (TM-1 &amp; TM-48)
-                </Link>
+                <div className="flex flex-wrap gap-2">
+                  <Link
+                    href={`/doc-studio?caseId=${encodeURIComponent(String(editingRecord.id))}&doc=both`}
+                    className="bx-btn bx-btn-teal text-[0.75rem] py-2 px-4 no-underline"
+                  >
+                    <Printer className="w-3.5 h-3.5" />
+                    Doc Studio (TM-1 &amp; TM-48)
+                  </Link>
+                  {isApprovedOrFinalizedStatus(editingRecord.status) && (
+                    <button
+                      type="button"
+                      disabled={pdfExportingId === editingRecord.id}
+                      onClick={() => void handleConvertToPdf(editingRecord)}
+                      className="bx-btn bx-btn-success text-[0.75rem] py-2 px-4"
+                    >
+                      <FileDown className="w-3.5 h-3.5" />
+                      {pdfExportingId === editingRecord.id ? 'Preparing PDF…' : 'Convert to PDF'}
+                    </button>
+                  )}
+                </div>
                 <div className="flex justify-end gap-2">
                   <button
                     type="button"

@@ -48,26 +48,54 @@ function workflowTimestampField(status: string): string | null {
 
 async function readTable(client: ReturnType<typeof getSupabaseClient>, table: string, columns = '*'): Promise<{ data: any[]; error: { message: string } | null }> {
   const data = await readAllRows<any>(before => {
-    let query = client.from(table).select(columns, { count: 'exact' }).order('id', { ascending: false }).limit(500);
+    let query = client.from(table).select(columns, { count: 'exact' }).order('id', { ascending: false }).limit(1000);
     if (before !== null) query = query.lt('id', before);
     return withSupabaseTimeout(query);
   });
   return { data, error: null };
 }
 
+function scrubCaseSummaryRow(record: Record<string, any>) {
+  const id = Number(record.id);
+  const row: Record<string, any> = {
+    ...record,
+    logo_url: record.has_logo ? DEFERRED_CASE_IMAGE : (typeof record.logo_url === 'string' && record.logo_url.trim() ? DEFERRED_CASE_IMAGE : ''),
+  };
+  delete row.has_logo;
+
+  const hasInlineReceipt =
+    record.has_receipt_image === true ||
+    (typeof record.receipt_image === 'string' && record.receipt_image.startsWith('data:'));
+  if (hasInlineReceipt && Number.isSafeInteger(id) && id > 0) {
+    row.receipt_image = `/api/case-proof?recordId=${id}&kind=receipt`;
+  }
+  delete row.has_receipt_image;
+
+  if (row.dispatch_document && typeof row.dispatch_document === 'object') {
+    const doc = { ...row.dispatch_document };
+    if (typeof doc.file_url === 'string' && doc.file_url.startsWith('data:') && Number.isSafeInteger(id) && id > 0) {
+      if (!doc.file_type && doc.file_url.startsWith('data:application/pdf')) {
+        doc.file_type = 'application/pdf';
+      }
+      doc.file_url = `/api/case-proof?recordId=${id}&kind=dispatch`;
+    }
+    row.dispatch_document = doc;
+  }
+
+  return row;
+}
+
 async function readCaseSummaryRows(client: ReturnType<typeof getSupabaseClient>): Promise<any[]> {
   try {
     return await readAllRows<any>(before => withSupabaseTimeout(
-      client.rpc('get_case_record_summaries', { p_before_id: before, p_page_size: 500 }).then(({ data, error }) => {
+      client.rpc('get_case_record_summaries', { p_before_id: before, p_page_size: 1000 }).then(({ data, error }) => {
         if (error) return { data: null, count: null, error };
         if (!Array.isArray(data)) return { data: null, count: null, error: { message: 'Case summary response was invalid.' } };
         const count = Number(data[0]?.total_count ?? 0);
         const rows = data.flatMap((item: any) => {
           const record = item?.case_row;
           if (!record || typeof record !== 'object' || Array.isArray(record)) return [];
-          const row = { ...record, logo_url: record.has_logo ? DEFERRED_CASE_IMAGE : '' };
-          delete row.has_logo;
-          return [row];
+          return [scrubCaseSummaryRow(record)];
         });
         return { data: rows, count, error: null };
       })
@@ -81,10 +109,7 @@ async function readCaseSummaryRows(client: ReturnType<typeof getSupabaseClient>)
       if (!isMissingSchemaRelationship(selectError)) throw selectError;
       fallbackRows = (await readTable(client, 'trademark_records', '*')).data;
     }
-    return fallbackRows.map((record: any) => ({
-      ...record,
-      logo_url: typeof record?.logo_url === 'string' && record.logo_url.trim() ? DEFERRED_CASE_IMAGE : '',
-    }));
+    return fallbackRows.map((record: any) => scrubCaseSummaryRow(record));
   }
 }
 
@@ -259,6 +284,7 @@ export function mapClientToRow(client: Partial<ClientProfile>): Record<string, a
   if (client.address !== undefined) row.address = client.address;
   if (client.consultant_name !== undefined) row.consultant_name = client.consultant_name;
   if (client.total_cases !== undefined) row.total_cases = client.total_cases;
+  if (client.drive_folder_id !== undefined) row.drive_folder_id = client.drive_folder_id;
   return row;
 }
 
@@ -999,6 +1025,16 @@ class SupabaseDBService {
       const clientSupabase = getSupabaseClient();
       const row = mapClientToRow(client);
       row.created_at = new Date().toISOString();
+
+      if (client.allowMultiIdentity) {
+        const { data: rpcData, error: rpcError } = await withSupabaseTimeout(
+          clientSupabase.rpc('create_client_identity', { p_row: row })
+        );
+        if (!rpcError && rpcData) return mapRowToClient(rpcData);
+        if (rpcError && !isMissingSchemaFunction(rpcError, 'create_client_identity')) {
+          throw new Error(`Supabase multi-identity client save failed: ${getSupabaseErrorInfo(rpcError).message}`);
+        }
+      }
 
       const { data, error } = await runWithMissingColumnFallback(
         row,
