@@ -702,3 +702,9 @@ The Preview Apps Script is now Version 4 with redacted `doPost` logging. The App
 - PASS: Vercel Production Supabase URL was corrected to project `pjthtvkzuthxwpvcdqxy`; the Production deployment `dpl_6NkZTcsofDwQpoLd8CFom5txV8Xf` reached Ready at `https://br-workflow.vercel.app`. The login route returned HTTP 200. This verifies deployment availability, not an authenticated end-to-end workflow.
 - PASS: local dependencies installed; `npm run build` succeeded; `npm run dev` is currently serving `http://localhost:3000`, whose login route returns HTTP 200. Local privileged integration credentials are intentionally blank in ignored `.env.local`.
 - NOTE: local Vercel CLI account did not expose the intended Supabase project and `db push`/`migration repair` remain inappropriate for the divergent hosted ledger. Migrations used the connected Supabase account. Existing hidden Vercel service-role/Apps Script values could not be independently verified for project alignment; authenticated API workflows remain an acceptance item.
+
+### 2026-12-19 — GitHub security alerts
+
+- PASS (local lockfile): Dependabot #3's cross-spawn chain resolves to 7.1.1. Dependabot #2's old glob chain is no longer present.
+- PASS (focused tests): generated case receipt links are restricted to HTTPS Google Drive and Google Docs destinations. PENDING: GitHub confirmation of CodeQL #1 and Dependabot alert closure after review and rollout.
+- Scope: no application data, schema, Apps Script, or production deployment changes.

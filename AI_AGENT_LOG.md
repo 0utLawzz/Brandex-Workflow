@@ -32,3 +32,8 @@
 - PASS: `npx tsc --noEmit`.
 - PASS: `node scripts/sync-merge-contract.mjs --check`.
 
+
+## 2026-12-19 — GitHub security remediation
+
+- Validated generated Drive and Google Docs result links before rendering them; added regression tests for approved links and invalid destinations. GitHub CodeQL alert #1 still requires a rescan against the changed branch.
+- Rebuilt the lockfile with cross-spawn 7.1.1 and without glob. Updated the ESLint toolchain and removed the optional Vercel CLI from application development dependencies; use a separate maintained CLI for manual operations.
