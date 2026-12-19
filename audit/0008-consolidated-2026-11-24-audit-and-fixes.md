@@ -714,3 +714,9 @@ The Preview Apps Script is now Version 4 with redacted `doPost` logging. The App
 - PASS (local lockfile): Dependabot #3's cross-spawn chain resolves to 7.1.1. Dependabot #2's old glob chain is no longer present.
 - PASS (focused tests): generated case receipt links are restricted to HTTPS Google Drive and Google Docs destinations. PENDING: GitHub confirmation of CodeQL #1 and Dependabot alert closure after review and rollout.
 - Scope: no application data, schema, Apps Script, or production deployment changes.
+
+### 2026-12-19: Separate engagement clients from legal applicants
+
+Keep the saved client ID as the engagement and Drive routing identity. Do not copy it into legal applicant fields unless explicitly requested. Reuse legal-applicant snapshots from cases linked to that exact client ID; do not infer links by code, contact name, or legacy imports. A new applicant becomes reusable after its first case is saved. Preserve per-case snapshots and the existing document merge contract. No schema change or production backfill.
+
+Related-repository recommendation (not a behavior change here): Ledger owns the client account and finance; Workflow retains separate engagement account and applicant snapshots; Drive Parser is a lookup aid, not an identity authority. Store an explicit cross-repository account mapping, not a join by name or numeric client code. Keep a single client-level Drive parent; preserve existing case folders and allocate new numbers from Workflow's existing (series, normalized client code) pool. Keep Doc Studio primary in any later rollout, and retain the existing Google Docs/Drive compatibility path until the replacement can save verified PDFs to the correct mapped case folder.
