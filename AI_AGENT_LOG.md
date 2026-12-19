@@ -32,6 +32,12 @@
 - PASS: `npx tsc --noEmit`.
 - PASS: `node scripts/sync-merge-contract.mjs --check`.
 
+## 2026-12-19
+
+- Added a local TM-11/TM-57 approval packet generator. No application, hosted service, or case record was changed.
+- PASS: `python -m unittest discover -s tests -p test_tm_approval.py` (7 tests), `node scripts/sync-merge-contract.mjs --check`, and local A4 render review for both forms.
+- Hosted checks, database writes, IPO filing, and Drive actions were not run.
+
 
 ## 2026-12-19 — GitHub security remediation
 
