@@ -17,6 +17,7 @@ import { supabaseDB } from '@/lib/supabase-db';
 import { CASE_STAGE_OPTIONS, CONSULTANT_DATA } from '@/lib/data';
 import { formatCaseReference, toDateInputValue } from '@/lib/case-reference';
 import { caseLogoSource } from '@/lib/asset-url';
+import { generatedDriveHref } from '@/lib/drive-assets';
 import { buildTmDocumentHtml, mapRecordToTmDocData } from '@/lib/doc-studio/templates';
 import { validateWorkflowTransition } from '@/lib/case-workflow';
 import { workflowPipelineAnalytics } from '@/lib/case-analytics';
@@ -1117,6 +1118,12 @@ export default function RecordsPage() {
             (activeCase ? formatCaseReference(activeCase.selectionMenu || '', activeCase.clientCode || '', activeCase.caseNo || '') : `#${displayId}`);
           const displayFolder = generationReceipt?.folder || activeCase?.folder || 'Trademark Case';
           const displaySerial = generationReceipt?.serialNo || activeCase?.serialNo || '';
+          const folderHref = generatedDriveHref(generationReceipt?.folderUrl) ||
+            (activeCase?.generatedDriveFolderId
+              ? `https://drive.google.com/drive/folders/${encodeURIComponent(activeCase.generatedDriveFolderId)}`
+              : '');
+          const tm1Href = generatedDriveHref(generationReceipt?.tm1Url);
+          const tm48Href = generatedDriveHref(generationReceipt?.tm48Url);
           const canConvertPdf = activeCase ? isApprovedOrFinalizedStatus(activeCase.status) : false;
 
           return (
@@ -1162,9 +1169,9 @@ export default function RecordsPage() {
               </div>
 
               <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[var(--black)]/20 pt-3">
-                {(generationReceipt?.folderUrl || activeCase?.generatedDriveFolderId) && (
+                {folderHref && (
                   <a
-                    href={generationReceipt?.folderUrl || `https://drive.google.com/drive/folders/${encodeURIComponent(activeCase!.generatedDriveFolderId!)}`}
+                    href={folderHref}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="bx-btn bx-btn-panel px-3 py-1.5 text-xs no-underline"
@@ -1172,13 +1179,13 @@ export default function RecordsPage() {
                     <ExternalLink className="h-3.5 w-3.5" /> Drive Folder
                   </a>
                 )}
-                {generationReceipt?.tm1Url && (
-                  <a href={generationReceipt.tm1Url} target="_blank" rel="noopener noreferrer" className="bx-btn bx-btn-panel px-3 py-1.5 text-xs no-underline">
+                {tm1Href && (
+                  <a href={tm1Href} target="_blank" rel="noopener noreferrer" className="bx-btn bx-btn-panel px-3 py-1.5 text-xs no-underline">
                     <ExternalLink className="h-3.5 w-3.5" /> TM-1 Doc
                   </a>
                 )}
-                {generationReceipt?.tm48Url && (
-                  <a href={generationReceipt.tm48Url} target="_blank" rel="noopener noreferrer" className="bx-btn bx-btn-panel px-3 py-1.5 text-xs no-underline">
+                {tm48Href && (
+                  <a href={tm48Href} target="_blank" rel="noopener noreferrer" className="bx-btn bx-btn-panel px-3 py-1.5 text-xs no-underline">
                     <ExternalLink className="h-3.5 w-3.5" /> TM-48 Doc
                   </a>
                 )}
