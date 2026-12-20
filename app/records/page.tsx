@@ -503,6 +503,9 @@ export default function RecordsPage() {
     onFilter={value => { setColumnFilters(current => ({ ...current, [column]: value })); setCurrentPage(1); }} />;
 
   const caseSummary = useMemo(() => workflowPipelineAnalytics(displayRecords), [displayRecords]);
+  // Progress is cumulative; the cards still filter by one current status.
+  const reachedDispatch = caseSummary.dispatched + caseSummary.delivered;
+  const progressTotal = caseSummary.approved + reachedDispatch;
 
   const activeColumnFilterEntries = useMemo(
     () => Object.entries(columnFilters).filter(([, value]) => Boolean((value || '').trim())),
@@ -980,9 +983,11 @@ export default function RecordsPage() {
               },
               {
                 key: 'APPROVED',
-                label: 'Approved',
-                value: caseSummary.approved,
-                sub: `${caseSummary.approvalRate}% progressed · PDF ready`,
+                label: 'Approved or later',
+                value: progressTotal,
+                progressTotal,
+                filterLabel: 'Approved',
+                sub: `${caseSummary.approved} currently approved`,
                 bar: 'bg-[var(--accent2)]',
                 valueColor: 'text-[var(--accent2)]',
               },
@@ -996,9 +1001,11 @@ export default function RecordsPage() {
               },
               {
                 key: 'DISPATCHED',
-                label: 'Dispatched',
-                value: caseSummary.dispatched,
-                sub: `${caseSummary.withProofRate}% cases with proof`,
+                label: 'Dispatched or later',
+                value: reachedDispatch,
+                progressTotal,
+                filterLabel: 'Dispatched',
+                sub: `${caseSummary.dispatched} currently dispatched`,
                 bar: 'bg-[var(--info)]',
                 valueColor: 'text-[var(--info)]',
               },
@@ -1006,7 +1013,9 @@ export default function RecordsPage() {
                 key: 'DELIVERED',
                 label: 'Delivered',
                 value: caseSummary.delivered,
-                sub: `${caseSummary.deliveryRate}% final completion`,
+                progressTotal,
+                filterLabel: 'Delivered',
+                sub: `${progressTotal - caseSummary.delivered} not yet delivered`,
                 bar: 'bg-[var(--accent4)]',
                 valueColor: 'text-[var(--accent4)]',
                 hasCheckmark: true,
@@ -1022,6 +1031,7 @@ export default function RecordsPage() {
                     setCurrentPage(1);
                   }}
                   aria-pressed={isActive}
+                  aria-label={card.filterLabel ? `${card.label}: ${card.value} of ${card.progressTotal}. Filter current ${card.filterLabel} cases.` : undefined}
                   className={`group relative flex cursor-pointer flex-col justify-between overflow-hidden rounded-[6px] border-[2.5px] border-[var(--black)] p-3 text-left transition ${
                     isActive
                       ? 'bg-[var(--black)] text-[var(--panel)] shadow-[var(--shadow-accent)]'
@@ -1047,6 +1057,9 @@ export default function RecordsPage() {
                     }`}
                   >
                     {card.value}
+                    {card.progressTotal !== undefined && (
+                      <span className="ml-1.5 whitespace-nowrap text-base tracking-normal opacity-75">/ {card.progressTotal}</span>
+                    )}
                   </div>
                   <div
                     className={`mt-1 truncate font-['DM_Mono',monospace] text-[10px] tabular-nums ${
