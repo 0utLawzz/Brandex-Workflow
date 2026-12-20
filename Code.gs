@@ -277,9 +277,11 @@ function driveCaseIdentity(formData) {
 }
 
 function driveDocumentName(formData, documentType) {
+  var clientCode = String(formData.clientCode || '000').replace(/\D/g, '').padStart(3, '0');
+  var caseNo = String(formData.caseNo || '001').replace(/\D/g, '').padStart(3, '0');
   var appName = String(formData.folder || formData.appName || 'UNTITLED CASE').toUpperCase().replace(/[\\/:*?"<>|]/g, '_').trim();
   var classNo = String(formData.classNo || '').replace(/\D/g, '');
-  return driveCaseIdentity(formData) + ' ' + appName + (classNo ? ' C' + classNo : '') + ' - ' + documentType;
+  return clientCode + '-' + caseNo + ' ' + appName + (classNo ? ' C' + classNo : '') + ' - ' + documentType;
 }
 
 function resolveCaseFolder(mainFolderId, formData) {
@@ -505,7 +507,7 @@ function generateWordDocReturn(templateId, folder, docName, mergeData, imageBlob
   // Saving generated references changes bookkeeping time without changing application content.
   Object.keys(mergeData).sort().forEach(function(key) { if (key !== '{{UPDATED_AT}}') fields[key] = mergeData[key]; });
   var signature = sha256Bytes(Utilities.newBlob(JSON.stringify({
-    generatorVersion: 1,
+    generatorVersion: 2,
     template: templateId, templateUpdatedAt: template.getLastUpdated().toISOString(),
     fields: fields, image: imageBlob ? sha256Bytes(imageBlob.getBytes()) : '',
     placeholder: imagePlaceholder, fallback: fallbackText || ''
@@ -522,13 +524,46 @@ function generateWordDocReturn(templateId, folder, docName, mergeData, imageBlob
   if (!doc) throw new Error('Too many document versions. Review the case folder.');
   var document = DocumentApp.openById(doc.getId());
   var body = document.getBody();
-  for (var key in mergeData) body.replaceText(escapeRegex(key), (mergeData[key] || '').toString());
+  replaceMergeTagsInDocument(document, body, mergeData);
   if (imageBlob) {
     if (!replaceTextWithImage(body, imagePlaceholder, imageBlob)) body.replaceText(escapeRegex(imagePlaceholder), fallbackText || '[IMAGE FAILED]');
   } else body.replaceText(escapeRegex(imagePlaceholder), fallbackText || '[NO IMAGE PROVIDED]');
   document.saveAndClose();
   doc.setDescription(marker);
   return doc;
+}
+
+function replaceMergeTagsInDocument(document, body, mergeData) {
+  var containers = [body];
+  if (typeof document.getHeader === 'function') {
+    var header = document.getHeader();
+    if (header) containers.push(header);
+  }
+  if (typeof document.getFooter === 'function') {
+    var footer = document.getFooter();
+    if (footer) containers.push(footer);
+  }
+  if (typeof document.getFootnotes === 'function') {
+    var footnotes = document.getFootnotes() || [];
+    for (var i = 0; i < footnotes.length; i++) {
+      var fnContents = footnotes[i] && typeof footnotes[i].getFootnoteContents === 'function' ? footnotes[i].getFootnoteContents() : null;
+      if (fnContents) containers.push(fnContents);
+    }
+  }
+  for (var c = 0; c < containers.length; c++) {
+    var container = containers[c];
+    for (var key in mergeData) {
+      if (!Object.prototype.hasOwnProperty.call(mergeData, key)) continue;
+      var value = (mergeData[key] === undefined || mergeData[key] === null ? '' : mergeData[key]).toString();
+      container.replaceText(mergeTagPattern(key), value);
+    }
+  }
+}
+
+function mergeTagPattern(tag) {
+  var match = String(tag || '').match(/^\{\{(.+)\}\}$/);
+  if (!match) return escapeRegex(String(tag || ''));
+  return '\\{\\{\\s*' + escapeRegex(match[1].trim()) + '\\s*\\}\\}';
 }
 
 function validateRequiredData(rowData) {
@@ -605,7 +640,7 @@ function replaceTextWithImage(body, placeholder, imageBlob) {
 }
 
 function escapeRegex(str) {
-  return str.replace(/[{}]/g, "\\$&");
+  return String(str).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 // BEGIN GENERATED MERGE CONTRACT

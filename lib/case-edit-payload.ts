@@ -38,11 +38,13 @@ export function buildCaseEditUpdates(current: RecordItem, original: RecordItem):
   for (const field of EDITABLE_FIELDS) {
     if (current[field] !== original[field]) updates[field] = current[field] as never;
   }
-  // notes and noImg share one encoded database column. Always send the pair
-  // together when either side changes so an unchanged fallback is preserved.
-  if (current.notes !== original.notes || current.noImg !== original.noImg) {
+  // notes, noImg, and optional stage1Meta share one encoded database column. Always send
+  // the trio together when any side changes so existing fallback/meta data is preserved.
+  const stage1Changed = JSON.stringify(current.stage1Meta ?? null) !== JSON.stringify(original.stage1Meta ?? null);
+  if (current.notes !== original.notes || current.noImg !== original.noImg || stage1Changed) {
     updates.notes = current.notes;
     updates.noImg = current.noImg;
+    if (current.stage1Meta !== undefined) updates.stage1Meta = current.stage1Meta;
   }
   return updates;
 }

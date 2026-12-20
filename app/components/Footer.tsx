@@ -21,6 +21,15 @@ export default function Footer() {
               <Github className="h-3 w-3 text-[var(--accent)]" />{repo.name}<ExternalLink className="h-2.5 w-2.5 opacity-60" />
             </a>
           ))}
+          <a
+            href="https://x.com/BrandexPK"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 rounded-[4px] border border-white/25 px-2.5 py-1 font-['DM_Mono',monospace] text-[0.66rem] font-medium text-[var(--panel)]/85 transition hover:border-[var(--accent)] hover:text-white"
+            title="Follow Brandex on X"
+          >
+            Credit: @BrandexPK on X<ExternalLink className="h-2.5 w-2.5 opacity-60" />
+          </a>
         </nav>
       </div>
     </footer>

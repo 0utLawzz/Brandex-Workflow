@@ -85,7 +85,9 @@ async function handlePost(request: Request) {
           let destination;
           try { destination = await resolveGenerationDestination(id); }
           catch (error) { results.push({ id, ok: false, error: error instanceof Error ? error.message : 'Destination unavailable.' }); continue; }
-          const response = await proxyAppsScript({ ...destination, action: 'generateFromForm', category: record.category, selectionMenu: record.selectionMenu, clientCode: record.clientCode, caseNo: record.caseNo, serialNo: record.serialNo || '',
+          const paddedClientCode = String(record.clientCode || '000').replace(/\D/g, '').padStart(3, '0');
+          const paddedCaseNo = String(record.caseNo || '001').replace(/\D/g, '').padStart(3, '0');
+          const response = await proxyAppsScript({ ...destination, action: 'generateFromForm', category: record.category, selectionMenu: record.selectionMenu, clientCode: paddedClientCode, caseNo: paddedCaseNo, serialNo: record.serialNo || '',
               folder: record.folder, tm: record.tm, classNo: record.classNo, classDesc: record.classDesc, appType: record.appType, appName: record.appName,
               appSo: record.fatherName, appCnic: record.cnic, issueDate: record.issueDate || record.date, expiryDate: record.expiryDate,
               appTrade: record.appTrade, appAdd: record.address, year: record.year, conName: record.conName, conAdd: record.conAddr, noImg: record.noImg || '[NO IMAGE PROVIDED]',
@@ -102,9 +104,11 @@ async function handlePost(request: Request) {
           if (folderError) { results.push({ id, ok: false, error: `Case folder could not be saved: ${folderError.message}` }); continue; }
           try {
             await supabaseDB.updateRecord(id, updates as any);
+            const fallbackClass = String(record.classNo || '').replace(/\D/g, '');
+            const fallbackBase = `${paddedClientCode}-${paddedCaseNo} ${String(record.folder || 'UNTITLED CASE').toUpperCase()}${fallbackClass ? ` C${fallbackClass}` : ''}`;
             const documentReferences = [
-              ...(generated.tm1Url ? [{ name: generated.tm1Name || `${record.folder} - TM-1`, type: 'application/vnd.google-apps.document', url: generated.tm1Url }] : []),
-              ...(generated.tm48Url ? [{ name: generated.tm48Name || `${record.folder} - TM-48`, type: 'application/vnd.google-apps.document', url: generated.tm48Url }] : []),
+              ...(generated.tm1Url ? [{ name: generated.tm1Name || `${fallbackBase} - TM-1`, type: 'application/vnd.google-apps.document', url: generated.tm1Url }] : []),
+              ...(generated.tm48Url ? [{ name: generated.tm48Name || `${fallbackBase} - TM-48`, type: 'application/vnd.google-apps.document', url: generated.tm48Url }] : []),
             ].map(document => ({ record_id: id, file_name: document.name, file_type: document.type, file_url: document.url }));
             documentReferences.push(...(generated.attachments || []).map((attachment: any) => ({ record_id: id, file_name: attachment.name, file_size: attachment.size, file_type: attachment.mimeType, file_url: attachment.url })));
             await supabaseDB.saveDocumentReferences(documentReferences);

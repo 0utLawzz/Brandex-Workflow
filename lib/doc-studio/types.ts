@@ -1,4 +1,13 @@
-export type TmDocumentType = 'tm1' | 'tm48' | 'both';
+import type {
+  AcknowledgmentProofRecord,
+  ExaminationNotice,
+  ExaminationReply,
+  PartnerEntry,
+  TypographyPresetId,
+  UsageMode,
+} from './stage1-model.ts';
+
+export type TmDocumentType = 'tm1' | 'tm48' | 'both' | 'packet';
 
 export type PaperSizeId = 'A4' | 'Legal' | 'IndianLegal' | 'Letter';
 
@@ -127,6 +136,11 @@ export interface TmDocData {
   appTrade: string;
   address: string;
   year: string;
+  usageMode?: UsageMode;
+  usedSinceDate?: string;
+  partners?: PartnerEntry[];
+  companySignatoryName?: string;
+  companySignatoryCapacity?: string;
   conName: string;
   conAddr: string;
   serialNo: string;
@@ -135,6 +149,23 @@ export interface TmDocData {
   longDate: string;
   imgSrc: string;
   noImg: string;
+  // Optional case/revision-scoped private applicant signature (TM-48 only; separate from advocate signature)
+  applicantSignatureDataUrl?: string;
+  applicantSignatureName?: string;
+  // Read-only context for CMS workflow cover & stage-aware checks
+  clientName?: string;
+  workflowStatus?: string;
+  filingProcess?: string;
+  filingDate?: string;
+  trackingId?: string;
+  dispatchedDate?: string;
+  deliveredDate?: string;
+  caseNotes?: string;
+  revision?: number;
+  packetPreparedAt?: string;
+  examinationNotice?: ExaminationNotice;
+  examinationReply?: ExaminationReply;
+  acknowledgmentProofs?: AcknowledgmentProofRecord[];
   // TM-1 specific configurable fields
   seriesCount: string;
   domainType: string;
@@ -162,6 +193,10 @@ export interface TmRenderOptions {
   paperSize: PaperSizeId;
   fontFamily: FontFamilyId;
   baseFontPt: number;
+  typographyPreset: TypographyPresetId;
+  headingPtOffset: number;
+  bodyPtOffset: number;
+  footerPtOffset: number;
   showSignatureGraphic: boolean;
   showVendorStamps: boolean;
   showNotaryStamp: boolean;
@@ -177,6 +212,10 @@ export const DEFAULT_RENDER_OPTIONS: TmRenderOptions = {
   paperSize: 'A4',
   fontFamily: 'cambria-legal',
   baseFontPt: 10,
+  typographyPreset: 'approved',
+  headingPtOffset: 0,
+  bodyPtOffset: 0,
+  footerPtOffset: 0,
   showSignatureGraphic: true,
   showVendorStamps: true,
   showNotaryStamp: true,

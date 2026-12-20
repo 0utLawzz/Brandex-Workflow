@@ -125,9 +125,13 @@ export async function POST(request: Request) {
         if (folderError) throw new Error(`Case folder could not be saved: ${folderError.message}`);
         if (Object.keys(updates).length) await supabaseDB.updateRecord(recordId, updates as any);
 
+        const fallbackCode = String(payload.clientCode || '000').replace(/\D/g, '').padStart(3, '0');
+        const fallbackCaseNo = String(payload.caseNo || '001').replace(/\D/g, '').padStart(3, '0');
+        const fallbackClass = String(payload.classNo || '').replace(/\D/g, '');
+        const fallbackBase = `${fallbackCode}-${fallbackCaseNo} ${String(payload.folder || 'UNTITLED CASE').toUpperCase()}${fallbackClass ? ` C${fallbackClass}` : ''}`;
         const documents = [
-            generated.tm1Url && { record_id: recordId, file_name: generated.tm1Name || `${payload.folder} - TM-1`, file_type: 'application/vnd.google-apps.document', file_url: generated.tm1Url },
-            generated.tm48Url && { record_id: recordId, file_name: generated.tm48Name || `${payload.folder} - TM-48`, file_type: 'application/vnd.google-apps.document', file_url: generated.tm48Url },
+            generated.tm1Url && { record_id: recordId, file_name: generated.tm1Name || `${fallbackBase} - TM-1`, file_type: 'application/vnd.google-apps.document', file_url: generated.tm1Url },
+            generated.tm48Url && { record_id: recordId, file_name: generated.tm48Name || `${fallbackBase} - TM-48`, file_type: 'application/vnd.google-apps.document', file_url: generated.tm48Url },
             ...(Array.isArray(generated.attachments) ? generated.attachments.map((attachment: any) => ({
                 record_id: recordId,
                 file_name: attachment.name,

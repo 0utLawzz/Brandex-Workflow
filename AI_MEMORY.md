@@ -11,7 +11,7 @@
 
 ## Engineering Rules
 
-- Read `AGENT.md` before changing code.
+- Read `AGENTS.md` before changing code.
 - Preserve existing client, case, document, and workflow data.
 - Never commit secrets or expose service-role or Apps Script credentials.
 - Never apply production migrations, merge release work, or deploy production without separate explicit approval.

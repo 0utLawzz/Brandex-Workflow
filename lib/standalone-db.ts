@@ -3,6 +3,7 @@
 import Papa from 'papaparse';
 import { validateClientContact } from './client-contact.ts';
 import { CSV_ENCODING_HEADER, CSV_TEXT_ENCODING, encodeCsvText, decodeCsvText, csvRowIsEncoded } from './csv-text.ts';
+import type { Stage1CaseMeta } from './doc-studio/stage1-model.ts';
 
 // =========================================================================
 // BRANDEX LAW ASSOCIATES — CSV UTILITIES
@@ -53,6 +54,7 @@ export interface RecordItem {
   receiptImage?: string;
   createdAt?: string;
   updatedAt?: string;
+  stage1Meta?: Stage1CaseMeta;
 }
 
 export interface ClientProfile {

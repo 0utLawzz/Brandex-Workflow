@@ -9,6 +9,7 @@ import ClientCsvTools from '@/app/components/ClientCsvTools';
 import CaseCsvTools from '@/app/components/CaseCsvTools';
 import SeriesManagement from '@/app/components/SeriesManagement';
 import SharedBrandSettings from '@/app/components/SharedBrandSettings';
+import LegacyAppsScriptGenerator from '@/app/components/LegacyAppsScriptGenerator';
 import { CASE_MERGE_FIELDS } from '@/lib/merge-contract';
 import { DEFAULT_WORKSPACE_PREFERENCES, readWorkspacePreferences, saveWorkspacePreferences } from '@/lib/workspace-preferences';
 import type { WorkspacePreferences } from '@/lib/workspace-preferences';
@@ -100,6 +101,7 @@ export default function SettingsPage() {
             </table>
           </div>
         </details>
+        <LegacyAppsScriptGenerator />
         <SeriesManagement />
 
         <ClientCsvTools />

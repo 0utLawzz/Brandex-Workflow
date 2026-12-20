@@ -266,7 +266,6 @@ export default function ClientsPage() {
       setDriveFolderId('');
       setDriveFolderName('');
       setAllowMultiIdentity(false);
-      setClientCode(String(parseInt(clientCode, 10) + 1).padStart(3, '0'));
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to save client');
     } finally {

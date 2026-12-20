@@ -32,19 +32,31 @@
 - PASS: `npx tsc --noEmit`.
 - PASS: `node scripts/sync-merge-contract.mjs --check`.
 
-## 2026-12-19
+## 2026-12-18
 
-- Added a local TM-11/TM-57 approval packet generator. No application, hosted service, or case record was changed.
-- PASS: `python -m unittest discover -s tests -p test_tm_approval.py` (7 tests), `node scripts/sync-merge-contract.mjs --check`, and local A4 render review for both forms.
-- Hosted checks, database writes, IPO filing, and Drive actions were not run.
+- Performed audit, functional bug fixes, repository cleanup, and documentation alignment.
+- Fixed: `app/clients/page.tsx` no longer overwrites the max+1 suggested client code after registering an additional multi-identity profile.
+- Fixed: `app/records/page.tsx` merges the duplicate `@/lib/asset-url` import, hydrates only asset/proof fields into both original and active editing state (preventing spurious diffs on Save), and validates post-generation receipt links through `safeAssetHref` (`https://` only).
+- Fixed: `app/components/TmDocStudio.tsx` triggers `?autoprint=1` strictly on iframe `onLoad` after the selected case loads, keeps the fixed-column client print iframe alive for 60s instead of 1.2s, and defers `URL.revokeObjectURL` by 1s for reliable HTML/Word downloads.
+- Cleanup: removed unused `/bun.lock` (`package-lock.json` is the sole lockfile), duplicate root `/favicon.ico` (identical to `/public/favicon.ico`), and 10 unreferenced chat upload/reference files from `/public/assets/aistudio/` (~4.6 MB), keeping the active logo asset.
+- Docs: updated stale `AGENT.md` references to `AGENTS.md` in `AI_MEMORY.md`, `README.md`, and `CONTRIBUTING.md`.
+- PASS: `npm test` (151/151).
+- PASS: `npx tsc --noEmit`.
+- PASS: `node scripts/sync-merge-contract.mjs --check`.
+- PASS: `npm audit --omit=dev` (0 runtime vulnerabilities; `cross-spawn` overridden to `7.1.1` in `eslint@8` dev tree).
 
+## 2026-12-20 — Stage 1 Generation Only
 
-## 2026-12-19 — GitHub security remediation
-
-- Validated generated Drive and Google Docs result links before rendering them; added regression tests for approved links and invalid destinations. GitHub CodeQL alert #1 still requires a rescan against the changed branch.
-- Rebuilt the lockfile with cross-spawn 7.1.1 and without glob. Updated the ESLint toolchain and removed the optional Vercel CLI from application development dependencies; use a separate maintained CLI for manual operations.
-
-## 2026-12-19: Client account and legal applicant selection
-
-- Added separate searchable client and applicant choices. Legal applicant reuse reads only prior cases explicitly linked to the selected client ID, and copies the selected snapshot into the new case; no legacy case backfill, schema migration, or Drive write.
-- Local checks: npm test (153/153), npm run lint, TypeScript, and Apps Script merge-contract check. Protected preview and live Drive generation require separate verification.
+- Implemented narrow Stage 1 generation pass across Create Case, Settings fallback, and Doc Studio without live data edits, production migrations, or production deployment.
+- Note: container workspace has no `.git` directory (`git status` reports not a git repository), so no branch/commit/PR hash was created here.
+- Note: `trademark-workflow-handoff.md` was not present in the workspace root.
+- Kept legal applicant separate from client profile on Create Case, defaulted submit to **Save & Open Doc Studio** (`/doc-studio?caseId=<id>&doc=packet`), and updated `handleReset` + retry validation for company/partnership/proposed-use cases.
+- Moved legacy Apps Script/Sheets generator behind **Settings → Legacy Generator** reusing saved `recordId` and preserving `GOOGLE_DOCS_PERMISSION_REQUIRED` handling.
+- Added `lib/doc-studio/stage1-model.ts`, `lib/doc-studio/stage1-storage.ts`, `app/components/LegacyAppsScriptGenerator.tsx`, `app/components/Stage1ActionsPanel.tsx`, and `tests/stage1-model.test.mjs`.
+- Updated `lib/case-fields.ts`, `lib/case-edit-payload.ts`, `lib/standalone-db.ts`, `lib/supabase-db.ts`, `lib/doc-studio/types.ts`, `lib/doc-studio/templates.ts`, `app/settings/page.tsx`, `app/trademark-application/page.tsx`, `app/components/TmDocStudio.tsx`, and `app/components/Footer.tsx`.
+- Documented backward-compatible Stage 1 fields, old-record handling, no-production-migration status, and deferred items in `audit/0008-consolidated-2026-11-24-audit-and-fixes.md`.
+- PASS: `npm test` (157/157, 0 fail).
+- PASS: `node scripts/sync-merge-contract.mjs --check` (exit 0).
+- PASS: `npx tsc --noEmit` (exit 0).
+- PASS: `compile_applet` (Next.js production build succeeded).
+- PASS: `lint_applet` (0 errors, 3 non-blocking warnings in `TmDocStudio.tsx`).

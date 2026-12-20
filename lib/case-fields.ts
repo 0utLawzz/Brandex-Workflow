@@ -1,3 +1,5 @@
+import { parseStage1MetaJson, sanitizeStage1Meta, type Stage1CaseMeta } from './doc-studio/stage1-model.ts';
+
 const CASE_FIELD_COLUMNS = {
   clientId: 'client_id',
   dispatchDocumentId: 'dispatch_document_id',
@@ -12,6 +14,7 @@ const CASE_FIELD_COLUMNS = {
 
 const NO_IMAGE_NOTES_PREFIX = '__BRANDEX_NO_IMAGE_TEXT_V1__\n';
 const CASE_NOTES_SEPARATOR = '\n__BRANDEX_CASE_NOTES_V1__\n';
+const STAGE1_META_PREFIX = '\n__BRANDEX_STAGE1_META_V1__\n';
 
 export function decodeCaseNotesAndNoImage(notesValue: unknown, directNoImageValue?: unknown): { notes: string; noImg: string } {
   const storedNotes = String(notesValue || '');
@@ -22,15 +25,32 @@ export function decodeCaseNotesAndNoImage(notesValue: unknown, directNoImageValu
   if (separatorIndex < 0) return { notes: storedNotes, noImg: directNoImage };
   try {
     const noImg = decodeURIComponent(storedNotes.slice(NO_IMAGE_NOTES_PREFIX.length, separatorIndex));
-    const notes = storedNotes.slice(separatorIndex + CASE_NOTES_SEPARATOR.length);
+    const rawRest = storedNotes.slice(separatorIndex + CASE_NOTES_SEPARATOR.length);
+    const metaIndex = rawRest.indexOf(STAGE1_META_PREFIX);
+    const notes = metaIndex >= 0 ? rawRest.slice(0, metaIndex) : rawRest;
     return { notes, noImg: directNoImage || noImg };
   } catch {
     return { notes: storedNotes, noImg: directNoImage };
   }
 }
 
-export function encodeCaseNotesAndNoImage(notes: string | undefined, noImg: string): string {
-  return `${NO_IMAGE_NOTES_PREFIX}${encodeURIComponent(noImg)}${CASE_NOTES_SEPARATOR}${notes || ''}`;
+export function decodeStage1MetaFromNotes(notesValue: unknown): Stage1CaseMeta {
+  const storedNotes = String(notesValue || '');
+  const metaIndex = storedNotes.indexOf(STAGE1_META_PREFIX);
+  if (metaIndex < 0) return {};
+  return sanitizeStage1Meta(parseStage1MetaJson(storedNotes.slice(metaIndex + STAGE1_META_PREFIX.length)));
+}
+
+export function encodeCaseNotesAndNoImage(
+  notes: string | undefined,
+  noImg: string,
+  stage1Meta?: Stage1CaseMeta
+): string {
+  const base = `${NO_IMAGE_NOTES_PREFIX}${encodeURIComponent(noImg)}${CASE_NOTES_SEPARATOR}${notes || ''}`;
+  if (!stage1Meta) return base;
+  const cleaned = sanitizeStage1Meta(stage1Meta);
+  if (Object.keys(cleaned).length === 0) return base;
+  return `${base}${STAGE1_META_PREFIX}${JSON.stringify(cleaned)}`;
 }
 
 type CaseField = keyof typeof CASE_FIELD_COLUMNS;

@@ -14,6 +14,12 @@ import {
   type TmDocumentType,
   type TmRenderOptions,
 } from './types.ts';
+import {
+  clampTypographyOffsets,
+  deriveApplicantWording,
+  deriveStageStatusSummary,
+  deriveUsageClause,
+} from './stage1-model.ts';
 
 const LONG_DAYS = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
 const LONG_MONTHS = [
@@ -176,7 +182,12 @@ export function mapRecordToTmDocData(
     cnic: (record.cnic || '').trim(),
     appTrade: (record.appTrade || '').trim().toUpperCase(),
     address: (record.address || '').trim().toUpperCase(),
-    year: (record.year || String(new Date().getFullYear())).trim().toUpperCase(),
+    year: (record.year || '').trim().toUpperCase(),
+    usageMode: record.stage1Meta?.usageMode || 'unconfirmed',
+    usedSinceDate: record.stage1Meta?.usedSinceDate || '',
+    partners: record.stage1Meta?.partners ? record.stage1Meta.partners.map(p => ({ ...p })) : [],
+    companySignatoryName: record.stage1Meta?.companySignatoryName || '',
+    companySignatoryCapacity: record.stage1Meta?.companySignatoryCapacity || '',
     conName,
     conAddr,
     serialNo: (record.serialNo || '').trim().toUpperCase() || generateEStampSerial(),
@@ -185,6 +196,21 @@ export function mapRecordToTmDocData(
     longDate: formatLongLegalDate(record.issueDate || record.date),
     imgSrc: resolvedImg,
     noImg: (record.noImg || record.folder || '').trim().toUpperCase(),
+    // Never auto-copy or inherit applicant signatures across cases.
+    applicantSignatureDataUrl: '',
+    applicantSignatureName: '',
+    workflowStatus: String(record.status || '').trim().toUpperCase() || 'PENDING',
+    filingProcess: String(record.filingProcess || '').trim().toUpperCase() || 'PENDING',
+    filingDate: String(record.filingDate || '').trim(),
+    trackingId: String(record.trackingId || '').trim().toUpperCase(),
+    dispatchedDate: String(record.dispatchedDate || '').trim(),
+    deliveredDate: String(record.deliveredDate || '').trim(),
+    caseNotes: String(record.notes || '').trim(),
+    revision: record.stage1Meta?.revision || 1,
+    packetPreparedAt: record.stage1Meta?.packetPreparedAt || '',
+    examinationNotice: record.stage1Meta?.examinationNotice,
+    examinationReply: record.stage1Meta?.examinationReply,
+    acknowledgmentProofs: record.stage1Meta?.acknowledgmentProofs || [],
     sigPrefix: defaultSigPrefix,
     ...overrides,
   };
@@ -278,14 +304,232 @@ export function buildTmFooterReference(data: TmDocData, includeSeries: boolean):
   return `${prefix}${code}-${caseNo} ${mark}${cls}`;
 }
 
+export function buildWorkflowCoverPageHtml(data: TmDocData, opts: TmRenderOptions): string {
+  const ref = [data.selectionMenu, data.clientCode, data.caseNo].filter(Boolean).join('-') || '—';
+  const wording = deriveApplicantWording(data);
+  const usage = deriveUsageClause({
+    usageMode: data.usageMode,
+    usedSinceDate: data.usedSinceDate,
+    year: data.year,
+  });
+  const statusSummary = deriveStageStatusSummary({
+    workflowStatus: data.workflowStatus,
+    filingProcess: data.filingProcess,
+    packetPreparedAt: data.packetPreparedAt,
+    examinationNotice: data.examinationNotice,
+    examinationReply: data.examinationReply,
+    acknowledgmentProofs: data.acknowledgmentProofs,
+  });
+  const footerRef = buildTmFooterReference(data, opts.footerIncludeSeries);
+  const logoHtml = data.imgSrc
+    ? `<img src="${escapeHtml(data.imgSrc)}" alt="${escapeHtml(data.folder)} Mark" class="cover-logo-img" />`
+    : `<div class="cover-logo-fallback">${escapeHtml(data.noImg || data.folder || 'MARK PENDING')}</div>`;
+
+  const partnerRows = wording.category === 'partnership' && wording.cleanPartners.length > 0
+    ? wording.cleanPartners
+        .map((p, idx) => `<tr><td class="cover-k">Partner ${idx + 1}</td><td class="cover-v">${escapeHtml(p.name)}${p.fatherName ? ` · S/O ${escapeHtml(p.fatherName)}` : ''}${p.cnic ? ` · CNIC: ${escapeHtml(p.cnic)}` : ''}</td></tr>`)
+        .join('')
+    : '';
+
+  const companySignatoryRow = wording.category === 'company'
+    ? `<tr><td class="cover-k">Authorized Signatory</td><td class="cover-v">${escapeHtml(data.companySignatoryName || '—')}</td></tr>
+       <tr><td class="cover-k">Designation / Capacity</td><td class="cover-v">${escapeHtml(data.companySignatoryCapacity || '—')}</td></tr>`
+    : '';
+
+  const verifiedProof = (data.acknowledgmentProofs || []).find(p => p.tmNumberConfirmed);
+  const latestProof = verifiedProof || (data.acknowledgmentProofs || [])[0];
+  const tmDisplay = data.tm && data.tm !== 'PENDING' ? data.tm : (verifiedProof?.tmNumberProposed || '');
+
+  return `<section class="doc-page cover-page" aria-label="CMS Workflow Cover — Internal Initiation Record">
+    <header class="cover-header">
+      <div>
+        <div class="cover-eyebrow">BRANDEX LAW ASSOCIATES · INTERNAL WORKFLOW COVER</div>
+        <h1 class="cover-title">STAGE 1 CASE INITIATION RECORD</h1>
+        <div class="cover-sub">CMS Packet Page 1 of 3 &nbsp;|&nbsp; Office Copy — Not Automatically Shared With Client</div>
+      </div>
+      <div class="cover-ref-box">
+        <div class="cover-ref-label">CASE REFERENCE</div>
+        <div class="cover-ref-value">${escapeHtml(ref)}</div>
+        <div class="cover-ref-rev">REV ${escapeHtml(data.revision || 1)} · ${escapeHtml(opts.paperSize)}</div>
+      </div>
+    </header>
+
+    <div class="cover-status-strip">
+      <div class="cover-status-cell">
+        <div class="cover-status-k">WORKFLOW STATUS</div>
+        <div class="cover-status-v">${escapeHtml(statusSummary.workflowLabel)}</div>
+      </div>
+      <div class="cover-status-cell">
+        <div class="cover-status-k">IPO FILING STAGE</div>
+        <div class="cover-status-v">${escapeHtml(statusSummary.filedLabel)}</div>
+      </div>
+      <div class="cover-status-cell">
+        <div class="cover-status-k">PACKET PREPARED</div>
+        <div class="cover-status-v">${escapeHtml(statusSummary.preparedLabel)}</div>
+      </div>
+      <div class="cover-status-cell">
+        <div class="cover-status-k">ACK. PROOF</div>
+        <div class="cover-status-v">${escapeHtml(statusSummary.uploadedLabel)}</div>
+      </div>
+    </div>
+
+    <div class="cover-hero-grid">
+      <div class="cover-mark-panel">
+        <div class="cover-section-title">TRADEMARK IDENTITY</div>
+        <table class="cover-table">
+          <tbody>
+            <tr><td class="cover-k">Mark / Folder</td><td class="cover-v strong">${escapeHtml(data.folder || '—')}</td></tr>
+            <tr><td class="cover-k">Class</td><td class="cover-v strong">CLASS ${escapeHtml(data.classNo || '—')} (${escapeHtml(data.goodsServices)})</td></tr>
+            <tr><td class="cover-k">Usage Claim</td><td class="cover-v">${escapeHtml(usage.displayText)}${usage.needsConfirmation ? ' (UNCONFIRMED)' : ''}</td></tr>
+            <tr><td class="cover-k">Trading As</td><td class="cover-v">${escapeHtml(data.appTrade || '—')}</td></tr>
+            <tr><td class="cover-k">E-Stamp Serial</td><td class="cover-v mono">${escapeHtml(data.serialNo || '—')}</td></tr>
+            <tr><td class="cover-k">Issue Date</td><td class="cover-v">${escapeHtml(data.issueDate || '—')}</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="cover-logo-panel">
+        <div class="cover-logo-frame">${logoHtml}</div>
+      </div>
+    </div>
+
+    <div class="cover-section">
+      <div class="cover-section-title">LEGAL APPLICANT &amp; CONSTITUTION</div>
+      <table class="cover-table">
+        <tbody>
+          <tr><td class="cover-k">Legal Applicant</td><td class="cover-v strong">${escapeHtml(data.appName || '—')}</td></tr>
+          <tr><td class="cover-k">Applicant Type</td><td class="cover-v">${escapeHtml(wording.entityLabel)}</td></tr>
+          ${wording.category === 'sole_proprietor' ? `<tr><td class="cover-k">Father / Rep (S/O)</td><td class="cover-v">${escapeHtml(data.fatherName || '—')}</td></tr><tr><td class="cover-k">CNIC</td><td class="cover-v mono">${escapeHtml(data.cnic || '—')}</td></tr>` : ''}
+          ${partnerRows}
+          ${companySignatoryRow}
+          <tr><td class="cover-k">Business Address</td><td class="cover-v">${escapeHtml(data.address || '—')}</td></tr>
+          <tr><td class="cover-k">Address for Service</td><td class="cover-v">${escapeHtml(data.conName)} — ${escapeHtml(data.conAddr)}</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="cover-section">
+      <div class="cover-section-title">GOODS / SERVICES SPECIFICATION (SUMMARY)</div>
+      <div class="cover-spec-box">${escapeHtml(data.classDesc || '—')}</div>
+    </div>
+
+    <div class="cover-section">
+      <div class="cover-section-title">STAGE 1 FILING &amp; LATER-STAGE TRACKING (LEAVE BLANK UNTIL RECORDED)</div>
+      <table class="cover-table cover-tracking-table">
+        <tbody>
+          <tr>
+            <td class="cover-k">Official TM Number</td>
+            <td class="cover-v mono">${escapeHtml(tmDisplay || '')}</td>
+            <td class="cover-k">Application Filing Date</td>
+            <td class="cover-v">${escapeHtml(data.filingDate || '')}</td>
+          </tr>
+          <tr>
+            <td class="cover-k">Dispatch Date</td>
+            <td class="cover-v">${escapeHtml(data.dispatchedDate || '')}</td>
+            <td class="cover-k">Courier / Tracking ID</td>
+            <td class="cover-v mono">${escapeHtml(data.trackingId || '')}</td>
+          </tr>
+          <tr>
+            <td class="cover-k">Delivery Date</td>
+            <td class="cover-v">${escapeHtml(data.deliveredDate || '')}</td>
+            <td class="cover-k">Acknowledgment Proof</td>
+            <td class="cover-v">${escapeHtml(latestProof ? `${latestProof.label || latestProof.fileName} (${latestProof.tmNumberConfirmed ? 'VERIFIED' : 'UPLOADED'})` : '')}</td>
+          </tr>
+          <tr>
+            <td class="cover-k">Examination Notice</td>
+            <td class="cover-v">${escapeHtml(data.examinationNotice?.noticeRef || '')}</td>
+            <td class="cover-k">Examination Reply</td>
+            <td class="cover-v">${escapeHtml(data.examinationReply?.replyRef || '')}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="cover-section cover-packet-checklist">
+      <div class="cover-section-title">OFFICE PACKET CHECKLIST &amp; SIGNATURE STATUS</div>
+      <div class="cover-check-grid">
+        <div>[ 1 ] CMS Workflow Cover — Internal Initiation Record</div>
+        <div>[ 2 ] Form TM-1 — Application for Registration</div>
+        <div>[ 3 ] Form TM-48 — Authorization of Agent</div>
+        <div>Applicant Sig. on TM-48: <strong>${data.applicantSignatureDataUrl ? 'IMAGE ATTACHED (UNVERIFIED)' : 'NOT ATTACHED (DRAFT)'}</strong></div>
+      </div>
+      <p class="cover-disclaimer">
+        Note: Preparing this packet does not file the application with IPO Pakistan and does not alter the case&apos;s legal filing stage.
+        An attached signature image is not, by itself, verification of signing authority or a substitute for any required original.
+      </p>
+    </div>
+
+    <div class="cover-signoff-row">
+      <div class="cover-signoff-box">Prepared By: __________________________</div>
+      <div class="cover-signoff-box">Checked By: __________________________</div>
+      <div class="cover-signoff-box">Date: _________________</div>
+    </div>
+
+    <footer class="tm1-footer-bar">
+      <div class="tm1-footer-left">${escapeHtml(footerRef)} — INTERNAL OFFICE COVER</div>
+      <div class="tm1-footer-sep" aria-hidden="true">|</div>
+      <div class="tm1-footer-right">PAGE 1 OF 3 · CONFIDENTIAL</div>
+    </footer>
+  </section>`;
+}
+
 export function buildTm1PageHtml(data: TmDocData, opts: TmRenderOptions): string {
   const logoHtml = data.imgSrc
     ? `<img src="${escapeHtml(data.imgSrc)}" alt="${escapeHtml(data.folder)} Trademark Logo" class="tm1-logo-img" />`
     : `<div class="tm1-logo-fallback"${editableAttrs(opts, 'noImg')}>${escapeHtml(data.noImg || data.folder || 'TRADEMARK')}</div>`;
 
+  const wording = deriveApplicantWording(data);
+  const usage = deriveUsageClause({
+    usageMode: data.usageMode,
+    usedSinceDate: data.usedSinceDate,
+    year: data.year,
+  });
+
   const footerRef = buildTmFooterReference(data, opts.footerIncludeSeries);
   const registrarLinesHtml = escapeHtml(data.tm1RegistrarLines || 'IPO LAHORE/ TMR KARACHI.')
     .replace(/\n/g, '<br/>');
+
+  const tm1ProprietorHtml = (() => {
+    if (wording.category === 'company') {
+      const companyName = data.appName || data.appTrade || 'REGISTERED COMPANY';
+      const tradingHtml = data.appTrade && data.appTrade.trim().toUpperCase() !== companyName.trim().toUpperCase()
+        ? ` TRADING AS ${dynSpan(opts, 'appTrade', data.appTrade)}`
+        : '';
+      const signatoryNote = data.companySignatoryName
+        ? ` <span class="tm1-signatory-inline">(AUTHORIZED SIGNATORY: ${escapeHtml(data.companySignatoryName.toUpperCase())}${data.companySignatoryCapacity ? `, ${escapeHtml(data.companySignatoryCapacity.toUpperCase())}` : ''})</span>`
+        : '';
+      return `IN THE NAME OF ${dynSpan(opts, 'appName', companyName)}
+        <span class="tm1-parens"${editableAttrs(opts, 'appType')}>(${escapeHtml(wording.entityLabel)})</span>,
+        ${dynSpan(opts, 'nationality', wording.tm1NationalitySegment)}${tradingHtml}
+        WHOSE REGISTERED / BUSINESS ADDRESS IS ${dynSpan(opts, 'address', data.address)}.${signatoryNote}`;
+    }
+
+    if (wording.category === 'partnership') {
+      const partnerDisplay = wording.cleanPartners.length >= 2
+        ? (wording.cleanPartners.length === 2
+            ? `${wording.cleanPartners[0].name} AND ${wording.cleanPartners[1].name}, BOTH ARE PARTNERS`
+            : `${wording.cleanPartners.slice(0, -1).map(p => p.name).join(', ')} AND ${wording.cleanPartners[wording.cleanPartners.length - 1].name}, ALL ARE PARTNERS`)
+        : wording.cleanPartners.length === 1
+        ? `${wording.cleanPartners[0].name}, PARTNER`
+        : `${data.appName || 'PARTNERS'}, PARTNERS`;
+      return `IN THE NAMES OF ${dynSpan(opts, 'appName', partnerDisplay)}
+        ${dynSpan(opts, 'nationality', wording.tm1NationalitySegment)}
+        TRADING AS ${dynSpan(opts, 'appTrade', data.appTrade)}
+        WHOSE TRADE OR BUSINESS ADDRESS IS ${dynSpan(opts, 'address', data.address)}.`;
+    }
+
+    return `IN THE NAME OF ${dynSpan(opts, 'appName', data.appName)}
+      <span class="tm1-parens"${editableAttrs(opts, 'appType')}>(${escapeHtml(wording.entityLabel)})</span>
+      ${dynSpan(opts, 'nationality', wording.tm1NationalitySegment)}
+      TRADING AS ${dynSpan(opts, 'appTrade', data.appTrade)}
+      WHOSE TRADE OR BUSINESS ADDRESS IS ${dynSpan(opts, 'address', data.address)}.`;
+  })();
+
+  const claimWord = wording.usesPlural ? 'WHO CLAIM' : 'WHO CLAIMS';
+  const pronounPhrase = wording.category === 'company'
+    ? 'BY WHICH'
+    : wording.usesPlural
+    ? 'BY WHOM'
+    : 'BY WHOM';
 
   return `<section class="doc-page tm1-page" aria-label="Form TM-1">
     <div class="tm1-top-banner">TM-1</div>
@@ -320,15 +564,11 @@ export function buildTm1PageHtml(data: TmDocData, opts: TmRenderOptions): string
     </table>
 
     <p class="tm1-proprietor">
-      IN THE NAME(S) OF ${dynSpan(opts, 'appName', data.appName)}
-      <span class="tm1-parens" ${editableAttrs(opts, 'appType')}>(${escapeHtml(data.appType)})</span>
-      ${dynSpan(opts, 'nationality', 'PAKISTANI NATIONAL')}
-      TRADING AS ${dynSpan(opts, 'appTrade', data.appTrade)}
-      WHOSE TRADE OR BUSINESS ADDRESS IS ${dynSpan(opts, 'address', data.address)}.
+      ${tm1ProprietorHtml}
     </p>
 
     <div class="tm1-declarations">
-      <p>WHO CLAIM(S) TO BE THE PROPRIETOR(S) THEREOF AND BY WHOM THE SAID MARK IS PROPOSED TO BE USED / BEING USED SINCE ${dynSpan(opts, 'year', data.year)} IN RESPECT OF SAID ${dynSpan(opts, 'goodsServices', data.goodsServices)}.</p>
+      <p>${claimWord} TO BE THE ${wording.usesPlural ? 'PROPRIETORS' : 'PROPRIETOR'} THEREOF AND ${pronounPhrase} THE SAID MARK IS ${dynSpan(opts, 'usageClause', usage.displayText)} IN RESPECT OF SAID ${dynSpan(opts, 'goodsServices', data.goodsServices)}.</p>
       <p>IF THE APPLICATION IS FOR A SERIES OF MARKS, INDICATE HOW MANY MARKS IN THE SERVICES ${dynSpan(opts, 'seriesCount', data.seriesCount || 'NIL')}.</p>
       <p>IF THE APPLICATION IS FOR DOMAIN NAME INDICATE WHETHER IT IS IN RESPECT OF GOODS OR SERVICES ${dynSpan(opts, 'domainType', data.domainType || 'NIL')}.</p>
       <p>IF COLOR IS CLAIMED, INDICATE HERE AND STATE THE COLOR(S) ${dynSpan(opts, 'colorClaimed', data.colorClaimed || 'ALL')}.</p>
@@ -404,10 +644,31 @@ export function buildTm1PageHtml(data: TmDocData, opts: TmRenderOptions): string
 export function buildTm48PageHtml(data: TmDocData, opts: TmRenderOptions): string {
   const barcodeSvg = buildCode128BarcodeSvg(data.serialNo, { height: 34, className: 'estamp-barcode-svg' });
   const qrSvg = buildQrCodeSvg(data.serialNo, { sizePx: 66, className: 'estamp-qr-svg' });
-  const appWithCnic = data.cnic ? `${data.appName} [${data.cnic}]` : data.appName;
-  const sigDisplay = `${data.sigPrefix}${data.appName}`.trim();
+  const wording = deriveApplicantWording(data);
+  const appWithCnic = wording.category === 'company'
+    ? data.appName
+    : data.cnic
+    ? `${data.appName} [${data.cnic}]`
+    : data.appName;
+  const safeApplicantSig =
+    data.applicantSignatureDataUrl && /^data:image\/(?:png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/.test(data.applicantSignatureDataUrl)
+      ? data.applicantSignatureDataUrl
+      : '';
+  const fatherLabel = wording.category === 'company'
+    ? 'Signatory:'
+    : wording.category === 'partnership'
+    ? 'Partners:'
+    : 'S/O:';
+  const fatherValue = wording.category === 'company'
+    ? (data.companySignatoryName
+        ? `${data.companySignatoryName}${data.companySignatoryCapacity ? ` (${data.companySignatoryCapacity})` : ''}`
+        : '—')
+    : wording.category === 'partnership' && wording.cleanPartners.length > 0
+    ? wording.cleanPartners.map(p => p.name).join(', ')
+    : (data.fatherName || '—');
 
   return `<section class="doc-page tm48-page" aria-label="Form TM-48">
+    <div class="estamp-section">
     <div class="estamp-header-row">
       <div class="estamp-barcode-col">
         ${barcodeSvg}
@@ -451,8 +712,8 @@ export function buildTm48PageHtml(data: TmDocData, opts: TmRenderOptions): strin
           <td class="meta-v strong"${editableAttrs(opts, 'appWithCnic')}>${escapeHtml(appWithCnic)}</td>
         </tr>
         <tr>
-          <td class="meta-k">S/O:</td>
-          <td class="meta-v"${editableAttrs(opts, 'fatherName')}>${escapeHtml(data.fatherName || '—')}</td>
+          <td class="meta-k">${fatherLabel}</td>
+          <td class="meta-v"${editableAttrs(opts, 'fatherName')}>${escapeHtml(fatherValue)}</td>
         </tr>
         <tr>
           <td class="meta-k">Address:</td>
@@ -477,6 +738,7 @@ export function buildTm48PageHtml(data: TmDocData, opts: TmRenderOptions): strin
       <div class="estamp-notice-urdu" dir="rtl">نوٹ یہ ٹرانزیکشن تاریخ اجرہ سے سات دنوں تک کے لیے قابل استعمال ہے ای اسٹامپ کی تصدیق بذریعہ ویب سائٹ، کیو آر کوڈ یا ایس ایم ایس سے کی جا سکتی ہے</div>
       <div class="estamp-notice-en">Type “eStamp” &lt;16 digit eStamp Number&gt;” send to 8100</div>
     </div>
+    </div>
 
     <header class="tm48-title-block">
       <h1 class="tm48-form-heading"${editableAttrs(opts, 'tm48Heading')}>${escapeHtml(data.tm48Heading)}</h1>
@@ -487,16 +749,14 @@ export function buildTm48PageHtml(data: TmDocData, opts: TmRenderOptions): strin
 
     <div class="tm48-body">
       <p class="tm48-para">
-        I/WE, ${dynSpan(opts, 'appNameAndType', `${data.appName} ${data.appType}`.trim())}
-        PAKISTANI NATIONAL TRADING AS ${dynSpan(opts, 'appTrade', data.appTrade)}
-        WHOSE TRADE OR BUSINESS ADDRESS IS ${dynSpan(opts, 'addressBody', data.address)}
-        HEREBY AUTHORIZE <span${editableAttrs(opts, 'advocatesList')}>${escapeHtml(data.advocatesList)}</span>
+        ${dynSpan(opts, 'tm48Opening', wording.tm48OpeningClause)}
+        <span${editableAttrs(opts, 'advocatesList')}>${escapeHtml(data.advocatesList)}</span>
         OF THE LAW FIRM ${dynSpan(opts, 'lawFirmAndAddr', `${data.conName}, ${data.conAddr}`)}
-        JOINTLY OR SEVERALLY TO ACT AS OUR AGENTS FOR THE REGISTRATION OF OUR TRADE MARK AND TO REPRESENT US IN ALL MATTERS IN CONNECTION WITH THE REGISTRATION AND POST RECTIFICATION(S), RENEWAL(S) AND GENERALLY ALL PRE-REGISTRATION AND POST-REGISTRATION MATTERS AND PROCEEDINGS, AND TO WITHDRAW THE SAME IF CONSIDERED NECESSARY OR EXPEDIENT, AND REQUEST THAT ALL NOTICES REQUISITIONS AND COMMUNICATIONS RELATING THERETO MAY BE SENT TO SUCH AGENTS ALL THE ABOVE ADDRESS &amp; I, HEREBY RECTIFY AND CONFIRM ALL ACTS DONE BY THE SAID AGENTS OR ANY OF THEM IN RESPECT OF THE SAID MATTERS OR PROCEEDINGS &amp; FURTHER, I HEREBY REVOKE ALL PREVIOUS AUTHORIZATIONS IN RESPECT OF THE SAID MATTERS OR PROCEEDINGS
+        JOINTLY OR SEVERALLY ${escapeHtml(wording.tm48AgentClause)} IN ALL MATTERS IN CONNECTION WITH THE REGISTRATION AND POST RECTIFICATION(S), RENEWAL(S) AND GENERALLY ALL PRE-REGISTRATION AND POST-REGISTRATION MATTERS AND PROCEEDINGS, AND TO WITHDRAW THE SAME IF CONSIDERED NECESSARY OR EXPEDIENT, AND REQUEST THAT ALL NOTICES REQUISITIONS AND COMMUNICATIONS RELATING THERETO MAY BE SENT TO SUCH AGENTS AT THE ABOVE ADDRESS &amp; ${escapeHtml(wording.tm48RatifyClause)}
       </p>
 
       <p class="tm48-para">
-        WE, ALSO AUTHORIZE THE SAID AGENTS JOINTLY OR SEVERALLY TO COMPLETE FORM (S) TM-50 REQUESTING THE ENTRY OF AN ADDRESS FOR SERVICE AS PART OF OUR REGISTRATION (S) OBTAINED OR MAINTAINED UNDER THE ABOVE AUTHORIZATION.
+        ${escapeHtml(wording.tm48Tm50Clause)}
       </p>
     </div>
 
@@ -505,9 +765,11 @@ export function buildTm48PageHtml(data: TmDocData, opts: TmRenderOptions): strin
     </div>
 
     <div class="tm48-signature-block">
-      <div class="tm48-sig-caption">(SIGNATURES / THUMB IMPRESSION)</div>
-      <div class="tm48-sig-name"${editableAttrs(opts, 'sigDisplay')}>${escapeHtml(sigDisplay)}</div>
-      <div class="tm48-sig-type" ${editableAttrs(opts, 'appTypeSig')}>(${escapeHtml(data.appType)})</div>
+      ${safeApplicantSig ? `<div class="tm48-applicant-sig-wrap"><img src="${escapeHtml(safeApplicantSig)}" alt="Applicant or Authorized Signatory Signature" class="tm48-applicant-sig-img" /></div>` : '<div class="tm48-applicant-sig-space" aria-hidden="true"></div>'}
+      <div class="tm48-sig-caption">${escapeHtml(wording.tm48SignatureCaption)}</div>
+      <div class="tm48-sig-name"${editableAttrs(opts, 'sigDisplay')}>${escapeHtml(wording.tm48SignatureName)}</div>
+      <div class="tm48-sig-type"${editableAttrs(opts, 'appTypeSig')}>${escapeHtml(wording.tm48SignatureSub)}</div>
+      ${wording.tm48SignatoryDetail ? `<div class="tm48-sig-detail"${editableAttrs(opts, 'sigDetail')}>${escapeHtml(wording.tm48SignatoryDetail)}</div>` : ''}
     </div>
 
     <footer class="tm48-footer">
@@ -526,7 +788,11 @@ export function buildTm48PageHtml(data: TmDocData, opts: TmRenderOptions): strin
 export function buildDocumentCss(opts: TmRenderOptions): string {
   const paper = PAPER_SIZES[opts.paperSize] || PAPER_SIZES.A4;
   const font = FONT_FAMILIES[opts.fontFamily] || FONT_FAMILIES['cambria-legal'];
-  const pt = Math.min(12.5, Math.max(8, opts.baseFontPt || 10));
+  const clamped = clampTypographyOffsets(opts);
+  const pt = clamped.baseFontPt;
+  const hPt = Math.max(8, Math.min(13.5, pt + clamped.headingPtOffset));
+  const bPt = Math.max(7.5, Math.min(12.5, pt + clamped.bodyPtOffset));
+  const fPt = Math.max(6.5, Math.min(11, pt + clamped.footerPtOffset));
 
   return `
     @page {
@@ -544,7 +810,7 @@ export function buildDocumentCss(opts: TmRenderOptions): string {
       background: #e5e7eb;
       color: #0c0c0c;
       font-family: ${font.bodyCss};
-      font-size: ${pt}pt;
+      font-size: ${bPt}pt;
       line-height: 1.38;
       -webkit-print-color-adjust: exact;
       print-color-adjust: exact;
@@ -561,6 +827,7 @@ export function buildDocumentCss(opts: TmRenderOptions): string {
     .doc-page {
       width: ${paper.widthCss};
       min-height: ${paper.heightCss};
+      height: ${paper.heightCss};
       background: #ffffff;
       color: #0c0c0c;
       padding: 0.42in 0.48in 0.36in 0.48in;
@@ -574,6 +841,11 @@ export function buildDocumentCss(opts: TmRenderOptions): string {
     .doc-page + .doc-page {
       page-break-before: always;
       break-before: page;
+    }
+
+    .doc-page:last-child {
+      page-break-after: auto;
+      break-after: auto;
     }
 ${opts.editablePreview ? `
     [contenteditable="true"] {
@@ -608,7 +880,7 @@ ${opts.editablePreview ? `
       color: #ffffff;
       font-family: ${font.headingCss};
       font-weight: 700;
-      font-size: ${pt * 1.15}pt;
+      font-size: ${hPt * 1.15}pt;
       letter-spacing: 0.08em;
       text-align: center;
       padding: 4px 10px;
@@ -625,12 +897,12 @@ ${opts.editablePreview ? `
     }
 
     .tm1-title-line {
-      font-size: ${pt * 1.05}pt;
+      font-size: ${hPt * 1.05}pt;
       letter-spacing: 0.02em;
     }
 
     .tm1-subtitle-line {
-      font-size: ${pt * 1.0}pt;
+      font-size: ${hPt * 1.0}pt;
       margin-top: 2px;
     }
 
@@ -882,7 +1154,7 @@ ${opts.editablePreview ? `
       background: #0B1254;
       color: #ffffff;
       font-family: ${font.headingCss};
-      font-size: ${pt * 0.78}pt;
+      font-size: ${fPt * 0.78}pt;
       font-weight: 700;
       padding: 4px 10px;
       display: flex;
@@ -908,6 +1180,15 @@ ${opts.editablePreview ? `
     }
 
     /* ================= TM-48 STYLES ================= */
+    /* Stamped E-Stamp block intentionally preserves Times New Roman regardless of preset. */
+    .estamp-section,
+    .estamp-section table,
+    .estamp-section td,
+    .estamp-section .estamp-heading,
+    .estamp-section .estamp-notice-en {
+      font-family: "Times New Roman", Times, Georgia, serif !important;
+    }
+
     .estamp-header-row {
       display: grid;
       grid-template-columns: 34% 21% 16% 29%;
@@ -1098,12 +1379,33 @@ ${opts.editablePreview ? `
     .tm48-signature-block {
       text-align: right;
       margin-left: auto;
-      width: 65%;
-      margin-bottom: 14px;
+      width: 68%;
+      margin-bottom: 12px;
+    }
+
+    .tm48-applicant-sig-wrap {
+      display: flex;
+      justify-content: flex-end;
+      align-items: flex-end;
+      min-height: 46px;
+      margin-bottom: 3px;
+    }
+
+    .tm48-applicant-sig-img {
+      max-height: 54px;
+      max-width: 195px;
+      width: auto;
+      height: auto;
+      object-fit: contain;
+      display: block;
+    }
+
+    .tm48-applicant-sig-space {
+      height: 36px;
     }
 
     .tm48-sig-caption {
-      font-size: ${pt * 0.84}pt;
+      font-size: ${fPt * 0.84}pt;
       font-variant: small-caps;
       font-weight: 700;
       text-decoration: underline;
@@ -1111,7 +1413,7 @@ ${opts.editablePreview ? `
     }
 
     .tm48-sig-name {
-      font-size: ${pt * 1.65}pt;
+      font-size: ${hPt * 1.45}pt;
       font-weight: 800;
       color: #0B1254;
       text-decoration: underline;
@@ -1120,10 +1422,24 @@ ${opts.editablePreview ? `
     }
 
     .tm48-sig-type {
-      font-size: ${pt * 0.92}pt;
+      font-size: ${bPt * 0.9}pt;
       font-weight: 700;
       text-decoration: underline;
       margin-top: 2px;
+    }
+
+    .tm48-sig-detail {
+      font-size: ${fPt * 0.8}pt;
+      font-weight: 600;
+      color: #1f2937;
+      margin-top: 2px;
+    }
+
+    .tm1-signatory-inline {
+      font-family: ${font.headingCss};
+      font-size: ${bPt * 0.88}pt;
+      font-weight: 700;
+      color: #0B1254;
     }
 
     .tm48-footer {
@@ -1167,6 +1483,198 @@ ${opts.editablePreview ? `
       padding-left: 36px;
     }
 
+    /* ================= CMS WORKFLOW COVER STYLES ================= */
+    .cover-page {
+      gap: 10px;
+      font-size: ${bPt * 0.92}pt;
+    }
+    .cover-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 14px;
+      border-bottom: 3px solid #0c0c0c;
+      padding-bottom: 8px;
+    }
+    .cover-eyebrow {
+      font-family: ${font.headingCss};
+      font-size: ${fPt * 0.78}pt;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      color: #0B1254;
+    }
+    .cover-title {
+      font-family: ${font.headingCss};
+      font-size: ${hPt * 1.5}pt;
+      font-weight: 800;
+      margin: 2px 0;
+      letter-spacing: 0.03em;
+      color: #0c0c0c;
+    }
+    .cover-sub {
+      font-size: ${fPt * 0.78}pt;
+      color: #4b5563;
+      font-weight: 600;
+    }
+    .cover-ref-box {
+      border: 2px solid #0c0c0c;
+      background: #faf6ee;
+      padding: 6px 12px;
+      text-align: right;
+      min-width: 155px;
+    }
+    .cover-ref-label {
+      font-family: ${font.headingCss};
+      font-size: ${fPt * 0.66}pt;
+      font-weight: 700;
+      color: #4b5563;
+      letter-spacing: 0.08em;
+    }
+    .cover-ref-value {
+      font-family: "Courier New", Courier, monospace;
+      font-size: ${hPt * 1.25}pt;
+      font-weight: 800;
+      color: #0B1254;
+    }
+    .cover-ref-rev {
+      font-size: ${fPt * 0.68}pt;
+      color: #374151;
+      font-weight: 700;
+    }
+    .cover-status-strip {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      border: 2px solid #0c0c0c;
+      background: #ffffff;
+    }
+    .cover-status-cell {
+      padding: 6px 8px;
+      border-right: 1.5px solid #0c0c0c;
+    }
+    .cover-status-cell:last-child { border-right: none; }
+    .cover-status-k {
+      font-family: ${font.headingCss};
+      font-size: ${fPt * 0.64}pt;
+      font-weight: 700;
+      color: #4b5563;
+      letter-spacing: 0.05em;
+    }
+    .cover-status-v {
+      font-family: "Courier New", Courier, monospace;
+      font-size: ${fPt * 0.82}pt;
+      font-weight: 800;
+      color: #0c0c0c;
+      margin-top: 2px;
+    }
+    .cover-hero-grid {
+      display: grid;
+      grid-template-columns: 1fr 180px;
+      gap: 10px;
+      align-items: stretch;
+    }
+    .cover-logo-panel {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 1.5px solid #0c0c0c;
+      background: #faf6ee;
+      padding: 8px;
+    }
+    .cover-logo-frame {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      height: 118px;
+      background: #ffffff;
+      border: 1px solid #d1d5db;
+      padding: 6px;
+    }
+    .cover-logo-img {
+      max-height: 104px;
+      max-width: 150px;
+      width: auto;
+      height: auto;
+      object-fit: contain;
+    }
+    .cover-logo-fallback {
+      font-family: ${font.headingCss};
+      font-size: ${bPt * 0.9}pt;
+      font-weight: 800;
+      text-align: center;
+      color: #374151;
+    }
+    .cover-section-title {
+      background: #0c0c0c;
+      color: #faf6ee;
+      font-family: ${font.headingCss};
+      font-size: ${fPt * 0.74}pt;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      padding: 4px 8px;
+    }
+    .cover-table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+    }
+    .cover-table td {
+      border: 1px solid #9ca3af;
+      padding: 4px 7px;
+      vertical-align: top;
+      overflow-wrap: break-word;
+      font-size: ${bPt * 0.84}pt;
+      line-height: 1.3;
+    }
+    .cover-k {
+      width: 28%;
+      background: #f3f4f6;
+      font-weight: 700;
+      color: #111827;
+    }
+    .cover-tracking-table .cover-k {
+      width: 22%;
+    }
+    .cover-tracking-table .cover-v {
+      width: 28%;
+      min-height: 22px;
+    }
+    .cover-v.strong { font-weight: 700; }
+    .cover-v.mono { font-family: "Courier New", Courier, monospace; }
+    .cover-spec-box {
+      border: 1px solid #9ca3af;
+      padding: 6px 8px;
+      font-size: ${bPt * 0.82}pt;
+      line-height: 1.35;
+      max-height: 98px;
+      overflow: hidden;
+      background: #ffffff;
+    }
+    .cover-check-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px 12px;
+      border: 1px solid #9ca3af;
+      padding: 6px 8px;
+      font-size: ${fPt * 0.8}pt;
+      background: #ffffff;
+    }
+    .cover-disclaimer {
+      margin: 4px 0 0 0;
+      font-size: ${fPt * 0.72}pt;
+      color: #374151;
+      font-style: italic;
+    }
+    .cover-signoff-row {
+      margin-top: auto;
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      padding-top: 8px;
+      font-size: ${fPt * 0.78}pt;
+      font-weight: 700;
+    }
+
     @media print {
       html, body {
         background: #ffffff !important;
@@ -1179,7 +1687,18 @@ ${opts.editablePreview ? `
         box-shadow: none !important;
         margin: 0 !important;
         width: ${paper.widthCss} !important;
+        height: ${paper.heightCss} !important;
         min-height: ${paper.heightCss} !important;
+        max-height: ${paper.heightCss} !important;
+        overflow: hidden !important;
+      }
+      .doc-page + .doc-page {
+        page-break-before: always !important;
+        break-before: page !important;
+      }
+      .doc-page:last-child {
+        page-break-after: auto !important;
+        break-after: auto !important;
       }
 ${opts.editablePreview ? `
       [contenteditable="true"]:hover,
@@ -1199,15 +1718,20 @@ export function buildTmDocumentHtml(
   const opts: TmRenderOptions = { ...DEFAULT_RENDER_OPTIONS, ...options };
   const pages: string[] = [];
 
-  if (docType === 'tm1' || docType === 'both') {
+  if (docType === 'packet') {
+    pages.push(buildWorkflowCoverPageHtml(data, opts));
+  }
+  if (docType === 'tm1' || docType === 'both' || docType === 'packet') {
     pages.push(buildTm1PageHtml(data, opts));
   }
-  if (docType === 'tm48' || docType === 'both') {
+  if (docType === 'tm48' || docType === 'both' || docType === 'packet') {
     pages.push(buildTm48PageHtml(data, opts));
   }
 
   const label =
-    docType === 'both'
+    docType === 'packet'
+      ? 'Stage 1 Office Packet (Cover + TM-1 + TM-48)'
+      : docType === 'both'
       ? 'TM-1 & TM-48 Packet'
       : docType === 'tm1'
       ? 'TM-1 Application'
@@ -1256,12 +1780,19 @@ export function buildTmDownloadFilename(
   data: TmDocData,
   extension: 'html' | 'doc'
 ): string {
-  const ref = buildTmFooterReference(data, true)
-    .replace(/[^A-Za-z0-9-_ ]+/g, '')
+  const ref = buildTmFooterReference(data, false)
+    .replace(/[\\/:*?"<>|]+/g, '')
     .trim()
-    .replace(/\s+/g, '_');
-  const suffix = docType === 'both' ? 'TM-1_TM-48' : docType === 'tm1' ? 'TM-1' : 'TM-48';
-  return `${ref || 'Brandex_Case'}_${suffix}.${extension}`;
+    .replace(/\s+/g, ' ');
+  const suffix =
+    docType === 'packet'
+      ? 'Office Packet'
+      : docType === 'both'
+      ? 'TM-1 & TM-48'
+      : docType === 'tm1'
+      ? 'TM-1'
+      : 'TM-48';
+  return `${ref || 'Brandex Case'} - ${suffix}.${extension}`;
 }
 
 const CLIENT_FIXED_COLUMNS = [

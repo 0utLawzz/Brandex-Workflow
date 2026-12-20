@@ -140,8 +140,10 @@ test('buildTmWordDoc and buildTmDownloadFilename produce Word-ready non-editable
   assert.match(word, /urn:schemas-microsoft-com:office:word/);
   assert.doesNotMatch(word, /contenteditable="true"/);
 
+  assert.equal(buildTmDownloadFilename('tm1', docData, 'doc'), '559-007 AL KHAIR RISHTA CENTER C45 - TM-1.doc');
+  assert.equal(buildTmDownloadFilename('tm48', docData, 'doc'), '559-007 AL KHAIR RISHTA CENTER C45 - TM-48.doc');
   const file = buildTmDownloadFilename('both', docData, 'html');
-  assert.equal(file, 'A-559-007_AL_KHAIR_RISHTA_CENTER_C45_TM-1_TM-48.html');
+  assert.equal(file, '559-007 AL KHAIR RISHTA CENTER C45 - TM-1 & TM-48.html');
 });
 
 test('Doc Studio exposes expanded fonts and fixed-column client directory exports', () => {

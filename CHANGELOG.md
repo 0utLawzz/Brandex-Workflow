@@ -27,6 +27,18 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - Pin patched PostCSS and safe TypeScript ESLint peer dependencies; add `npm audit` to CI.
 - Update contributor, deployment, and security documentation for the current Next.js app.
 
+### Added (Stage 1 Generation Only)
+- Made **Save & Open Doc Studio** the default Create Case action (`/doc-studio?caseId=<id>&doc=packet`), preserving the case's legal applicant separately from the client profile and reusing saved cases without duplication.
+- Moved the existing Google Apps Script/Sheets generator behind **Settings → Legacy Generator** as an explicit fallback reusing saved case IDs, preserving authorization/error handling, and never running silently from the standard Create Case submit path.
+- Added pure Stage 1 applicant wording and usage derivation (`lib/doc-studio/stage1-model.ts`): sole proprietor (singular), two partners (`both are partners`), three+ partners (`all are partners`), and company (incorporated legal wording without literal `I/WE` or `PAKISTANI NATIONAL`, plus separate signatory name/capacity). Defaults unconfirmed usage to `PROPOSED TO BE USED` without inventing historical dates.
+- Added backward-compatible Stage 1 metadata persistence encoded inside the existing `trademark_records.notes` delimiter block (`__BRANDEX_STAGE1_META_V1__`) so no production schema migration is required.
+- Added optional private PNG/JPG applicant/signatory signature upload for the TM-48 signature block only (aspect ratio preserved, preview/remove, scoped per `(caseId, revision)` in `sessionStorage`, separate from TM-1 advocate signature, never auto-reused across cases).
+- Reused Doc Studio font/size controls and added typography presets, bounded heading/body/footer offsets, per-case/template persistence, reset to approved layout, reserved custom WOFF2/TTF font upload note, E-Stamp Times New Roman lock, and static + runtime clip/overflow warnings.
+- Added the 3-page **Office Packet** (`Cover → TM-1 → TM-48`) in Doc Studio while keeping **Client Review** (`both`) strictly to TM-1 and TM-48.
+- Replaced Doc Studio's sandbox area with stage-aware case actions (`Stage1ActionsPanel`): independent Workflow / IPO Filing Stage / Prepared / Proof Upload states, Stage 1 pre-export checks, Examination notice/reply linking (clause automation deferred), and Acknowledgment proof upload via `trademark_documents` with metadata-only label editing and explicit official TM number confirmation gate.
+- Added compact Brandex X credit link in footer (`@BrandexPK`).
+- Added comprehensive Stage 1 unit tests (`tests/stage1-model.test.mjs`).
+
 ## [1.3.0] — 2026-09-17
 
 ### Summary

@@ -5,12 +5,35 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import Navbar from '@/app/components/Navbar';
 import Footer from '@/app/components/Footer';
+import Stage1ActionsPanel from '@/app/components/Stage1ActionsPanel';
 import { CLASS_DATA, CONSULTANT_DATA } from '@/lib/data';
 import type { ClientProfile, RecordItem } from '@/lib/standalone-db';
 import { supabaseDB } from '@/lib/supabase-db';
 import { formatCaseReference } from '@/lib/case-reference';
-import { caseLogoSource } from '@/lib/asset-url';
+import { caseLogoSource, safeAssetHref } from '@/lib/asset-url';
 import { isDisplayableCase } from '@/lib/record-visibility';
+import {
+  buildPreExportWarnings,
+  clampTypographyOffsets,
+  classifyApplicantType,
+  estimateClipWarnings,
+  sanitizeStage1Meta,
+  TYPOGRAPHY_PRESETS,
+  type ExaminationNotice,
+  type ExaminationReply,
+  type PartnerEntry,
+  type Stage1CaseMeta,
+  type TypographyPresetId,
+  type UsageMode,
+} from '@/lib/doc-studio/stage1-model';
+import {
+  clearSavedTypography,
+  loadCaseSignature,
+  loadSavedTypography,
+  removeCaseSignature,
+  saveCaseSignature,
+  saveTypography,
+} from '@/lib/doc-studio/stage1-storage';
 import {
   buildClientDirectoryFixedHtml,
   buildClientDirectoryFixedWordDoc,
@@ -33,17 +56,21 @@ import {
   type TmRenderOptions,
 } from '@/lib/doc-studio/types';
 import {
+  AlertTriangle,
   ChevronDown,
   ChevronUp,
   Download,
   FileCode2,
   FileText,
   Maximize2,
+  Plus,
   Printer,
   RefreshCw,
   RotateCcw,
+  Save,
   Search,
   Sparkles,
+  Trash2,
   Upload,
   Users,
   X,
@@ -51,6 +78,8 @@ import {
 
 type ZoomMode = 'fit' | '75' | '100';
 type SectionKey = 'case' | 'applicant' | 'legal' | 'layout';
+
+const MAX_SIGNATURE_BYTES = 2 * 1024 * 1024;
 
 function blobToDataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -61,6 +90,21 @@ function blobToDataUrl(blob: Blob): Promise<string> {
   });
 }
 
+function buildStage1MetaFromDocData(data: TmDocData): Stage1CaseMeta {
+  return sanitizeStage1Meta({
+    usageMode: data.usageMode,
+    usedSinceDate: data.usageMode === 'used_since' ? (data.usedSinceDate || data.year) : data.usedSinceDate,
+    partners: data.partners,
+    companySignatoryName: data.companySignatoryName,
+    companySignatoryCapacity: data.companySignatoryCapacity,
+    examinationNotice: data.examinationNotice,
+    examinationReply: data.examinationReply,
+    acknowledgmentProofs: data.acknowledgmentProofs,
+    packetPreparedAt: data.packetPreparedAt,
+    revision: data.revision || 1,
+  });
+}
+
 export default function TmDocStudio() {
   const searchParams = useSearchParams();
   const initialCaseIdParam = searchParams.get('caseId');
@@ -68,7 +112,12 @@ export default function TmDocStudio() {
   const initialAutoPrint = searchParams.get('autoprint') === '1';
 
   const [docType, setDocType] = useState<TmDocumentType>(() => {
-    if (initialDocParam === 'tm1' || initialDocParam === 'tm48' || initialDocParam === 'both') {
+    if (
+      initialDocParam === 'tm1' ||
+      initialDocParam === 'tm48' ||
+      initialDocParam === 'both' ||
+      initialDocParam === 'packet'
+    ) {
       return initialDocParam;
     }
     return 'both';
@@ -83,6 +132,7 @@ export default function TmDocStudio() {
   const [caseSearch, setCaseSearch] = useState('');
   const [selectedCaseId, setSelectedCaseId] = useState<string>(initialCaseIdParam || '');
   const [loadingCaseDetail, setLoadingCaseDetail] = useState(false);
+  const [savingMeta, setSavingMeta] = useState(false);
 
   const [openSection, setOpenSection] = useState<SectionKey>('case');
   const [zoomMode, setZoomMode] = useState<ZoomMode>('fit');
@@ -90,14 +140,18 @@ export default function TmDocStudio() {
   const [previewWidthPx, setPreviewWidthPx] = useState(640);
   const [notice, setNotice] = useState('');
   const [exportingClients, setExportingClients] = useState(false);
+  const [runtimeOverflowPages, setRuntimeOverflowPages] = useState<string[]>([]);
 
   const previewContainerRef = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const modalIframeRef = useRef<HTMLIFrameElement>(null);
   const logoUploadRef = useRef<HTMLInputElement>(null);
+  const sigUploadRef = useRef<HTMLInputElement>(null);
   const autoLoadedCaseRef = useRef<string | null>(null);
   const autoPrintTriggeredRef = useRef(false);
   const cachedClientsRef = useRef<ClientProfile[] | null>(null);
+  const currentRecordRef = useRef<RecordItem | null>(null);
+  const hydratedTypoScopeRef = useRef<string>('');
 
   // Measure live preview stage for responsive Fit scaling
   useEffect(() => {
@@ -135,11 +189,58 @@ export default function TmDocStudio() {
     void loadCaseList();
   }, []);
 
-  // Select a case and hydrate full details + inline base64 logo
+  // Hydrate saved typography per case+revision or template scope
+  useEffect(() => {
+    const scopeKey = docData.recordId ? `case:${docData.recordId}:rev:${docData.revision || 1}` : `template:${docType}`;
+    hydratedTypoScopeRef.current = '';
+    const saved = loadSavedTypography(docData.recordId, docData.revision || 1, docType);
+    if (saved) {
+      setRenderOptions(prev => ({
+        ...prev,
+        ...saved,
+      }));
+    }
+    hydratedTypoScopeRef.current = scopeKey;
+  }, [docData.recordId, docData.revision, docType]);
+
+  // Persist typography changes for current case+revision or template
+  useEffect(() => {
+    const scopeKey = docData.recordId ? `case:${docData.recordId}:rev:${docData.revision || 1}` : `template:${docType}`;
+    if (hydratedTypoScopeRef.current !== scopeKey) return;
+    saveTypography(
+      {
+        fontFamily: renderOptions.fontFamily,
+        baseFontPt: renderOptions.baseFontPt,
+        typographyPreset: renderOptions.typographyPreset,
+        headingPtOffset: renderOptions.headingPtOffset,
+        bodyPtOffset: renderOptions.bodyPtOffset,
+        footerPtOffset: renderOptions.footerPtOffset,
+        paperSize: renderOptions.paperSize,
+      },
+      docData.recordId,
+      docData.revision || 1,
+      docType
+    );
+  }, [
+    docData.recordId,
+    docData.revision,
+    docType,
+    renderOptions.fontFamily,
+    renderOptions.baseFontPt,
+    renderOptions.typographyPreset,
+    renderOptions.headingPtOffset,
+    renderOptions.bodyPtOffset,
+    renderOptions.footerPtOffset,
+    renderOptions.paperSize,
+  ]);
+
+  // Select a case and hydrate full details, client name (for mismatch check only), and case-scoped private signature
   const handleSelectCase = async (idStr: string) => {
     setSelectedCaseId(idStr);
     if (!idStr) {
+      currentRecordRef.current = null;
       setDocData(createBlankTmDocData());
+      setRuntimeOverflowPages([]);
       return;
     }
     const id = Number(idStr);
@@ -156,7 +257,33 @@ export default function TmDocStudio() {
         return;
       }
 
+      currentRecordRef.current = sourceRecord;
       const mapped = mapRecordToTmDocData(sourceRecord);
+
+      // Look up client profile name strictly for mismatch warnings (never overwrite applicant name)
+      if (sourceRecord.clientId) {
+        try {
+          let clients = cachedClientsRef.current;
+          if (!clients) {
+            const clientRes = await supabaseDB.getClients();
+            if (!clientRes.error) {
+              clients = clientRes.clients;
+              cachedClientsRef.current = clients;
+            }
+          }
+          const matchedClient = clients?.find(c => c.id === sourceRecord.clientId);
+          if (matchedClient?.client_name) {
+            mapped.clientName = matchedClient.client_name.trim().toUpperCase();
+          }
+        } catch {
+          // Non-blocking mismatch lookup
+        }
+      }
+
+      // Load private applicant signature strictly for THIS (caseId, revision); never reuse from another case
+      const savedSig = loadCaseSignature(sourceRecord.id, mapped.revision || 1);
+      mapped.applicantSignatureDataUrl = savedSig?.dataUrl || '';
+      mapped.applicantSignatureName = savedSig?.fileName || '';
 
       // If image is stored as a relative /api/case-image URL or Drive-backed URL, inline as base64
       // so standalone HTML/Word downloads include the trademark artwork offline.
@@ -178,6 +305,7 @@ export default function TmDocStudio() {
       }
 
       setDocData(mapped);
+      setRuntimeOverflowPages([]);
       setNotice(`Loaded ${formatCaseReference(mapped.selectionMenu, mapped.clientCode, mapped.caseNo)} · ${mapped.folder}`);
     } catch (err) {
       setNotice(err instanceof Error ? err.message : 'Could not load full case record.');
@@ -247,22 +375,37 @@ export default function TmDocStudio() {
       : buildTmDocumentHtml(docType, docData, { ...renderOptions, editablePreview: false });
   };
 
+  const checkIframeOverflow = () => {
+    const iframeDoc = iframeRef.current?.contentDocument;
+    if (!iframeDoc) return;
+    const overflowing: string[] = [];
+    iframeDoc.querySelectorAll('.doc-page').forEach((el, idx) => {
+      if (el.scrollHeight > el.clientHeight + 4) {
+        const label = el.classList.contains('cover-page')
+          ? 'Page 1 (CMS Workflow Cover)'
+          : el.classList.contains('tm1-page')
+          ? 'TM-1'
+          : el.classList.contains('tm48-page')
+          ? 'TM-48'
+          : `Page ${idx + 1}`;
+        overflowing.push(`${label} content exceeds printable height (${el.scrollHeight}px > ${el.clientHeight}px).`);
+      }
+    });
+    setRuntimeOverflowPages(overflowing);
+  };
+
   const tryAutoPrint = () => {
+    checkIframeOverflow();
     if (!initialAutoPrint || autoPrintTriggeredRef.current) return;
     if (initialCaseIdParam && (loadingCaseDetail || docData.recordId !== Number(initialCaseIdParam))) return;
     const win = iframeRef.current?.contentWindow;
     if (!win) return;
     autoPrintTriggeredRef.current = true;
-    setTimeout(() => {
+    window.setTimeout(() => {
       win.focus();
       win.print();
     }, 180);
   };
-
-  useEffect(() => {
-    tryAutoPrint();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialAutoPrint, initialCaseIdParam, loadingCaseDetail, docData.recordId, generatedHtml]);
 
   const handlePrint = () => {
     const targetIframe = fullscreenOpen ? modalIframeRef.current : iframeRef.current;
@@ -285,7 +428,7 @@ export default function TmDocStudio() {
     document.body.appendChild(a);
     a.click();
     a.remove();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     setNotice(`Downloaded ${a.download}`);
   };
 
@@ -299,7 +442,7 @@ export default function TmDocStudio() {
     document.body.appendChild(a);
     a.click();
     a.remove();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     setNotice(`Downloaded ${a.download}`);
   };
 
@@ -328,10 +471,13 @@ export default function TmDocStudio() {
         frame.style.border = '0';
         frame.setAttribute('aria-hidden', 'true');
         frame.onload = () => {
-          setTimeout(() => {
-            frame.contentWindow?.focus();
-            frame.contentWindow?.print();
-            setTimeout(() => frame.remove(), 1200);
+          window.setTimeout(() => {
+            try {
+              frame.contentWindow?.focus();
+              frame.contentWindow?.print();
+            } finally {
+              window.setTimeout(() => frame.remove(), 60000);
+            }
           }, 120);
         };
         frame.srcdoc = html;
@@ -347,7 +493,7 @@ export default function TmDocStudio() {
         document.body.appendChild(a);
         a.click();
         a.remove();
-        URL.revokeObjectURL(url);
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
         setNotice(`Downloaded ${a.download} (${clients.length} profiles).`);
       } else {
         const docHtml = buildClientDirectoryFixedWordDoc(clients, options);
@@ -359,7 +505,7 @@ export default function TmDocStudio() {
         document.body.appendChild(a);
         a.click();
         a.remove();
-        URL.revokeObjectURL(url);
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
         setNotice(`Downloaded ${a.download} (${clients.length} profiles).`);
       }
     } catch (err) {
@@ -381,12 +527,274 @@ export default function TmDocStudio() {
     setDocData(prev => ({ ...prev, imgSrc: dataUrl }));
   };
 
+  const handleApplicantSignatureUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!/^image\/(png|jpeg)$/.test(file.type) || file.size > MAX_SIGNATURE_BYTES) {
+      setNotice('Applicant signature must be a PNG or JPG image under 2 MB.');
+      return;
+    }
+    const dataUrl = await blobToDataUrl(file);
+    const rev = docData.revision || 1;
+    if (docData.recordId) {
+      const ok = saveCaseSignature(docData.recordId, rev, dataUrl, file.name);
+      if (!ok) {
+        setNotice('Signature preview loaded for this view, but session storage could not persist it privately.');
+      } else {
+        setNotice(`Private TM-48 signature attached for Case #${docData.recordId} (Rev ${rev}). Never reused across cases.`);
+      }
+    } else {
+      setNotice('Applicant signature attached for this draft session only. Load a saved case to scope it privately.');
+    }
+    setDocData(prev => ({
+      ...prev,
+      applicantSignatureDataUrl: dataUrl,
+      applicantSignatureName: file.name,
+    }));
+  };
+
+  const handleRemoveApplicantSignature = () => {
+    if (docData.recordId) {
+      removeCaseSignature(docData.recordId, docData.revision || 1);
+    }
+    setDocData(prev => ({
+      ...prev,
+      applicantSignatureDataUrl: '',
+      applicantSignatureName: '',
+    }));
+    setNotice('Applicant signature image removed from TM-48 preview.');
+  };
+
+  const persistStage1Meta = async (
+    nextMeta: Stage1CaseMeta,
+    auditNote: string,
+    extraRecordUpdates: Partial<RecordItem> = {}
+  ): Promise<boolean> => {
+    if (!docData.recordId) {
+      setNotice('Load a saved case before saving Stage 1 details.');
+      return false;
+    }
+    setSavingMeta(true);
+    try {
+      const sanitized = sanitizeStage1Meta(nextMeta);
+      const saved = await supabaseDB.updateRecordWithHistory(
+        docData.recordId,
+        {
+          notes: currentRecordRef.current?.notes ?? docData.caseNotes ?? '',
+          noImg: docData.noImg,
+          stage1Meta: sanitized,
+          ...extraRecordUpdates,
+        },
+        auditNote
+      );
+      if (!saved) throw new Error('Case update was not confirmed saved.');
+      currentRecordRef.current = saved;
+      setDocData(prev => ({
+        ...prev,
+        tm: saved.tm || prev.tm,
+        usageMode: sanitized.usageMode ?? prev.usageMode,
+        usedSinceDate: sanitized.usedSinceDate ?? prev.usedSinceDate,
+        partners: sanitized.partners ?? prev.partners,
+        companySignatoryName: sanitized.companySignatoryName ?? prev.companySignatoryName,
+        companySignatoryCapacity: sanitized.companySignatoryCapacity ?? prev.companySignatoryCapacity,
+        examinationNotice: sanitized.examinationNotice ?? prev.examinationNotice,
+        examinationReply: sanitized.examinationReply ?? prev.examinationReply,
+        acknowledgmentProofs: sanitized.acknowledgmentProofs ?? prev.acknowledgmentProofs,
+        packetPreparedAt: sanitized.packetPreparedAt ?? prev.packetPreparedAt,
+        revision: sanitized.revision ?? prev.revision,
+        workflowStatus: saved.status || prev.workflowStatus,
+        filingProcess: saved.filingProcess || prev.filingProcess,
+      }));
+      return true;
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Failed to save Stage 1 metadata.');
+      return false;
+    } finally {
+      setSavingMeta(false);
+    }
+  };
+
+  const handleSaveStage1Details = async () => {
+    const nextMeta = buildStage1MetaFromDocData(docData);
+    const ok = await persistStage1Meta(
+      nextMeta,
+      'Stage 1 applicant/usage metadata saved from Doc Studio (legal filing stage unchanged)',
+      docData.usageMode === 'used_since' ? { year: (docData.usedSinceDate || docData.year).trim().toUpperCase() } : {}
+    );
+    if (ok) setNotice(`Saved Stage 1 applicant & usage details to Case #${docData.recordId}.`);
+  };
+
+  const handleMarkPacketPrepared = async () => {
+    const nextMeta: Stage1CaseMeta = {
+      ...buildStage1MetaFromDocData(docData),
+      packetPreparedAt: new Date().toISOString(),
+    };
+    const ok = await persistStage1Meta(
+      nextMeta,
+      'Stage 1 3-page office packet marked prepared in Doc Studio (official IPO filing stage unchanged)'
+    );
+    if (ok) setNotice(`Packet marked prepared for Case #${docData.recordId}. Legal filing stage remains unchanged.`);
+  };
+
+  const handleSaveExaminationNotice = async (examNotice: ExaminationNotice) => {
+    const nextMeta: Stage1CaseMeta = {
+      ...buildStage1MetaFromDocData(docData),
+      examinationNotice: examNotice,
+    };
+    const ok = await persistStage1Meta(nextMeta, 'Examination notice recorded/updated from Doc Studio');
+    if (ok) setNotice(`Examination notice saved under Case #${docData.recordId}.`);
+  };
+
+  const handleSaveExaminationReply = async (reply: ExaminationReply) => {
+    if (reply.documentUrl?.trim() && !safeAssetHref(reply.documentUrl.trim())) {
+      setNotice('Reply document link must be a valid HTTPS URL.');
+      return;
+    }
+    const nextMeta: Stage1CaseMeta = {
+      ...buildStage1MetaFromDocData(docData),
+      examinationReply: reply,
+    };
+    if (docData.recordId && reply.documentUrl?.trim() && safeAssetHref(reply.documentUrl.trim())) {
+      try {
+        await supabaseDB.saveDocumentReferences([
+          {
+            record_id: docData.recordId,
+            file_name: `${reply.replyRef || 'EXAMINATION-REPLY'}.link`,
+            file_type: 'text/url',
+            file_url: reply.documentUrl.trim(),
+          },
+        ]);
+      } catch {
+        // Metadata link still proceeds with warning
+      }
+    }
+    const ok = await persistStage1Meta(nextMeta, 'Examination reply prepared/linked under saved case (clause automation deferred)');
+    if (ok) setNotice(`Prepared examination reply linked to Case #${docData.recordId}. Clause-template automation is deferred.`);
+  };
+
+  const handleUploadAcknowledgmentProof = async (
+    file: File,
+    label: string,
+    metadataNote: string
+  ): Promise<{ ok: boolean; error?: string }> => {
+    if (!docData.recordId) return { ok: false, error: 'Load a saved case before uploading proof.' };
+    try {
+      const dataUrl = await blobToDataUrl(file);
+      if (!safeAssetHref(dataUrl)) {
+        return { ok: false, error: 'Unsupported file type. Upload PDF, PNG, or JPEG only.' };
+      }
+      await supabaseDB.saveDocumentReferences([
+        {
+          record_id: docData.recordId,
+          file_name: file.name.slice(0, 240),
+          file_size: file.size,
+          file_type: file.type,
+          file_url: dataUrl,
+        },
+      ]);
+      // Confirm saved row directly from case document storage before marking metadata
+      const docs = await supabaseDB.getDocumentReferences(docData.recordId);
+      const matched = docs.find(d => d.file_url === dataUrl || d.file_name === file.name);
+      if (!matched) {
+        return { ok: false, error: 'Storage did not confirm the uploaded file. Nothing was marked as saved.' };
+      }
+      const existingProofs = Array.isArray(docData.acknowledgmentProofs) ? docData.acknowledgmentProofs : [];
+      const nextProofs = [
+        {
+          documentId: matched.id,
+          fileName: matched.file_name,
+          fileType: matched.file_type || file.type,
+          fileUrl: matched.file_url,
+          label: label || matched.file_name,
+          metadataNote: metadataNote || undefined,
+          uploadedAt: new Date().toISOString(),
+          tmNumberConfirmed: false,
+          storageMode: 'case_document_storage' as const,
+          blockerNote: 'Direct Drive proof writing unavailable in Doc Studio preview; saved in private case document storage.',
+        },
+        ...existingProofs,
+      ];
+      const ok = await persistStage1Meta(
+        { ...buildStage1MetaFromDocData(docData), acknowledgmentProofs: nextProofs },
+        `Acknowledgment proof uploaded (${matched.file_name}) — unverified until official TM # confirmed`
+      );
+      if (!ok) {
+        return { ok: false, error: 'File saved in storage, but case metadata note could not be updated.' };
+      }
+      setNotice(`Proof saved under Case #${docData.recordId} (unverified upload). Confirm official TM # separately before applying it.`);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : 'Proof upload failed.' };
+    }
+  };
+
+  const handleUpdateProofMetadata = async (index: number, label: string, metadataNote: string) => {
+    const existingProofs = Array.isArray(docData.acknowledgmentProofs) ? [...docData.acknowledgmentProofs] : [];
+    if (!existingProofs[index]) return;
+    existingProofs[index] = {
+      ...existingProofs[index],
+      label: label || existingProofs[index].fileName,
+      metadataNote: metadataNote || undefined,
+    };
+    const ok = await persistStage1Meta(
+      { ...buildStage1MetaFromDocData(docData), acknowledgmentProofs: existingProofs },
+      `Updated acknowledgment proof metadata label (original file unchanged)`
+    );
+    if (ok) setNotice('Proof label/metadata updated. Original uploaded file was left unchanged.');
+  };
+
+  const handleConfirmTmNumber = async (index: number, officialTmNo: string) => {
+    const existingProofs = Array.isArray(docData.acknowledgmentProofs) ? [...docData.acknowledgmentProofs] : [];
+    if (!existingProofs[index]) return;
+    existingProofs[index] = {
+      ...existingProofs[index],
+      tmNumberProposed: officialTmNo.toUpperCase(),
+      tmNumberConfirmed: true,
+      confirmedAt: new Date().toISOString(),
+    };
+    const ok = await persistStage1Meta(
+      { ...buildStage1MetaFromDocData(docData), acknowledgmentProofs: existingProofs },
+      `Official TM number confirmed (${officialTmNo.toUpperCase()}) against acknowledgment proof`,
+      { tm: officialTmNo.toUpperCase() }
+    );
+    if (ok) setNotice(`Official TM # ${officialTmNo.toUpperCase()} confirmed and applied to Case #${docData.recordId}.`);
+  };
+
   const updateField = <K extends keyof TmDocData>(key: K, value: TmDocData[K]) => {
     setDocData(prev => ({ ...prev, [key]: value }));
   };
 
   const updateOption = <K extends keyof TmRenderOptions>(key: K, value: TmRenderOptions[K]) => {
     setRenderOptions(prev => ({ ...prev, [key]: value }));
+  };
+
+  const applyTypographyPreset = (presetId: TypographyPresetId) => {
+    const preset = TYPOGRAPHY_PRESETS[presetId];
+    if (!preset) return;
+    setRenderOptions(prev => ({
+      ...prev,
+      typographyPreset: preset.id,
+      fontFamily: preset.fontFamily,
+      baseFontPt: preset.baseFontPt,
+      headingPtOffset: preset.headingPtOffset,
+      bodyPtOffset: preset.bodyPtOffset,
+      footerPtOffset: preset.footerPtOffset,
+    }));
+  };
+
+  const handleResetTypography = () => {
+    clearSavedTypography(docData.recordId, docData.revision || 1, docType);
+    setRenderOptions(prev => ({
+      ...prev,
+      fontFamily: DEFAULT_RENDER_OPTIONS.fontFamily,
+      baseFontPt: DEFAULT_RENDER_OPTIONS.baseFontPt,
+      typographyPreset: DEFAULT_RENDER_OPTIONS.typographyPreset,
+      headingPtOffset: DEFAULT_RENDER_OPTIONS.headingPtOffset,
+      bodyPtOffset: DEFAULT_RENDER_OPTIONS.bodyPtOffset,
+      footerPtOffset: DEFAULT_RENDER_OPTIONS.footerPtOffset,
+    }));
+    setNotice('Typography reset to approved Brandex layout.');
   };
 
   const handleClassChange = (val: string) => {
@@ -399,9 +807,46 @@ export default function TmDocStudio() {
     }));
   };
 
+  const applicantCategory = classifyApplicantType(docData.appType);
+  const partnersList: PartnerEntry[] = Array.isArray(docData.partners) ? docData.partners : [];
+  const clampedTypo = clampTypographyOffsets(renderOptions);
+  const estimatedClipWarnings = useMemo(
+    () =>
+      estimateClipWarnings({
+        paperSize: renderOptions.paperSize,
+        ...clampedTypo,
+        classDescLength: docData.classDesc.length,
+        addressLength: docData.address.length,
+        partnerCount: partnersList.filter(p => p.name.trim()).length,
+        advocatesLength: docData.advocatesList.length,
+      }),
+    [renderOptions.paperSize, clampedTypo, docData.classDesc.length, docData.address.length, partnersList, docData.advocatesList.length]
+  );
+  const allClipWarnings = useMemo(
+    () => Array.from(new Set([...estimatedClipWarnings, ...runtimeOverflowPages])),
+    [estimatedClipWarnings, runtimeOverflowPages]
+  );
+  const preExportWarnings = useMemo(
+    () =>
+      buildPreExportWarnings({
+        appName: docData.appName,
+        clientName: docData.clientName,
+        appType: docData.appType,
+        partners: partnersList,
+        companySignatoryName: docData.companySignatoryName,
+        companySignatoryCapacity: docData.companySignatoryCapacity,
+        usageMode: docData.usageMode,
+        usedSinceDate: docData.usedSinceDate,
+        year: docData.year,
+        hasApplicantSignature: Boolean(docData.applicantSignatureDataUrl),
+        clipWarnings: allClipWarnings,
+      }),
+    [docData, partnersList, allClipWarnings]
+  );
+
   const paperSpec = PAPER_SIZES[renderOptions.paperSize];
-  const pageCount = docType === 'both' ? 2 : 1;
-  const rawCanvasHeight = paperSpec.heightPx * pageCount + (pageCount === 2 ? 56 : 36);
+  const pageCount = docType === 'packet' ? 3 : docType === 'both' ? 2 : 1;
+  const rawCanvasHeight = paperSpec.heightPx * pageCount + (pageCount - 1) * 24 + 36;
   const rawCanvasWidth = paperSpec.widthPx + 36;
   const scaleFactor =
     zoomMode === '100'
@@ -469,7 +914,8 @@ export default function TmDocStudio() {
           <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Document template selector">
             {(
               [
-                { id: 'both', label: 'Both (TM-1 + TM-48)' },
+                { id: 'packet', label: 'Office Packet (3 Pages)' },
+                { id: 'both', label: 'Client Review (TM-1 + TM-48)' },
                 { id: 'tm1', label: 'TM-1 Application' },
                 { id: 'tm48', label: 'TM-48 Authorization' },
               ] as const
@@ -625,8 +1071,10 @@ export default function TmDocStudio() {
                 <button
                   type="button"
                   onClick={() => {
+                    currentRecordRef.current = null;
                     setSelectedCaseId('');
                     setDocData(createBlankTmDocData());
+                    setRuntimeOverflowPages([]);
                     setNotice('Reset to blank sample TM-1 & TM-48 draft.');
                   }}
                   className="bx-btn bx-btn-secondary px-3 py-1.5 text-[11px] whitespace-nowrap shrink-0"
@@ -639,6 +1087,22 @@ export default function TmDocStudio() {
                 </span>
               </div>
             </section>
+
+            {/* Stage-Aware Case Actions (replaces sandbox selector) */}
+            <Stage1ActionsPanel
+              selectedCaseId={selectedCaseId}
+              docData={docData}
+              docType={docType}
+              preExportWarnings={preExportWarnings}
+              savingMeta={savingMeta}
+              onSelectDocType={setDocType}
+              onMarkPacketPrepared={handleMarkPacketPrepared}
+              onSaveExaminationNotice={handleSaveExaminationNotice}
+              onSaveExaminationReply={handleSaveExaminationReply}
+              onUploadAcknowledgmentProof={handleUploadAcknowledgmentProof}
+              onUpdateProofMetadata={handleUpdateProofMetadata}
+              onConfirmTmNumber={handleConfirmTmNumber}
+            />
 
             {/* Accordion Field Editor */}
             <section className="bx-card overflow-hidden">
@@ -795,9 +1259,18 @@ export default function TmDocStudio() {
                 </button>
                 {openSection === 'applicant' && (
                   <div className="space-y-3 p-4">
+                    {docData.clientName && docData.clientName !== docData.appName && (
+                      <div className="flex items-start gap-2 rounded-[4px] border border-[#b45309] bg-[#fffbeb] p-2 text-[11px] text-[#78350f]">
+                        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                        <span>
+                          Client profile is <strong>{docData.clientName}</strong>. Forms keep the case&apos;s legal applicant (<strong>{docData.appName || 'UNSET'}</strong>) separate.
+                        </span>
+                      </div>
+                    )}
+
                     <div className="grid grid-cols-2 gap-2">
                       <div>
-                        <label className="bx-label mb-1 block text-[10px]">Applicant Name</label>
+                        <label className="bx-label mb-1 block text-[10px]">Legal Applicant Name</label>
                         <input
                           value={docData.appName}
                           onChange={e => updateField('appName', e.target.value.toUpperCase())}
@@ -806,32 +1279,150 @@ export default function TmDocStudio() {
                       </div>
                       <div>
                         <label className="bx-label mb-1 block text-[10px]">Application Type</label>
-                        <input
+                        <select
                           value={docData.appType}
                           onChange={e => updateField('appType', e.target.value.toUpperCase())}
-                          className="bx-input w-full p-2 text-xs uppercase"
-                        />
+                          className="bx-input w-full cursor-pointer p-2 text-xs font-bold uppercase"
+                        >
+                          <option value="SOLE PROPRIETOR">SOLE PROPRIETOR</option>
+                          <option value="PARTNERS">PARTNERS (2 = BOTH, 3+ = ALL)</option>
+                          <option value="A PAKISTANI COMPANY">A PAKISTANI COMPANY</option>
+                          {!['SOLE PROPRIETOR', 'PARTNERS', 'A PAKISTANI COMPANY'].includes(docData.appType) && (
+                            <option value={docData.appType}>{docData.appType}</option>
+                          )}
+                        </select>
                       </div>
                     </div>
 
+                    {applicantCategory === 'sole_proprietor' && (
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <label className="bx-label mb-1 block text-[10px]">Father Name (S/O)</label>
+                          <input
+                            value={docData.fatherName}
+                            onChange={e => updateField('fatherName', e.target.value.toUpperCase())}
+                            className="bx-input w-full p-2 text-xs uppercase"
+                          />
+                        </div>
+                        <div>
+                          <label className="bx-label mb-1 block text-[10px]">CNIC</label>
+                          <input
+                            value={docData.cnic}
+                            onChange={e => updateField('cnic', e.target.value)}
+                            className="bx-input w-full p-2 font-['DM_Mono',monospace] text-xs"
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    {applicantCategory === 'partnership' && (
+                      <div className="space-y-2 rounded-[4px] border border-[var(--black)] bg-[var(--bg-alt)] p-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="bx-label text-[10px]">
+                            Named Partners ({partnersList.filter(p => p.name.trim()).length === 2 ? 'both are partners' : partnersList.filter(p => p.name.trim()).length >= 3 ? 'all are partners' : 'add 2+'})
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => updateField('partners', [...partnersList, { name: '', fatherName: '', cnic: '' }])}
+                            className="bx-btn bx-btn-panel px-2 py-0.5 text-[10px]"
+                          >
+                            <Plus className="h-3 w-3" /> Add Partner
+                          </button>
+                        </div>
+                        {partnersList.length === 0 && (
+                          <p className="text-[10px] text-[var(--muted)]">Add named partners to derive &ldquo;both are partners&rdquo; or &ldquo;all are partners&rdquo; wording automatically.</p>
+                        )}
+                        {partnersList.map((partner, idx) => (
+                          <div key={idx} className="grid grid-cols-12 gap-1.5 items-center">
+                            <input
+                              value={partner.name}
+                              onChange={e => {
+                                const next = [...partnersList];
+                                next[idx] = { ...next[idx], name: e.target.value.toUpperCase() };
+                                updateField('partners', next);
+                              }}
+                              placeholder={`Partner ${idx + 1} full name`}
+                              className="bx-input col-span-6 p-1.5 text-[11px] uppercase"
+                            />
+                            <input
+                              value={partner.cnic || ''}
+                              onChange={e => {
+                                const next = [...partnersList];
+                                next[idx] = { ...next[idx], cnic: e.target.value };
+                                updateField('partners', next);
+                              }}
+                              placeholder="CNIC (optional)"
+                              className="bx-input col-span-5 p-1.5 font-['DM_Mono',monospace] text-[10px]"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => updateField('partners', partnersList.filter((_, i) => i !== idx))}
+                              className="col-span-1 flex cursor-pointer justify-center p-1 text-[var(--danger)]"
+                              aria-label="Remove partner"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {applicantCategory === 'company' && (
+                      <div className="grid grid-cols-2 gap-2 rounded-[4px] border border-[var(--black)] bg-[var(--bg-alt)] p-2.5">
+                        <div>
+                          <label className="bx-label mb-1 block text-[10px]">Verified Signatory Name</label>
+                          <input
+                            value={docData.companySignatoryName || ''}
+                            onChange={e => updateField('companySignatoryName', e.target.value.toUpperCase())}
+                            placeholder="E.G. AHMED RAZA"
+                            className="bx-input w-full p-1.5 text-[11px] uppercase"
+                          />
+                        </div>
+                        <div>
+                          <label className="bx-label mb-1 block text-[10px]">Designation / Capacity</label>
+                          <input
+                            value={docData.companySignatoryCapacity || ''}
+                            onChange={e => updateField('companySignatoryCapacity', e.target.value.toUpperCase())}
+                            placeholder="DIRECTOR / CEO"
+                            className="bx-input w-full p-1.5 text-[11px] uppercase"
+                          />
+                        </div>
+                      </div>
+                    )}
+
                     <div className="grid grid-cols-2 gap-2">
                       <div>
-                        <label className="bx-label mb-1 block text-[10px]">Father Name (S/O)</label>
-                        <input
-                          value={docData.fatherName}
-                          onChange={e => updateField('fatherName', e.target.value.toUpperCase())}
-                          className="bx-input w-full p-2 text-xs uppercase"
-                        />
+                        <label className="bx-label mb-1 block text-[10px]">Usage Status</label>
+                        <select
+                          value={docData.usageMode || 'unconfirmed'}
+                          onChange={e => updateField('usageMode', e.target.value as UsageMode)}
+                          className="bx-input w-full cursor-pointer p-2 text-xs font-bold"
+                        >
+                          <option value="proposed">Proposed to be used</option>
+                          <option value="used_since">Being used since (confirmed)</option>
+                          <option value="unconfirmed">Unconfirmed (Legacy default: Proposed)</option>
+                        </select>
                       </div>
-                      <div>
-                        <label className="bx-label mb-1 block text-[10px]">CNIC</label>
-                        <input
-                          value={docData.cnic}
-                          onChange={e => updateField('cnic', e.target.value)}
-                          className="bx-input w-full p-2 font-['DM_Mono',monospace] text-xs"
-                        />
-                      </div>
+                      {docData.usageMode === 'used_since' && (
+                        <div>
+                          <label className="bx-label mb-1 block text-[10px]">Confirmed Used Since</label>
+                          <input
+                            value={docData.usedSinceDate || docData.year}
+                            onChange={e => {
+                              const val = e.target.value.toUpperCase();
+                              setDocData(prev => ({ ...prev, usedSinceDate: val, year: val }));
+                            }}
+                            placeholder="E.G. JAN 2024"
+                            className="bx-input w-full p-2 font-['DM_Mono',monospace] text-xs uppercase"
+                          />
+                        </div>
+                      )}
                     </div>
+                    {docData.usageMode === 'unconfirmed' && docData.year && (
+                      <p className="font-['DM_Mono',monospace] text-[10px] text-[#92400e]">
+                        Legacy record stores &ldquo;{docData.year}&rdquo;. Forms default to &ldquo;PROPOSED TO BE USED&rdquo; — confirm Usage Status above before applying a historical date.
+                      </p>
+                    )}
 
                     <div>
                       <label className="bx-label mb-1 block text-[10px]">Trading As</label>
@@ -851,6 +1442,18 @@ export default function TmDocStudio() {
                         className="bx-input w-full p-2 text-xs uppercase"
                       />
                     </div>
+
+                    {docData.recordId && (
+                      <button
+                        type="button"
+                        disabled={savingMeta}
+                        onClick={() => void handleSaveStage1Details()}
+                        className="bx-btn bx-btn-teal w-full py-2 text-xs"
+                      >
+                        <Save className="h-3.5 w-3.5" />
+                        {savingMeta ? 'Saving…' : `Save Stage 1 Details to Case #${docData.recordId}`}
+                      </button>
+                    )}
 
                     <div>
                       <label className="bx-label mb-1 block text-[10px]">Law Firm Preset</label>
@@ -1005,6 +1608,58 @@ export default function TmDocStudio() {
                         className="bx-input w-full p-2 text-xs uppercase"
                       />
                     </div>
+
+                    {/* Private Applicant / Signatory Signature Image (TM-48 only — separate from TM-1 advocate stroke) */}
+                    <div className="space-y-2 rounded-[4px] border-2 border-[var(--black)] bg-[var(--bg-alt)] p-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="bx-label text-[10px]">
+                          Applicant / Signatory Signature (TM-48 Only)
+                        </span>
+                        {docData.applicantSignatureDataUrl && (
+                          <button
+                            type="button"
+                            onClick={handleRemoveApplicantSignature}
+                            className="cursor-pointer text-[11px] font-bold text-[var(--danger)] underline"
+                          >
+                            Remove
+                          </button>
+                        )}
+                      </div>
+                      <input
+                        ref={sigUploadRef}
+                        type="file"
+                        accept="image/png,image/jpeg"
+                        onChange={handleApplicantSignatureUpload}
+                        className="hidden"
+                      />
+                      {docData.applicantSignatureDataUrl ? (
+                        <div className="flex items-center gap-3 rounded-[4px] border border-[var(--black)]/40 bg-white p-2">
+                          <img
+                            src={docData.applicantSignatureDataUrl}
+                            alt="Applicant signature placement preview"
+                            className="h-12 w-28 object-contain"
+                          />
+                          <div className="min-w-0 flex-1 text-[10px]">
+                            <div className="truncate font-bold">{docData.applicantSignatureName || 'Uploaded signature'}</div>
+                            <div className="text-[var(--muted)]">
+                              Aspect ratio preserved · Scoped privately to {docData.recordId ? `Case #${docData.recordId} Rev ${docData.revision || 1}` : 'this draft session'}.
+                            </div>
+                          </div>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => sigUploadRef.current?.click()}
+                          className="bx-btn bx-btn-panel w-full py-2 text-xs"
+                        >
+                          <Upload className="h-3.5 w-3.5" />
+                          Upload Private PNG / JPG Signature (Optional)
+                        </button>
+                      )}
+                      <p className="text-[10px] leading-snug text-[var(--muted)]">
+                        Kept separate from the TM-1 advocate signature and never reused on another case. A signature image is not, by itself, verification of signing authority or a substitute for any required original. Already signed official scans stay unchanged.
+                      </p>
+                    </div>
                   </div>
                 )}
               </div>
@@ -1022,6 +1677,33 @@ export default function TmDocStudio() {
                 </button>
                 {openSection === 'layout' && (
                   <div className="space-y-3 p-4">
+                    <div>
+                      <div className="mb-1 flex items-center justify-between gap-2">
+                        <label className="bx-label text-[10px]">Typography Preset</label>
+                        <button
+                          type="button"
+                          onClick={handleResetTypography}
+                          className="inline-flex cursor-pointer items-center gap-1 text-[10px] font-bold text-[var(--accent)] underline"
+                        >
+                          <RotateCcw className="h-2.5 w-2.5" /> Reset Approved
+                        </button>
+                      </div>
+                      <select
+                        value={renderOptions.typographyPreset}
+                        onChange={e => applyTypographyPreset(e.target.value as TypographyPresetId)}
+                        className="bx-input w-full cursor-pointer p-2 text-xs font-bold"
+                      >
+                        {Object.values(TYPOGRAPHY_PRESETS).map(preset => (
+                          <option key={preset.id} value={preset.id}>
+                            {preset.label}
+                          </option>
+                        ))}
+                      </select>
+                      <p className="mt-1 text-[10px] text-[var(--muted)]">
+                        Saved per {docData.recordId ? `Case #${docData.recordId} Rev ${docData.revision || 1}` : `template (${docType})`}. E-Stamp section stays locked to Times New Roman.
+                      </p>
+                    </div>
+
                     <div className="grid grid-cols-2 gap-2">
                       <div>
                         <label className="bx-label mb-1 block text-[10px]">Paper Size</label>
@@ -1049,26 +1731,98 @@ export default function TmDocStudio() {
                       </div>
                     </div>
 
-                    <div>
-                      <div className="mb-1 flex items-center justify-between font-['DM_Mono',monospace] text-xs">
-                        <span className="bx-label text-[10px]">Base Font Scale</span>
-                        <span className="font-bold tabular-nums">{renderOptions.baseFontPt} pt</span>
+                    <div className="space-y-2.5 rounded-[4px] border border-[var(--black)]/40 bg-[var(--bg-alt)] p-2.5">
+                      <div>
+                        <div className="mb-1 flex items-center justify-between font-['DM_Mono',monospace] text-xs">
+                          <span className="bx-label text-[10px]">Base Font Scale</span>
+                          <span className="font-bold tabular-nums">{renderOptions.baseFontPt.toFixed(1)} pt</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={8.5}
+                          max={11.5}
+                          step={0.5}
+                          value={renderOptions.baseFontPt}
+                          onChange={e => updateOption('baseFontPt', Number(e.target.value))}
+                          className="w-full cursor-pointer accent-[var(--accent)]"
+                        />
                       </div>
-                      <input
-                        type="range"
-                        min={8.5}
-                        max={11.5}
-                        step={0.5}
-                        value={renderOptions.baseFontPt}
-                        onChange={e => updateOption('baseFontPt', Number(e.target.value))}
-                        className="w-full cursor-pointer accent-[var(--accent)]"
-                      />
+
+                      <div>
+                        <div className="mb-1 flex items-center justify-between font-['DM_Mono',monospace] text-[10px]">
+                          <span className="bx-label text-[10px]">Headings Offset</span>
+                          <span className="font-bold tabular-nums">{renderOptions.headingPtOffset >= 0 ? `+${renderOptions.headingPtOffset.toFixed(1)}` : renderOptions.headingPtOffset.toFixed(1)} pt</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={-1.5}
+                          max={1.5}
+                          step={0.5}
+                          value={renderOptions.headingPtOffset}
+                          onChange={e => updateOption('headingPtOffset', Number(e.target.value))}
+                          className="w-full cursor-pointer accent-[var(--accent)]"
+                        />
+                      </div>
+
+                      <div>
+                        <div className="mb-1 flex items-center justify-between font-['DM_Mono',monospace] text-[10px]">
+                          <span className="bx-label text-[10px]">Body Offset</span>
+                          <span className="font-bold tabular-nums">{renderOptions.bodyPtOffset >= 0 ? `+${renderOptions.bodyPtOffset.toFixed(1)}` : renderOptions.bodyPtOffset.toFixed(1)} pt</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={-1.5}
+                          max={1.5}
+                          step={0.5}
+                          value={renderOptions.bodyPtOffset}
+                          onChange={e => updateOption('bodyPtOffset', Number(e.target.value))}
+                          className="w-full cursor-pointer accent-[var(--accent)]"
+                        />
+                      </div>
+
+                      <div>
+                        <div className="mb-1 flex items-center justify-between font-['DM_Mono',monospace] text-[10px]">
+                          <span className="bx-label text-[10px]">Footer Offset</span>
+                          <span className="font-bold tabular-nums">{renderOptions.footerPtOffset >= 0 ? `+${renderOptions.footerPtOffset.toFixed(1)}` : renderOptions.footerPtOffset.toFixed(1)} pt</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={-1}
+                          max={1}
+                          step={0.5}
+                          value={renderOptions.footerPtOffset}
+                          onChange={e => updateOption('footerPtOffset', Number(e.target.value))}
+                          className="w-full cursor-pointer accent-[var(--accent)]"
+                        />
+                      </div>
                     </div>
+
+                    {/* Reserved custom font upload slot */}
+                    <div className="rounded-[4px] border border-dashed border-[var(--black)]/40 bg-[var(--panel)] p-2 text-[10px] text-[var(--muted)]">
+                      <div className="font-bold uppercase text-[var(--black)]">Custom Font Upload Slot (WOFF2 / TTF — Reserved)</div>
+                      <p className="mt-0.5">
+                        Custom font upload is deferred until licensed WOFF2/TTF fonts load reliably across both HTML preview and print/PDF export. Built-in presets remain active as fallback.
+                      </p>
+                    </div>
+
+                    {allClipWarnings.length > 0 && (
+                      <div role="alert" className="space-y-1 rounded-[4px] border border-[#b45309] bg-[#fffbeb] p-2 text-[10px] text-[#78350f]">
+                        <div className="flex items-center gap-1 font-bold">
+                          <AlertTriangle className="h-3 w-3 shrink-0" />
+                          <span>Layout Clip / Overflow Warning</span>
+                        </div>
+                        <ul className="list-disc space-y-0.5 pl-4">
+                          {allClipWarnings.map((warning, i) => (
+                            <li key={i}>{warning}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
 
                     <div className="grid grid-cols-1 gap-2 pt-1 text-xs">
                       {(
                         [
-                          ['showSignatureGraphic', 'Show Advocate Signature Stroke (TM-1)'],
+                          ['showSignatureGraphic', 'Show Advocate Signature Stroke (TM-1, separate)'],
                           ['showVendorStamps', 'Show E-Stamp Vendor Seals (TM-48)'],
                           ['showNotaryStamp', 'Show Notary Attestation Stamp (TM-48)'],
                           ['showBlueUnderlines', 'Navy Blue Underlined Dynamic Fields'],

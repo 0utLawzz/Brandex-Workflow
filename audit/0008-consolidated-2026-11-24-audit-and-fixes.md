@@ -7,11 +7,11 @@
 
 ## Decision — Single current audit and task log
 
-### 2026-12-19 — Local TM-11/TM-57 approval packets
+### 2026-12-18 — Audit, bug fixes, extra-file cleanup, and doc sync
 
-- **PASS — local generator.** Verified seven synthetic regression tests and both forms' vector/text placement. It validates form, TM, class, applicant and the current TM-57 Demand Note reference/date. Individual bad rows are skipped; the combined print pack includes only verified rows. No private input, PDF, or case data is committed.
-- **PASS — route observation only.** The live Trademark Application page is the initial Create Case flow. It was inspected read-only; this change is a local tool for existing cases and does not alter that route.
-- **PENDING — hosted integration.** A future existing-case entry point is separate work. No change to database, IPO, Apps Script, Drive, or production. The new local checks do not resolve existing GitHub Actions npm installation failures.
+- **Bug fixes — PASS (local).** Prevented `app/clients/page.tsx` from overwriting `loadClients()`'s max+1 client code after creating a multi-identity profile; updated `app/records/page.tsx` to hydrate only asset/proof fields safely during background edit hydration (no spurious metadata diffs), validate post-generation `sessionStorage` receipt links with `safeAssetHref`, and remove a duplicate import; updated `app/components/TmDocStudio.tsx` to trigger `?autoprint=1` strictly on iframe `onLoad` after case load, keep client print iframes mounted for 60s (was 1.2s), and defer `URL.revokeObjectURL` by 1s.
+- **Cleanup & docs — PASS.** Removed unused root `bun.lock`, byte-identical root `favicon.ico` (kept `public/favicon.ico`), and 10 unreferenced files under `public/assets/aistudio/` (~4.6 MB). Updated stale `AGENT.md` references to `AGENTS.md` in `AI_MEMORY.md`, `README.md`, and `CONTRIBUTING.md`.
+- **Verification — PASS (local).** `npm test` 151/151, `npx tsc --noEmit`, `node scripts/sync-merge-contract.mjs --check`, `npm audit --omit=dev` (0 runtime vulnerabilities; only dev-only `eslint@8` chain notices remain, with `cross-spawn` overridden to `7.1.1`). Hosted Preview/Production migrations remain unchanged and pending separate confirmation.
 
 ### 2026-12-17 — Multi-identity clients, summary speed optimization, form defaults, split references, Studio fonts & fixed exports
 
@@ -709,14 +709,21 @@ The Preview Apps Script is now Version 4 with redacted `doPost` logging. The App
 - PASS: local dependencies installed; `npm run build` succeeded; `npm run dev` is currently serving `http://localhost:3000`, whose login route returns HTTP 200. Local privileged integration credentials are intentionally blank in ignored `.env.local`.
 - NOTE: local Vercel CLI account did not expose the intended Supabase project and `db push`/`migration repair` remain inappropriate for the divergent hosted ledger. Migrations used the connected Supabase account. Existing hidden Vercel service-role/Apps Script values could not be independently verified for project alignment; authenticated API workflows remain an acceptance item.
 
-### 2026-12-19 — GitHub security alerts
+### 2026-12-20 — Stage 1 generation only (narrow preview patch)
 
-- PASS (local lockfile): Dependabot #3's cross-spawn chain resolves to 7.1.1. Dependabot #2's old glob chain is no longer present.
-- PASS (focused tests): generated case receipt links are restricted to HTTPS Google Drive and Google Docs destinations. PENDING: GitHub confirmation of CodeQL #1 and Dependabot alert closure after review and rollout.
-- Scope: no application data, schema, Apps Script, or production deployment changes.
+- **Scope:** Narrow first pass covering Stage 1 document generation only. No payments/ledger features, no live data changes, no production schema migrations, and no production deployment.
+- **Environment note:** Workspace contains no `.git` repository; no branch/commit/PR hash could be generated locally. `trademark-workflow-handoff.md` was not present in the workspace root.
+- **Entry point & legacy fallback:** Create Case defaults to **Save & Open Doc Studio** (`/doc-studio?caseId=<id>&doc=packet`), keeps legal applicant separate from client profile, and reuses saved `caseId` without creating duplicate cases. The existing Apps Script/Sheets generator moved behind **Settings → Legacy Generator** reusing saved `recordId` and preserving authorization/error handling.
+- **Additive backward-compatible fields (NO production migration required or applied):**
+  - Encoded as optional JSON block `__BRANDEX_STAGE1_META_V1__` inside the existing `trademark_records.notes` column (extending the existing `__BRANDEX_NO_IMAGE_TEXT_V1__` / `__BRANDEX_CASE_NOTES_V1__` convention in `lib/case-fields.ts`). No separate pronoun column was added; pronouns, `"both are partners"`, `"all are partners"`, and company wording are derived deterministically by `deriveApplicantWording()`.
+  - Fields: `usageMode` (`'proposed' | 'used_since' | 'unconfirmed'`), `usedSinceDate`, `partners[]` (`{ name, fatherName?, cnic? }`), `companySignatoryName`, `companySignatoryCapacity`, `examinationNotice`, `examinationReply`, `acknowledgmentProofs[]` (metadata/label/confirmation flags referencing immutable `trademark_documents` rows), `packetPreparedAt`, `revision`.
+  - **Old-record handling:** Legacy rows without the delimiter return `{}` metadata and untouched plain `notes`. Unconfirmed legacy `year` values remain visible as candidate warnings only; forms default to `PROPOSED TO BE USED` without inventing historical dates.
+  - **Signature privacy:** Applicant/signatory PNG/JPG images are never saved in `stage1Meta` or shared across cases. They live strictly in `sessionStorage` keyed by `(caseId, revision)` (`lib/doc-studio/stage1-storage.ts`), separate from the TM-1 advocate stroke.
+- **Status independence:** Internal `workflowStatus`, official IPO `filingProcess`, document preparation (`packetPreparedAt`), and proof upload/verification (`acknowledgmentProofs[].tmNumberConfirmed`) remain strictly independent. Clicking Prepare/Export/Upload never mutates the legal filing stage.
+- **Broader deferred items (intentionally out of scope for this patch):**
+  - Automated examination clause-template drafting (reply linking/saving under saved case is available; clause templates deferred).
+  - Licensed custom WOFF2/TTF font file upload embedding across HTML + print/PDF (reserved slot with preset fallback active).
+  - Direct Drive writing for acknowledgment proofs from Doc Studio preview (files currently save to private `trademark_documents` storage with exact blocker note).
+  - Unified multi-stage CMS rewrite, payments/client-ledger integration, autosave, and client portal.
+  - Hosted browser/print visual verification on A4/Legal printers and authenticated Supabase acceptance.
 
-### 2026-12-19: Separate engagement clients from legal applicants
-
-Keep the saved client ID as the engagement and Drive routing identity. Do not copy it into legal applicant fields unless explicitly requested. Reuse legal-applicant snapshots from cases linked to that exact client ID; do not infer links by code, contact name, or legacy imports. A new applicant becomes reusable after its first case is saved. Preserve per-case snapshots and the existing document merge contract. No schema change or production backfill.
-
-Related-repository recommendation (not a behavior change here): Ledger owns the client account and finance; Workflow retains separate engagement account and applicant snapshots; Drive Parser is a lookup aid, not an identity authority. Store an explicit cross-repository account mapping, not a join by name or numeric client code. Keep a single client-level Drive parent; preserve existing case folders and allocate new numbers from Workflow's existing (series, normalized client code) pool. Keep Doc Studio primary in any later rollout, and retain the existing Google Docs/Drive compatibility path until the replacement can save verified PDFs to the correct mapped case folder.

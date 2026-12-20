@@ -1,6 +1,6 @@
 # Contributing
 
-Read [AGENT.md](AGENT.md) for the single authoritative engineering and security rules. Read [ADR 0008](audit/0008-consolidated-2026-11-24-audit-and-fixes.md) for current audit status, evidence, and open acceptance gates; earlier ADRs preserve historical decisions.
+Read [AGENTS.md](AGENTS.md) for the single authoritative engineering and security rules. Read [ADR 0008](audit/0008-consolidated-2026-11-24-audit-and-fixes.md) for current audit status, evidence, and open acceptance gates; earlier ADRs preserve historical decisions.
 
 ## Local workflow
 

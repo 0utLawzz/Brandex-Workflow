@@ -45,4 +45,4 @@ Use the [A4 approval packet generator](scripts/tm-approval/README.md) to preview
 
 ## Operational safeguards
 
-Never test against production or apply a production migration, merge, or deploy without explicit confirmation. Preview must use its separately reviewed test database and Apps Script project. A green build or Ready deployment alone does not verify authentication, database behavior, Picker permissions, or Drive output. See [DEPLOY-GUIDE.md](DEPLOY-GUIDE.md), [SECURITY.md](SECURITY.md), and the single authoritative [AGENT.md](AGENT.md).
+Never test against production or apply a production migration, merge, or deploy without explicit confirmation. Preview must use its separately reviewed test database and Apps Script project. A green build or Ready deployment alone does not verify authentication, database behavior, Picker permissions, or Drive output. See [DEPLOY-GUIDE.md](DEPLOY-GUIDE.md), [SECURITY.md](SECURITY.md), and the single authoritative [AGENTS.md](AGENTS.md).

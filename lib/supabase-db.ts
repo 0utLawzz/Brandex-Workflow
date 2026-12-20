@@ -1,7 +1,7 @@
 import type { ApplicantChoice, ApplicantSnapshot } from './client-applicants';
 import { formatSupabaseConnectionError, getSupabaseClient, getSupabaseCredentials } from './supabase';
 import { standaloneDB, RecordItem, ClientProfile, HistoryLog, DocumentAttachment } from './standalone-db';
-import { CASE_SELECT_WITH_PROOF, mapDispatchProofFromRow, decodeCaseNotesAndNoImage, encodeCaseNotesAndNoImage, mapCaseFieldsFromRow, mapCaseFieldsToRow } from './case-fields';
+import { CASE_SELECT_WITH_PROOF, mapDispatchProofFromRow, decodeCaseNotesAndNoImage, decodeStage1MetaFromNotes, encodeCaseNotesAndNoImage, mapCaseFieldsFromRow, mapCaseFieldsToRow } from './case-fields';
 import { normalizeCaseSeries } from './case-reference';
 import { normalizeSeriesCode, validateSeriesUpdate } from './case-series';
 import { validateWorkflowTransition } from './case-workflow';
@@ -203,7 +203,10 @@ export function mapRowToRecord(row: any): RecordItem {
     receiverName: row.receiver_name || row.receiverName || '',
     receiptImage: row.receipt_image || row.receiptImage || '',
     createdAt: row.created_at || '',
-    updatedAt: row.updated_at || row.created_at || ''
+    updatedAt: row.updated_at || row.created_at || '',
+    ...(Object.keys(decodeStage1MetaFromNotes(row.notes)).length > 0
+      ? { stage1Meta: decodeStage1MetaFromNotes(row.notes) }
+      : {}),
   };
 }
 
@@ -239,9 +242,9 @@ export function mapRecordToRow(record: Partial<RecordItem>): Record<string, any>
   if (record.deliveredDate !== undefined) row.delivered_date = record.deliveredDate;
   if (record.receiverName !== undefined) row.receiver_name = record.receiverName;
   if (record.receiptImage !== undefined) row.receipt_image = record.receiptImage;
-  if (record.notes !== undefined || record.noImg !== undefined) {
-    row.notes = record.noImg !== undefined
-      ? encodeCaseNotesAndNoImage(record.notes, record.noImg || '')
+  if (record.notes !== undefined || record.noImg !== undefined || record.stage1Meta !== undefined) {
+    row.notes = (record.noImg !== undefined || record.stage1Meta !== undefined)
+      ? encodeCaseNotesAndNoImage(record.notes, record.noImg || '', record.stage1Meta)
       : record.notes;
   }
   row.updated_at = new Date().toISOString();

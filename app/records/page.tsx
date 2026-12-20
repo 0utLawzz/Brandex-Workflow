@@ -10,14 +10,12 @@ import MonthlyCaseChart from '@/app/components/MonthlyCaseChart';
 import DashboardPortfolioCharts from '@/app/components/DashboardPortfolioCharts';
 import { AnimatedCheckmark, WorkflowStageProgress, type CheckmarkTone } from '@/app/components/AnimatedCheckmark';
 import CaseLogo from '@/app/components/CaseLogo';
-import { safeAssetHref } from '@/lib/asset-url';
+import { caseLogoSource, safeAssetHref } from '@/lib/asset-url';
 import { validProofFile, DISPATCH_PROOF_TYPES, DELIVERY_RECEIPT_TYPES } from '@/lib/proof-policy';
 import { RecordItem, ClientProfile, DocumentAttachment, HistoryLog } from '@/lib/standalone-db';
 import { supabaseDB } from '@/lib/supabase-db';
 import { CASE_STAGE_OPTIONS, CONSULTANT_DATA } from '@/lib/data';
 import { formatCaseReference, toDateInputValue } from '@/lib/case-reference';
-import { caseLogoSource } from '@/lib/asset-url';
-import { generatedDriveHref } from '@/lib/drive-assets';
 import { buildTmDocumentHtml, mapRecordToTmDocData } from '@/lib/doc-studio/templates';
 import { validateWorkflowTransition } from '@/lib/case-workflow';
 import { workflowPipelineAnalytics } from '@/lib/case-analytics';
@@ -335,13 +333,27 @@ export default function RecordsPage() {
     if (!r.id) return;
     void supabaseDB.getRecord(r.id).then(full => {
       if (!full) return;
-      setOriginalEditingRecord(full);
+      const hydratedAssets = {
+        img: full.img,
+        dispatchedImage: full.dispatchedImage,
+        dispatchedDocName: full.dispatchedDocName,
+        dispatchedDocType: full.dispatchedDocType,
+        dispatchDocumentId: full.dispatchDocumentId,
+        receiptImage: full.receiptImage,
+      };
+      setOriginalEditingRecord(current => {
+        if (!current || current.id !== r.id) return current;
+        return { ...current, ...hydratedAssets };
+      });
       setEditingRecord(current => {
         if (!current || current.id !== r.id) return current;
         return {
           ...current,
           img: current.img === r.img ? full.img : current.img,
           dispatchedImage: current.dispatchedImage === r.dispatchedImage ? full.dispatchedImage : current.dispatchedImage,
+          dispatchedDocName: current.dispatchedDocName === r.dispatchedDocName ? full.dispatchedDocName : current.dispatchedDocName,
+          dispatchedDocType: current.dispatchedDocType === r.dispatchedDocType ? full.dispatchedDocType : current.dispatchedDocType,
+          dispatchDocumentId: current.dispatchDocumentId === r.dispatchDocumentId ? full.dispatchDocumentId : current.dispatchDocumentId,
           receiptImage: current.receiptImage === r.receiptImage ? full.receiptImage : current.receiptImage,
         };
       });
@@ -503,9 +515,6 @@ export default function RecordsPage() {
     onFilter={value => { setColumnFilters(current => ({ ...current, [column]: value })); setCurrentPage(1); }} />;
 
   const caseSummary = useMemo(() => workflowPipelineAnalytics(displayRecords), [displayRecords]);
-  // Progress is cumulative; the cards still filter by one current status.
-  const reachedDispatch = caseSummary.dispatched + caseSummary.delivered;
-  const progressTotal = caseSummary.approved + reachedDispatch;
 
   const activeColumnFilterEntries = useMemo(
     () => Object.entries(columnFilters).filter(([, value]) => Boolean((value || '').trim())),
@@ -896,7 +905,7 @@ export default function RecordsPage() {
         className="hidden"
       />
 
-      <div className="w-full max-w-[1350px] mx-auto p-4 sm:p-7 pb-24 flex-1">
+      <div className="w-full max-w-[1460px] mx-auto p-4 sm:p-7 pb-24 flex-1">
         {/* Header Bar */}
         <div className="flex items-center justify-between mb-5 flex-wrap gap-3">
           <div>
@@ -983,11 +992,9 @@ export default function RecordsPage() {
               },
               {
                 key: 'APPROVED',
-                label: 'Approved or later',
-                value: progressTotal,
-                progressTotal,
-                filterLabel: 'Approved',
-                sub: `${caseSummary.approved} currently approved`,
+                label: 'Approved',
+                value: caseSummary.approved,
+                sub: `${caseSummary.approvalRate}% progressed · PDF ready`,
                 bar: 'bg-[var(--accent2)]',
                 valueColor: 'text-[var(--accent2)]',
               },
@@ -1001,11 +1008,9 @@ export default function RecordsPage() {
               },
               {
                 key: 'DISPATCHED',
-                label: 'Dispatched or later',
-                value: reachedDispatch,
-                progressTotal,
-                filterLabel: 'Dispatched',
-                sub: `${caseSummary.dispatched} currently dispatched`,
+                label: 'Dispatched',
+                value: caseSummary.dispatched,
+                sub: `${caseSummary.withProofRate}% cases with proof`,
                 bar: 'bg-[var(--info)]',
                 valueColor: 'text-[var(--info)]',
               },
@@ -1013,9 +1018,7 @@ export default function RecordsPage() {
                 key: 'DELIVERED',
                 label: 'Delivered',
                 value: caseSummary.delivered,
-                progressTotal,
-                filterLabel: 'Delivered',
-                sub: `${progressTotal - caseSummary.delivered} not yet delivered`,
+                sub: `${caseSummary.deliveryRate}% final completion`,
                 bar: 'bg-[var(--accent4)]',
                 valueColor: 'text-[var(--accent4)]',
                 hasCheckmark: true,
@@ -1031,7 +1034,6 @@ export default function RecordsPage() {
                     setCurrentPage(1);
                   }}
                   aria-pressed={isActive}
-                  aria-label={card.filterLabel ? `${card.label}: ${card.value} of ${card.progressTotal}. Filter current ${card.filterLabel} cases.` : undefined}
                   className={`group relative flex cursor-pointer flex-col justify-between overflow-hidden rounded-[6px] border-[2.5px] border-[var(--black)] p-3 text-left transition ${
                     isActive
                       ? 'bg-[var(--black)] text-[var(--panel)] shadow-[var(--shadow-accent)]'
@@ -1057,9 +1059,6 @@ export default function RecordsPage() {
                     }`}
                   >
                     {card.value}
-                    {card.progressTotal !== undefined && (
-                      <span className="ml-1.5 whitespace-nowrap text-base tracking-normal opacity-75">/ {card.progressTotal}</span>
-                    )}
                   </div>
                   <div
                     className={`mt-1 truncate font-['DM_Mono',monospace] text-[10px] tabular-nums ${
@@ -1131,12 +1130,6 @@ export default function RecordsPage() {
             (activeCase ? formatCaseReference(activeCase.selectionMenu || '', activeCase.clientCode || '', activeCase.caseNo || '') : `#${displayId}`);
           const displayFolder = generationReceipt?.folder || activeCase?.folder || 'Trademark Case';
           const displaySerial = generationReceipt?.serialNo || activeCase?.serialNo || '';
-          const folderHref = generatedDriveHref(generationReceipt?.folderUrl) ||
-            (activeCase?.generatedDriveFolderId
-              ? `https://drive.google.com/drive/folders/${encodeURIComponent(activeCase.generatedDriveFolderId)}`
-              : '');
-          const tm1Href = generatedDriveHref(generationReceipt?.tm1Url);
-          const tm48Href = generatedDriveHref(generationReceipt?.tm48Url);
           const canConvertPdf = activeCase ? isApprovedOrFinalizedStatus(activeCase.status) : false;
 
           return (
@@ -1182,26 +1175,40 @@ export default function RecordsPage() {
               </div>
 
               <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[var(--black)]/20 pt-3">
-                {folderHref && (
-                  <a
-                    href={folderHref}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="bx-btn bx-btn-panel px-3 py-1.5 text-xs no-underline"
-                  >
-                    <ExternalLink className="h-3.5 w-3.5" /> Drive Folder
-                  </a>
-                )}
-                {tm1Href && (
-                  <a href={tm1Href} target="_blank" rel="noopener noreferrer" className="bx-btn bx-btn-panel px-3 py-1.5 text-xs no-underline">
-                    <ExternalLink className="h-3.5 w-3.5" /> TM-1 Doc
-                  </a>
-                )}
-                {tm48Href && (
-                  <a href={tm48Href} target="_blank" rel="noopener noreferrer" className="bx-btn bx-btn-panel px-3 py-1.5 text-xs no-underline">
-                    <ExternalLink className="h-3.5 w-3.5" /> TM-48 Doc
-                  </a>
-                )}
+                {(() => {
+                  const safeFolderHref = generationReceipt?.folderUrl ? safeAssetHref(generationReceipt.folderUrl) : '';
+                  const safeTm1Href = generationReceipt?.tm1Url ? safeAssetHref(generationReceipt.tm1Url) : '';
+                  const safeTm48Href = generationReceipt?.tm48Url ? safeAssetHref(generationReceipt.tm48Url) : '';
+                  const folderHref = safeFolderHref.startsWith('https://')
+                    ? safeFolderHref
+                    : activeCase?.generatedDriveFolderId
+                    ? `https://drive.google.com/drive/folders/${encodeURIComponent(activeCase.generatedDriveFolderId)}`
+                    : '';
+                  return (
+                    <>
+                      {folderHref && (
+                        <a
+                          href={folderHref}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="bx-btn bx-btn-panel px-3 py-1.5 text-xs no-underline"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" /> Drive Folder
+                        </a>
+                      )}
+                      {safeTm1Href.startsWith('https://') && (
+                        <a href={safeTm1Href} target="_blank" rel="noopener noreferrer" className="bx-btn bx-btn-panel px-3 py-1.5 text-xs no-underline">
+                          <ExternalLink className="h-3.5 w-3.5" /> TM-1 Doc
+                        </a>
+                      )}
+                      {safeTm48Href.startsWith('https://') && (
+                        <a href={safeTm48Href} target="_blank" rel="noopener noreferrer" className="bx-btn bx-btn-panel px-3 py-1.5 text-xs no-underline">
+                          <ExternalLink className="h-3.5 w-3.5" /> TM-48 Doc
+                        </a>
+                      )}
+                    </>
+                  );
+                })()}
                 {displayId && (
                   <Link
                     href={`/doc-studio?caseId=${encodeURIComponent(String(displayId))}&doc=both`}
@@ -1474,7 +1481,7 @@ export default function RecordsPage() {
            ========================================================================= */}
         <div className="bx-card overflow-hidden mb-6">
           <div className="overflow-x-auto">
-            <table className="min-w-[760px] w-full border-collapse text-[0.78rem]">
+            <table className="min-w-[1180px] w-full border-collapse text-[0.78rem]">
               <thead>
                 <tr className="bg-[var(--black)] text-[var(--panel)] border-b-2 border-[var(--black)]">
                   {/* Col 1: Tickmark Col */}
@@ -1494,45 +1501,45 @@ export default function RecordsPage() {
                   </th>
 
                   {/* Col 2: Date (Short, sorted by recent date) */}
-                  <th className="p-3 text-left bx-label text-[0.68rem] whitespace-nowrap">
+                  <th className="p-3 text-left bx-label text-[0.68rem] whitespace-nowrap w-[96px]">
                     {columnControl('date', 'Date')}
                   </th>
 
                   {/* Col 3–5: Case Ref split into 3 independent columns */}
-                  <th className="p-3 text-center bx-label text-[0.68rem] whitespace-nowrap">
+                  <th className="p-3 text-center bx-label text-[0.68rem] whitespace-nowrap w-[68px]">
                     {columnControl('selectionMenu', 'Series')}
                   </th>
-                  <th className="p-3 text-center bx-label text-[0.68rem] whitespace-nowrap">
+                  <th className="p-3 text-center bx-label text-[0.68rem] whitespace-nowrap w-[70px]">
                     {columnControl('clientCode', 'Code')}
                   </th>
-                  <th className="p-3 text-center bx-label text-[0.68rem] whitespace-nowrap">
+                  <th className="p-3 text-center bx-label text-[0.68rem] whitespace-nowrap w-[76px]">
                     {columnControl('caseNo', 'Case No')}
                   </th>
 
                   {/* Col 6–7: Case Name */}
-                  <th className="p-2 text-center bx-label text-[0.68rem]">Image</th>
-                  <th className="p-3 text-left bx-label text-[0.68rem]">
+                  <th className="p-2 text-center bx-label text-[0.68rem] w-[68px]">Image</th>
+                  <th className="p-3 text-left bx-label text-[0.68rem] min-w-[210px]">
                     {columnControl('folder', 'Case Name')}
                   </th>
 
                   {/* Col 8: Class (1-45) Just Numbers */}
-                  <th className="p-3 text-center bx-label text-[0.68rem]">
+                  <th className="p-3 text-center bx-label text-[0.68rem] w-[64px]">
                     {columnControl('classNo', 'Class')}
                   </th>
 
                   {/* Col 9: Workflow Stage */}
-                  <th className="p-3 text-center bx-label text-[0.68rem]">
+                  <th className="p-3 text-center bx-label text-[0.68rem] min-w-[150px] whitespace-nowrap">
                     {columnControl('status', 'Workflow Status')}
                   </th>
 
                   {/* Col 10–11: Legal Stage & Applicant */}
-                  <th className="p-2 text-left bx-label text-[0.68rem]">{columnControl('filingProcess', 'Legal Case Stage')}</th>
-                  <th className="p-3 text-left bx-label text-[0.68rem]">
+                  <th className="p-2 text-left bx-label text-[0.68rem] min-w-[130px]">{columnControl('filingProcess', 'Legal Case Stage')}</th>
+                  <th className="p-3 text-left bx-label text-[0.68rem] min-w-[155px]">
                     {columnControl('appName', 'Applicant')}
                   </th>
 
                   {/* Actions */}
-                  <th className="p-3 text-center bx-label text-[0.68rem]">
+                  <th className="p-3 text-center bx-label text-[0.68rem] w-[172px] min-w-[172px]">
                     Actions
                   </th>
                 </tr>
@@ -1613,9 +1620,14 @@ export default function RecordsPage() {
                           {r.caseNo ? String(r.caseNo).padStart(3, '0') : '—'}
                         </td>
 
-                        {/* Col 5: Case Name */}
-                        <td className="p-2 text-center"><CaseLogo id={r.id} value={r.img} name={r.folder} /></td>
-                        <td className="min-w-[240px] w-[30%] p-2.5 font-bold text-[0.85rem] text-[var(--black)]">
+                        {/* Col 6: Square Image */}
+                        <td className="w-[68px] p-2 text-center align-middle">
+                          <div className="flex items-center justify-center">
+                            <CaseLogo id={r.id} value={r.img} name={r.folder} />
+                          </div>
+                        </td>
+                        {/* Col 7: Case Name */}
+                        <td className="min-w-[210px] p-2.5 font-bold text-[0.85rem] text-[var(--black)]">
                           <HighlightText text={r.folder} query={searchQuery} />
                           {r.tm && (
                             <div className="text-[0.68rem] text-[var(--muted)] font-normal font-['DM_Mono',monospace]">
@@ -1661,65 +1673,65 @@ export default function RecordsPage() {
 
                         {/* Col 8: Applicant */}
                         <td className="p-2.5 text-center"><span className="bx-badge bg-[var(--surface)] px-2 py-0.5 text-[0.68rem] text-[var(--black)]">{r.filingProcess || '—'}</span></td>
-                        <td className="p-2.5 text-[0.78rem]">
+                        <td className="p-2.5 text-[0.78rem] min-w-[155px]">
                           <div className="font-bold">
                             <HighlightText text={r.appName} query={searchQuery} />
                           </div>
                           {r.appTrade && (
-                            <div className="text-[0.68rem] text-[var(--muted)] font-['DM_Mono',monospace] truncate max-w-[160px]" title={r.appTrade}>
+                            <div className="text-[0.68rem] text-[var(--muted)] font-['DM_Mono',monospace] truncate max-w-[190px]" title={r.appTrade}>
                               {r.appTrade}
                             </div>
                           )}
                         </td>
 
                         {/* Col 12: Actions */}
-                        <td className="p-2.5 text-center whitespace-nowrap">
-                          <div className="grid grid-cols-4 items-center justify-items-center gap-1">
+                        <td className="w-[172px] min-w-[172px] p-2.5 text-center whitespace-nowrap align-middle">
+                          <div className="grid grid-cols-4 items-center justify-items-center gap-1.5">
                             <Link
                               href={`/doc-studio?caseId=${encodeURIComponent(String(r.id))}&doc=both`}
-                              className="bx-btn-icon p-1.5 bg-[var(--accent3-soft)] hover:bg-[var(--accent3)]"
+                              className="bx-btn-icon inline-flex h-8 w-8 items-center justify-center rounded-[4px] bg-[var(--accent3-soft)] hover:bg-[var(--accent3)]"
                               title="Open HTML Doc Studio (TM-1 & TM-48)"
                               aria-label={`Open HTML Doc Studio for case ${r.folder}`}
                             >
-                              <Printer className="w-3.5 h-3.5 text-[var(--black)]" />
+                              <Printer className="w-4 h-4 text-[var(--black)]" />
                             </Link>
                             <Link
                               href={`/trademark-application?retryId=${encodeURIComponent(String(r.id))}&retryFolder=${encodeURIComponent(r.folder || '')}&retryTm=${encodeURIComponent(r.tm || '')}`}
-                              className="bx-btn-icon p-1.5 bg-[var(--panel)] hover:bg-[var(--accent4-soft)]"
+                              className="bx-btn-icon inline-flex h-8 w-8 items-center justify-center rounded-[4px] bg-[var(--panel)] hover:bg-[var(--accent4-soft)]"
                               title="Retry document generation for this existing case"
                               aria-label={`Retry documents for case ${r.folder}`}
                             >
-                              <RefreshCw className="w-3.5 h-3.5 text-[var(--accent2)]" />
+                              <RefreshCw className="w-4 h-4 text-[var(--accent2)]" />
                             </Link>
                             {/* Workflow Stage Advancers */}
                             <button
                               type="button"
                               disabled={!['PENDING', 'IN REVIEW', 'IN_REVIEW', 'PENDING / IN REVIEW', 'PENDING IN REVIEW', 'PENDING_IN_REVIEW'].includes(String(r.status || '').toUpperCase())}
                               onClick={() => handleOpenStageTransition(r, 'APPROVED_OR_REJECTED')}
-                              className="bx-btn-icon p-1.5 bg-[var(--panel)] hover:bg-[var(--accent3-soft)]"
+                              className="bx-btn-icon inline-flex h-8 w-8 items-center justify-center rounded-[4px] bg-[var(--panel)] hover:bg-[var(--accent3-soft)]"
                               title="Advance: Approve or Reject"
                             >
-                              <Check className="w-3.5 h-3.5 text-[var(--accent2)]" />
+                              <Check className="w-4 h-4 text-[var(--accent2)]" />
                             </button>
 
                             <button
                               type="button"
                               disabled={String(r.status || '').toUpperCase() !== 'APPROVED'}
                               onClick={() => handleOpenStageTransition(r, 'DISPATCHED')}
-                              className="bx-btn-icon p-1.5 bg-[var(--panel)] hover:bg-[var(--info-soft)]"
+                              className="bx-btn-icon inline-flex h-8 w-8 items-center justify-center rounded-[4px] bg-[var(--panel)] hover:bg-[var(--info-soft)]"
                               title="Advance: Mark Dispatched"
                             >
-                              <Truck className="w-3.5 h-3.5 text-[var(--info)]" />
+                              <Truck className="w-4 h-4 text-[var(--info)]" />
                             </button>
 
                             <button
                               type="button"
                               disabled={String(r.status || '').toUpperCase() !== 'DISPATCHED'}
                               onClick={() => handleOpenStageTransition(r, 'DELIVERED')}
-                              className="bx-btn-icon p-1.5 bg-[var(--panel)] hover:bg-[var(--accent4-soft)]"
+                              className="bx-btn-icon inline-flex h-8 w-8 items-center justify-center rounded-[4px] bg-[var(--panel)] hover:bg-[var(--accent4-soft)]"
                               title="Advance: Mark Delivered"
                             >
-                              <PackageCheck className="w-3.5 h-3.5 text-[var(--accent4)]" />
+                              <PackageCheck className="w-4 h-4 text-[var(--accent4)]" />
                             </button>
 
                             {isApprovedOrFinalizedStatus(r.status) && (
@@ -1727,11 +1739,11 @@ export default function RecordsPage() {
                                 type="button"
                                 disabled={pdfExportingId === r.id}
                                 onClick={() => void handleConvertToPdf(r)}
-                                className="bx-btn-icon p-1.5 bg-[var(--accent4-soft)] hover:bg-white"
+                                className="bx-btn-icon inline-flex h-8 w-8 items-center justify-center rounded-[4px] bg-[var(--accent4-soft)] hover:bg-white"
                                 title="Convert finalized/approved case to PDF"
                                 aria-label={`Convert case ${r.folder} to PDF`}
                               >
-                                <FileDown className="w-3.5 h-3.5 text-[var(--accent4)]" />
+                                <FileDown className="w-4 h-4 text-[var(--accent4)]" />
                               </button>
                             )}
 
@@ -1739,20 +1751,20 @@ export default function RecordsPage() {
                             <button
                               type="button"
                               onClick={() => handleOpenEditRecord(r)}
-                              className="bx-btn-icon p-1.5 bg-[var(--panel)] hover:bg-[var(--surface)]"
+                              className="bx-btn-icon inline-flex h-8 w-8 items-center justify-center rounded-[4px] bg-[var(--panel)] hover:bg-[var(--surface)]"
                               title="Edit Case Details"
                             >
-                              <Pencil className="w-3.5 h-3.5 text-[var(--black)]" />
+                              <Pencil className="w-4 h-4 text-[var(--black)]" />
                             </button>
 
                             {/* Delete Case */}
                             <button
                               type="button"
                               onClick={() => handleDeleteRecord(r.id, r.folder)}
-                              className="bx-btn-icon p-1.5 bg-[var(--panel)] hover:bg-[var(--danger-soft)]"
+                              className="bx-btn-icon inline-flex h-8 w-8 items-center justify-center rounded-[4px] bg-[var(--panel)] hover:bg-[var(--danger-soft)]"
                               title="Delete Case"
                             >
-                              <Trash2 className="w-3.5 h-3.5 text-[var(--danger)]" />
+                              <Trash2 className="w-4 h-4 text-[var(--danger)]" />
                             </button>
                           </div>
                         </td>
