@@ -43,3 +43,8 @@
 
 - Validated generated Drive and Google Docs result links before rendering them; added regression tests for approved links and invalid destinations. GitHub CodeQL alert #1 still requires a rescan against the changed branch.
 - Rebuilt the lockfile with cross-spawn 7.1.1 and without glob. Updated the ESLint toolchain and removed the optional Vercel CLI from application development dependencies; use a separate maintained CLI for manual operations.
+
+## 2026-12-19: Client account and legal applicant selection
+
+- Added separate searchable client and applicant choices. Legal applicant reuse reads only prior cases explicitly linked to the selected client ID, and copies the selected snapshot into the new case; no legacy case backfill, schema migration, or Drive write.
+- Local checks: npm test (153/153), npm run lint, TypeScript, and Apps Script merge-contract check. Protected preview and live Drive generation require separate verification.
