@@ -60,3 +60,16 @@
 - PASS: `npx tsc --noEmit` (exit 0).
 - PASS: `compile_applet` (Next.js production build succeeded).
 - PASS: `lint_applet` (0 errors, 3 non-blocking warnings in `TmDocStudio.tsx`).
+
+## 2026-12-22 — End-to-End Audit & Multi-Identity Client Check
+
+- Verified all page routes, `/api/*` handlers, 20 `requestDatabase` operations, `/assets/*` files, and auth gates (`/login` HTTP 200; protected routes HTTP 307; protected APIs HTTP 401).
+- Verified client prefix (`A`, `N`, `X` and custom), 3-digit client code, independent `SERIES-CLIENTCODE-CASENO` case numbering, multi-identity `create_client_identity` + `resolveCaseClient` disambiguation, and Google Drive Folder Picker (`mode="select"`, `validateOnly: true`) on Create Client (`/clients`).
+- Fixed 4 snapshot-merge duplicates: duplicate `<LegacyAppsScriptGenerator />` in `app/settings/page.tsx`, duplicate `@BrandexPK` anchor in `app/components/Footer.tsx`, and duplicate Stage 1 sections in `CHANGELOG.md` and `audit/0008-consolidated-2026-11-24-audit-and-fixes.md`.
+- Fixed acknowledgment-proof `data:` URL truncation inside `trademark_records.notes` (`lib/doc-studio/stage1-model.ts`, `app/components/TmDocStudio.tsx`, regression test in `tests/stage1-model.test.mjs`), surfaced reply-link save errors, and synced `year` state after `persistStage1Meta`.
+- Noted: Create Case submit opens `?doc=packet` (3-page Office Packet), while Records and legacy-error modal fallback links open `?doc=both` (2-page Client Review). Live authenticated Supabase writes, live Drive Picker OAuth popups, and live Apps Script generation require credentials/OAuth session and were not exercised against production.
+- PASS: `npm test` (157/157).
+- PASS: `node scripts/sync-merge-contract.mjs --check` (exit 0).
+- PASS: `npx tsc --noEmit` (exit 0).
+- PASS: `compile_applet` (build succeeded).
+- PASS: `lint_applet` (0 errors, 3 non-blocking warnings in `TmDocStudio.tsx`).

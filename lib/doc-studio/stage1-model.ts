@@ -556,20 +556,25 @@ export function sanitizeStage1Meta(meta: Stage1CaseMeta): Stage1CaseMeta {
     };
   }
   if (Array.isArray(meta.acknowledgmentProofs)) {
-    out.acknowledgmentProofs = meta.acknowledgmentProofs.slice(0, 20).map(p => ({
-      ...(Number.isSafeInteger(p.documentId) ? { documentId: p.documentId } : {}),
-      fileName: String(p.fileName || 'proof').slice(0, 240),
-      fileType: String(p.fileType || '').slice(0, 100),
-      fileUrl: String(p.fileUrl || '').slice(0, 2000),
-      label: p.label ? String(p.label).slice(0, 160) : undefined,
-      metadataNote: p.metadataNote ? String(p.metadataNote).slice(0, 500) : undefined,
-      uploadedAt: String(p.uploadedAt || new Date().toISOString()).slice(0, 40),
-      tmNumberProposed: p.tmNumberProposed ? String(p.tmNumberProposed).trim().toUpperCase().slice(0, 40) : undefined,
-      tmNumberConfirmed: p.tmNumberConfirmed === true,
-      confirmedAt: p.confirmedAt ? String(p.confirmedAt).slice(0, 40) : undefined,
-      storageMode: p.storageMode === 'drive' ? 'drive' : 'case_document_storage',
-      blockerNote: p.blockerNote ? String(p.blockerNote).slice(0, 400) : undefined,
-    }));
+    out.acknowledgmentProofs = meta.acknowledgmentProofs.slice(0, 20).map(p => {
+      const rawUrl = String(p.fileUrl || '').trim();
+      // Never embed/truncate binary data: URLs inside notes; resolve intact files from trademark_documents via documentId.
+      const safeMetadataUrl = rawUrl.startsWith('data:') ? '' : rawUrl.slice(0, 2000);
+      return {
+        ...(Number.isSafeInteger(p.documentId) ? { documentId: p.documentId } : {}),
+        fileName: String(p.fileName || 'proof').slice(0, 240),
+        fileType: String(p.fileType || '').slice(0, 100),
+        fileUrl: safeMetadataUrl,
+        label: p.label ? String(p.label).slice(0, 160) : undefined,
+        metadataNote: p.metadataNote ? String(p.metadataNote).slice(0, 500) : undefined,
+        uploadedAt: String(p.uploadedAt || new Date().toISOString()).slice(0, 40),
+        tmNumberProposed: p.tmNumberProposed ? String(p.tmNumberProposed).trim().toUpperCase().slice(0, 40) : undefined,
+        tmNumberConfirmed: p.tmNumberConfirmed === true,
+        confirmedAt: p.confirmedAt ? String(p.confirmedAt).slice(0, 40) : undefined,
+        storageMode: p.storageMode === 'drive' ? 'drive' : 'case_document_storage',
+        blockerNote: p.blockerNote ? String(p.blockerNote).slice(0, 400) : undefined,
+      };
+    });
   }
   if (typeof meta.packetPreparedAt === 'string' && meta.packetPreparedAt.trim()) {
     out.packetPreparedAt = meta.packetPreparedAt.trim().slice(0, 40);

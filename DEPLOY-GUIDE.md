@@ -9,8 +9,6 @@ This guide describes the guarded release sequence. It is not authorization to ch
 - Google Apps Script (`Code.gs`) is deployed separately and writes generated documents to Google Drive. GitHub/Vercel deployments do not update Apps Script.
 - Preview must have separately reviewed test Supabase and Apps Script targets. Do not assume Preview is isolated from production based on its URL or Ready status.
 
-For manual Vercel CLI work, use a separately installed, maintained Vercel CLI. It is not an application dependency, and the hosted Git integration and CI do not require it in this repository's lockfile.
-
 ## Verified environment baseline — 2026-11-28
 
 - GitHub `main` is PR #9 merge `6ec9f6b`; the Production Vercel deployment is still that revision at `https://brandex-workflow-irkyvboie-projectsb.vercel.app`.

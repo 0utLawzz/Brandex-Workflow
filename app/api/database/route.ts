@@ -1,5 +1,3 @@
-import { buildApplicantChoices } from '@/lib/client-applicants';
-import { readAllRows } from '@/lib/read-all-rows';
 import { hasSameOrigin } from '@/lib/request-origin';
 import { getSupabaseClient, getSupabaseCredentials } from '@/lib/supabase';
 import { mapRowToRecord, supabaseDB } from '@/lib/supabase-db';
@@ -131,28 +129,6 @@ async function handlePost(request: Request) {
         if (!Number.isSafeInteger(Number(body.id)) || !body.updates || typeof body.updates !== 'object' || Array.isArray(body.updates)) return invalidPayload('A valid series ID and updates are required.');
         result = await supabaseDB.updateSeries(Number(body.id), body.updates);
         break;
-      case 'getClientApplicants':
-      case 'getClientApplicant': {
-        const { clientId, recordId } = body;
-        if (!Number.isSafeInteger(clientId) || clientId < 1) return invalidPayload('Choose a valid saved client.');
-        const client = getSupabaseClient();
-        const columns = 'id,applicant_name,app_type,father_name,cnic,trading_as,address,selection_menu,client_code,case_no' as const;
-        if (body.operation === 'getClientApplicant') {
-          if (!Number.isSafeInteger(recordId) || recordId < 1) return invalidPayload('Choose a valid applicant source case.');
-          const { data, error } = await client.from('trademark_records').select(columns).eq('client_id', clientId).eq('id', recordId).maybeSingle();
-          if (error) throw new Error('Could not load this applicant.');
-          if (!data?.applicant_name?.trim()) return invalidPayload('Applicant is no longer available for the selected client.', 404);
-          result = data;
-          break;
-        }
-        const rows = await readAllRows(before => {
-          let query = client.from('trademark_records').select(columns, { count: 'exact' }).eq('client_id', clientId).order('id', { ascending: false }).limit(200);
-          if (before !== null) query = query.lt('id', before);
-          return query;
-        });
-        result = buildApplicantChoices(rows);
-        break;
-      }
       case 'getClients':
         result = await supabaseDB.getClients();
         break;

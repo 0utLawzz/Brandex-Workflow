@@ -280,6 +280,22 @@ export default function TmDocStudio() {
         }
       }
 
+      // Hydrate intact acknowledgment proof URLs from trademark_documents (data: URIs are not stored in notes).
+      if (Array.isArray(mapped.acknowledgmentProofs) && mapped.acknowledgmentProofs.length > 0) {
+        try {
+          const docs = await supabaseDB.getDocumentReferences(sourceRecord.id);
+          const byId = new Map(docs.map(d => [d.id, d]));
+          const byName = new Map(docs.map(d => [d.file_name, d]));
+          mapped.acknowledgmentProofs = mapped.acknowledgmentProofs.map(proof => {
+            if (proof.fileUrl && !proof.fileUrl.startsWith('data:')) return proof;
+            const match = (proof.documentId ? byId.get(proof.documentId) : undefined) || byName.get(proof.fileName);
+            return match?.file_url ? { ...proof, documentId: match.id, fileUrl: match.file_url } : proof;
+          });
+        } catch {
+          // Non-blocking proof URL hydration
+        }
+      }
+
       // Load private applicant signature strictly for THIS (caseId, revision); never reuse from another case
       const savedSig = loadCaseSignature(sourceRecord.id, mapped.revision || 1);
       mapped.applicantSignatureDataUrl = savedSig?.dataUrl || '';
@@ -590,9 +606,14 @@ export default function TmDocStudio() {
       );
       if (!saved) throw new Error('Case update was not confirmed saved.');
       currentRecordRef.current = saved;
+      // Preserve live hydrated file URLs (including data: URLs stored in trademark_documents) in active UI state.
+      const liveProofs = Array.isArray(nextMeta.acknowledgmentProofs)
+        ? nextMeta.acknowledgmentProofs
+        : undefined;
       setDocData(prev => ({
         ...prev,
         tm: saved.tm || prev.tm,
+        year: extraRecordUpdates.year !== undefined ? (saved.year || '') : prev.year,
         usageMode: sanitized.usageMode ?? prev.usageMode,
         usedSinceDate: sanitized.usedSinceDate ?? prev.usedSinceDate,
         partners: sanitized.partners ?? prev.partners,
@@ -600,7 +621,7 @@ export default function TmDocStudio() {
         companySignatoryCapacity: sanitized.companySignatoryCapacity ?? prev.companySignatoryCapacity,
         examinationNotice: sanitized.examinationNotice ?? prev.examinationNotice,
         examinationReply: sanitized.examinationReply ?? prev.examinationReply,
-        acknowledgmentProofs: sanitized.acknowledgmentProofs ?? prev.acknowledgmentProofs,
+        acknowledgmentProofs: liveProofs ?? prev.acknowledgmentProofs,
         packetPreparedAt: sanitized.packetPreparedAt ?? prev.packetPreparedAt,
         revision: sanitized.revision ?? prev.revision,
         workflowStatus: saved.status || prev.workflowStatus,
@@ -655,6 +676,7 @@ export default function TmDocStudio() {
       ...buildStage1MetaFromDocData(docData),
       examinationReply: reply,
     };
+    let linkWarning = '';
     if (docData.recordId && reply.documentUrl?.trim() && safeAssetHref(reply.documentUrl.trim())) {
       try {
         await supabaseDB.saveDocumentReferences([
@@ -665,12 +687,12 @@ export default function TmDocStudio() {
             file_url: reply.documentUrl.trim(),
           },
         ]);
-      } catch {
-        // Metadata link still proceeds with warning
+      } catch (err) {
+        linkWarning = ` (Document reference table could not save the URL: ${err instanceof Error ? err.message : 'storage error'}.)`;
       }
     }
     const ok = await persistStage1Meta(nextMeta, 'Examination reply prepared/linked under saved case (clause automation deferred)');
-    if (ok) setNotice(`Prepared examination reply linked to Case #${docData.recordId}. Clause-template automation is deferred.`);
+    if (ok) setNotice(`Prepared examination reply linked to Case #${docData.recordId}. Clause-template automation is deferred.${linkWarning}`);
   };
 
   const handleUploadAcknowledgmentProof = async (

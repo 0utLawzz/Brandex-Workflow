@@ -39,10 +39,6 @@ The PostgreSQL 17 migration and rollback-fixture check uses a disposable databas
 - `tests/` and `scripts/`: unit/integration fixtures and PostgreSQL 17 verification
 - `audit/`: durable decisions and the consolidated audit/task log
 
-## Local TM-11 / TM-57 approval packets
-
-Use the [A4 approval packet generator](scripts/tm-approval/README.md) to preview existing cases from verified IPO Review prints. It does not create a case, file with IPO, or connect to Drive.
-
 ## Operational safeguards
 
 Never test against production or apply a production migration, merge, or deploy without explicit confirmation. Preview must use its separately reviewed test database and Apps Script project. A green build or Ready deployment alone does not verify authentication, database behavior, Picker permissions, or Drive output. See [DEPLOY-GUIDE.md](DEPLOY-GUIDE.md), [SECURITY.md](SECURITY.md), and the single authoritative [AGENTS.md](AGENTS.md).

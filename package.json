@@ -28,20 +28,22 @@
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.6.0",
-    "@eslint/eslintrc": "3.3.5",
     "@types/node": "^22.13.5",
     "@types/papaparse": "^5.3.15",
     "@types/pg": "8.15.6",
     "@types/react": "^19.0.10",
     "@types/react-dom": "^19.0.4",
-    "eslint": "9.39.5",
+    "eslint": "^8.57.1",
     "eslint-config-next": "^15.2.0",
     "pg": "8.23.1",
     "supabase": "^3.5.0",
-    "typescript": "^5.7.3"
+    "typescript": "^5.7.3",
+    "vercel": "^68.6.0"
   },
   "overrides": {
     "postcss": "$postcss",
+    "@typescript-eslint/eslint-plugin": "6.15.0",
+    "@typescript-eslint/parser": "6.15.0",
     "cross-spawn": "7.1.1"
   }
 }

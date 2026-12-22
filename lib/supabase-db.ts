@@ -1,4 +1,3 @@
-import type { ApplicantChoice, ApplicantSnapshot } from './client-applicants';
 import { formatSupabaseConnectionError, getSupabaseClient, getSupabaseCredentials } from './supabase';
 import { standaloneDB, RecordItem, ClientProfile, HistoryLog, DocumentAttachment } from './standalone-db';
 import { CASE_SELECT_WITH_PROOF, mapDispatchProofFromRow, decodeCaseNotesAndNoImage, decodeStage1MetaFromNotes, encodeCaseNotesAndNoImage, mapCaseFieldsFromRow, mapCaseFieldsToRow } from './case-fields';
@@ -995,14 +994,6 @@ class SupabaseDBService {
   // -------------------------------------------------------------
   // CLIENTS
   // -------------------------------------------------------------
-  public async getClientApplicants(clientId: number) {
-    return requestDatabase<ApplicantChoice[]>('getClientApplicants', { clientId });
-  }
-
-  public async getClientApplicant(clientId: number, recordId: number) {
-    return requestDatabase<ApplicantSnapshot>('getClientApplicant', { clientId, recordId });
-  }
-
   public async getClients(): Promise<{ clients: ClientProfile[]; source: 'supabase' | 'local'; error?: string }> {
     if (typeof window !== 'undefined') return requestDatabase('getClients');
     const { isConfigured } = getSupabaseCredentials();

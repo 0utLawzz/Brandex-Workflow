@@ -726,4 +726,3 @@ The Preview Apps Script is now Version 4 with redacted `doPost` logging. The App
   - Direct Drive writing for acknowledgment proofs from Doc Studio preview (files currently save to private `trademark_documents` storage with exact blocker note).
   - Unified multi-stage CMS rewrite, payments/client-ledger integration, autosave, and client portal.
   - Hosted browser/print visual verification on A4/Legal printers and authenticated Supabase acceptance.
-

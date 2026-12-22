@@ -299,4 +299,31 @@ test('typography clamping, clip warnings, stage status separation, and stage1Met
   const legacy = decodeCaseNotesAndNoImage('Legacy plain note only');
   assert.equal(legacy.notes, 'Legacy plain note only');
   assert.deepEqual(decodeStage1MetaFromNotes('Legacy plain note only'), {});
+
+  // Inline data: URLs in acknowledgmentProofs must never be truncated inside notes (hydrate from trademark_documents by documentId)
+  const hugeDataUrl = `data:application/pdf;base64,${'A'.repeat(4000)}`;
+  const proofEncoded = encodeCaseNotesAndNoImage('Case note', 'MARK', {
+    acknowledgmentProofs: [
+      {
+        documentId: 91,
+        fileName: 'ipo-ack.pdf',
+        fileType: 'application/pdf',
+        fileUrl: hugeDataUrl,
+        uploadedAt: '2026-12-22T00:00:00.000Z',
+        tmNumberConfirmed: false,
+      },
+      {
+        documentId: 92,
+        fileName: 'drive-ack.pdf',
+        fileType: 'application/pdf',
+        fileUrl: 'https://drive.google.com/file/d/abc123/view',
+        uploadedAt: '2026-12-22T00:00:00.000Z',
+        tmNumberConfirmed: false,
+      },
+    ],
+  });
+  const proofDecoded = decodeStage1MetaFromNotes(proofEncoded);
+  assert.equal(proofDecoded.acknowledgmentProofs?.[0]?.fileUrl, '');
+  assert.equal(proofDecoded.acknowledgmentProofs?.[0]?.documentId, 91);
+  assert.equal(proofDecoded.acknowledgmentProofs?.[1]?.fileUrl, 'https://drive.google.com/file/d/abc123/view');
 });

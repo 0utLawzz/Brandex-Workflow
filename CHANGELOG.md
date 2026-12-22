@@ -19,6 +19,9 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - Correct the browser data reset action so it clearly clears local records, clients, history, and documents.
 - Map the Sheet date and image fields from their actual columns in the Apps Script Records feed.
 - Make release notes resolve from the matching changelog version instead of reusing a stale release note.
+- Remove duplicate `<LegacyAppsScriptGenerator />` render in Settings, duplicate `@BrandexPK` link in Footer, and duplicate Stage 1 sections in `CHANGELOG.md` and ADR 0008 introduced by snapshot merge.
+- Strip inline `data:` URLs when encoding `stage1Meta` into `trademark_records.notes` so uploaded acknowledgment proofs are no longer truncated at 2,000 characters; hydrate real proof URLs from `trademark_documents` on case load and preserve live URLs in React state.
+- Surface examination reply `documentReferences` link errors in Doc Studio instead of swallowing them, and sync `year` state when updated via `persistStage1Meta`.
 
 ### Maintenance
 - Ignore and remove tracked Next.js development output and remove duplicate/invalid unused assets.
