@@ -83,3 +83,9 @@
 - PASS: clean `npm ci`, `npm test` (164/164, including disposable database fixtures), `npx tsc --noEmit`, `npm run lint` (0 errors, 3 existing warnings), `npm run build`, merge-contract check, Apps Script syntax, `npm audit --omit=dev` (0 vulnerabilities), local TM approval PDF tests (7/7).
 - PASS: `node tests/workflow-app-smoke.mjs` against the built app and isolated synthetic HTTP fixture: login, closed unauthenticated routes, scoped applicant list and detail, cross-client case rejection, another identity's exact results.
 - PENDING: GitHub CI's native PostgreSQL 17 job, signed-in browser with actual authorized test database, live Drive OAuth and hosted acceptance. No production record, migration, Drive or IPO writes.
+
+## 2026-12-23 — Google Picker referrer diagnosis
+
+- Live production `d486ee5`: sign-in, A-010 duplicate-code identity switch, shared next case sequence, A-006 previous applicant autofill and 27 saved client profiles verified without saving live changes.
+- Existing Google Cloud browser key restricted to Drive/Picker APIs; saved the exact production origin (and path wildcard) plus Google's documented Picker iframe referrer. The developer key error persisted after propagation; the app's global `same-origin` referrer rule strips cross-origin referrers. Narrow candidate remediation: send scheme/host/port only on the pages that actually instantiate Picker (Clients and Records); preserve existing same-origin rule elsewhere, all authentication, private caching and no-sniff.
+- PASS locally: 164/164 tests, lint (three existing warnings), production build, contract check, built-app synthetic HTTP tests of route-specific referrer headers and auth/client isolation. Live Google Picker acceptance still pending.

@@ -24,7 +24,8 @@ try{
  let resp=await fetch(origin+'/trademark-application',{redirect:'manual'});assert.equal(resp.status,307);
  resp=await fetch(origin+'/api/database',{method:'POST',headers:{'content-type':'application/json',origin},body:JSON.stringify({operation:'getClientApplicants',clientId:11})});assert.equal(resp.status,401);
  resp=await fetch(origin+'/api/auth/login',{method:'POST',headers:{'content-type':'application/json',origin},body:JSON.stringify({username:'qa-fixture-user',password:'qa-local-synthetic-only'})});assert.equal(resp.status,200);const cookie=resp.headers.get('set-cookie').split(';')[0];
- resp=await fetch(origin+'/trademark-application',{headers:{cookie}});assert.equal(resp.status,200);
+ resp=await fetch(origin+'/trademark-application',{headers:{cookie}});assert.equal(resp.status,200);assert.equal(resp.headers.get('referrer-policy'),'same-origin');
+ for(const path of ['/clients','/records','/']){resp=await fetch(origin+path,{headers:{cookie}});assert.equal(resp.status,200);assert.equal(resp.headers.get('referrer-policy'),'strict-origin');}
  async function api(body){const response=await fetch(origin+'/api/database',{method:'POST',headers:{cookie,origin,'content-type':'application/json'},body:JSON.stringify(body)});return {status:response.status,body:await response.json()}}
  let result=await api({operation:'getClientApplicants',clientId:11});assert.equal(result.status,200,JSON.stringify(result.body));assert.deepEqual(result.body.result.map(x=>x.id),[102,101]);assert.equal(Object.hasOwn(result.body.result[0],'cnic'),false);
  result=await api({operation:'getClientApplicant',clientId:11,recordId:102});assert.equal(result.status,200,JSON.stringify(result.body));assert.equal(result.body.result.applicant_name,'SYNTHETIC SECOND');
