@@ -14,11 +14,14 @@ function constantTimeEqual(left: string, right: string) {
     return difference === 0;
 }
 
-function authenticatedResponse() {
+function authenticatedResponse(pathname: string) {
     const response = NextResponse.next();
     response.headers.set('Cache-Control', 'private, no-store, max-age=0');
     response.headers.set('X-Content-Type-Options', 'nosniff');
-    response.headers.set('Referrer-Policy', 'same-origin');
+    // Google Picker uses a cross-origin docs.google.com iframe. Send only the
+    // app origin (never client/case paths or query strings) on the two picker pages.
+    const pickerPage = pathname === '/clients' || pathname === '/records' || pathname === '/';
+    response.headers.set('Referrer-Policy', pickerPage ? 'strict-origin' : 'same-origin');
     return response;
 }
 
@@ -34,7 +37,7 @@ export async function middleware(request: NextRequest) {
     const password = process.env.APP_ACCESS_PASSWORD;
 
     if (!username || !password) {
-        if (allowUnauthenticatedLocalDemo(process.env)) return authenticatedResponse();
+        if (allowUnauthenticatedLocalDemo(process.env)) return authenticatedResponse(pathname);
         return new NextResponse('Application access is not configured.', {
             status: 503,
             headers: { 'Cache-Control': 'no-store' },
@@ -43,7 +46,7 @@ export async function middleware(request: NextRequest) {
 
     const sessionCookie = request.cookies.get('brandex_auth')?.value;
     if (await verifyAuthSession(sessionCookie, username, password)) {
-        return authenticatedResponse();
+        return authenticatedResponse(pathname);
     }
 
     // Check HTTP Basic Auth header
@@ -65,7 +68,7 @@ export async function middleware(request: NextRequest) {
             const providedPassword = separator < 0 ? '' : credentials.slice(separator + 1);
 
             if (constantTimeEqual(providedUsername, username) && constantTimeEqual(providedPassword, password)) {
-                return authenticatedResponse();
+                return authenticatedResponse(pathname);
             }
         } catch {
             // Treat malformed Basic credentials as unauthorized.
