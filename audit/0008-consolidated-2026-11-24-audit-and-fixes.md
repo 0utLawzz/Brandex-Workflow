@@ -726,3 +726,9 @@ The Preview Apps Script is now Version 4 with redacted `doPost` logging. The App
   - Direct Drive writing for acknowledgment proofs from Doc Studio preview (files currently save to private `trademark_documents` storage with exact blocker note).
   - Unified multi-stage CMS rewrite, payments/client-ledger integration, autosave, and client portal.
   - Hosted browser/print visual verification on A4/Legal printers and authenticated Supabase acceptance.
+## 2026-12-23 — Snapshot reconciliation
+
+- **PASS (local):** The actual pushed commit `ee627864` had a clean-install lock mismatch and had removed previously approved client/applicant reuse and local approval-packet code. Repair preserves the newer Stage 1 behavior, restores the lost feature paths and tests, and keeps client prefix, client code, legal applicant and case sequence separate.
+- **PASS (local):** Clean dependency install, 164 application/disposable database tests, seven local PDF tests, lint (three existing warnings), typecheck, Next.js build, Apps Script syntax and merge contract, zero runtime advisory findings.
+- **PASS (isolated built-app HTTP):** Login, authentication gates, exact-client applicant list/detail and mismatched client/case rejection using a synthetic database response fixture; exact same-case proof readback tested.
+- **PENDING:** Native PostgreSQL 17 CI, hosted signed-in browser and real Drive picker OAuth are not asserted. Production data, folders, submission status and schema remain untouched.

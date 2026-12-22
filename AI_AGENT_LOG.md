@@ -73,3 +73,13 @@
 - PASS: `npx tsc --noEmit` (exit 0).
 - PASS: `compile_applet` (build succeeded).
 - PASS: `lint_applet` (0 errors, 3 non-blocking warnings in `TmDocStudio.tsx`).
+
+## 2026-12-23 — Reconcile pushed Workflow snapshot
+
+- Reconciled against the actual GitHub main commit `ee627864`, preserving its Stage 1 Doc Studio, duplicate cleanup, proof sanitization, warning and year changes.
+- Restored the previously approved separate client/previous-applicant selection, exact-client lookup, safe generated Drive receipt links, TM-11/TM-57 local approval packet generator and their tests. Client identity is explicit, search covers all profiles, selection clears stale legal data, and a returning case keeps its identity. Previous applicant copy does not reuse unrelated proof, usage, signature or partner details.
+- Restored the known compatible package manifest, lockfile and ESLint configuration from `10a9306`. No production dependency audit findings.
+- Hardened proof hydration/readback against same-name files and cross-case references; no database migration needed.
+- PASS: clean `npm ci`, `npm test` (164/164, including disposable database fixtures), `npx tsc --noEmit`, `npm run lint` (0 errors, 3 existing warnings), `npm run build`, merge-contract check, Apps Script syntax, `npm audit --omit=dev` (0 vulnerabilities), local TM approval PDF tests (7/7).
+- PASS: `node tests/workflow-app-smoke.mjs` against the built app and isolated synthetic HTTP fixture: login, closed unauthenticated routes, scoped applicant list and detail, cross-client case rejection, another identity's exact results.
+- PENDING: GitHub CI's native PostgreSQL 17 job, signed-in browser with actual authorized test database, live Drive OAuth and hosted acceptance. No production record, migration, Drive or IPO writes.

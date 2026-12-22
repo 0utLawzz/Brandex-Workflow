@@ -12,6 +12,7 @@ import { supabaseDB } from '@/lib/supabase-db';
 import { formatCaseReference } from '@/lib/case-reference';
 import { caseLogoSource, safeAssetHref } from '@/lib/asset-url';
 import { isDisplayableCase } from '@/lib/record-visibility';
+import { hydrateAcknowledgmentProofs, findUploadedProof } from '@/lib/doc-studio/acknowledgment-proof';
 import {
   buildPreExportWarnings,
   clampTypographyOffsets,
@@ -284,13 +285,7 @@ export default function TmDocStudio() {
       if (Array.isArray(mapped.acknowledgmentProofs) && mapped.acknowledgmentProofs.length > 0) {
         try {
           const docs = await supabaseDB.getDocumentReferences(sourceRecord.id);
-          const byId = new Map(docs.map(d => [d.id, d]));
-          const byName = new Map(docs.map(d => [d.file_name, d]));
-          mapped.acknowledgmentProofs = mapped.acknowledgmentProofs.map(proof => {
-            if (proof.fileUrl && !proof.fileUrl.startsWith('data:')) return proof;
-            const match = (proof.documentId ? byId.get(proof.documentId) : undefined) || byName.get(proof.fileName);
-            return match?.file_url ? { ...proof, documentId: match.id, fileUrl: match.file_url } : proof;
-          });
+          mapped.acknowledgmentProofs = hydrateAcknowledgmentProofs(sourceRecord.id, mapped.acknowledgmentProofs, docs);
         } catch {
           // Non-blocking proof URL hydration
         }
@@ -717,7 +712,7 @@ export default function TmDocStudio() {
       ]);
       // Confirm saved row directly from case document storage before marking metadata
       const docs = await supabaseDB.getDocumentReferences(docData.recordId);
-      const matched = docs.find(d => d.file_url === dataUrl || d.file_name === file.name);
+      const matched = findUploadedProof(docData.recordId, dataUrl, docs);
       if (!matched) {
         return { ok: false, error: 'Storage did not confirm the uploaded file. Nothing was marked as saved.' };
       }

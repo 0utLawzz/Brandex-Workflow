@@ -11,6 +11,7 @@ import DashboardPortfolioCharts from '@/app/components/DashboardPortfolioCharts'
 import { AnimatedCheckmark, WorkflowStageProgress, type CheckmarkTone } from '@/app/components/AnimatedCheckmark';
 import CaseLogo from '@/app/components/CaseLogo';
 import { caseLogoSource, safeAssetHref } from '@/lib/asset-url';
+import { generatedDriveHref } from '@/lib/drive-assets';
 import { validProofFile, DISPATCH_PROOF_TYPES, DELIVERY_RECEIPT_TYPES } from '@/lib/proof-policy';
 import { RecordItem, ClientProfile, DocumentAttachment, HistoryLog } from '@/lib/standalone-db';
 import { supabaseDB } from '@/lib/supabase-db';
@@ -1176,9 +1177,9 @@ export default function RecordsPage() {
 
               <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[var(--black)]/20 pt-3">
                 {(() => {
-                  const safeFolderHref = generationReceipt?.folderUrl ? safeAssetHref(generationReceipt.folderUrl) : '';
-                  const safeTm1Href = generationReceipt?.tm1Url ? safeAssetHref(generationReceipt.tm1Url) : '';
-                  const safeTm48Href = generationReceipt?.tm48Url ? safeAssetHref(generationReceipt.tm48Url) : '';
+                  const safeFolderHref = generatedDriveHref(generationReceipt?.folderUrl);
+                  const safeTm1Href = generatedDriveHref(generationReceipt?.tm1Url);
+                  const safeTm48Href = generatedDriveHref(generationReceipt?.tm48Url);
                   const folderHref = safeFolderHref.startsWith('https://')
                     ? safeFolderHref
                     : activeCase?.generatedDriveFolderId
