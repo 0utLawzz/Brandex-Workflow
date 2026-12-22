@@ -11,7 +11,8 @@ import Footer from '@/app/components/Footer';
 import { CLASS_DATA, CONSULTANT_DATA, LAW_FIRM_DEFAULT, CATEGORIES, WORKFLOW_STATUSES } from '@/lib/data';
 import { supabaseDB, type CaseSeries } from '@/lib/supabase-db';
 import { buildGenerationRetryDraft, buildGenerationRetryUpdates, parseGenerationRetryId } from '@/lib/generation-retry';
-import type { RecordItem } from '@/lib/standalone-db';
+import type { ClientProfile, RecordItem } from '@/lib/standalone-db';
+import { matchesApplicantSearch, matchesClientSearch, type ApplicantChoice } from '@/lib/client-applicants';
 import { caseLogoSource } from '@/lib/asset-url';
 import { requestWithTransfer } from '@/lib/api-request-client';
 import { CASE_ATTACHMENT_ACCEPT, CASE_ATTACHMENT_MIME_TYPES, CASE_ATTACHMENT_MAX_FILES, CASE_ATTACHMENT_MAX_FILE_BYTES, CASE_ATTACHMENT_MAX_TOTAL_BYTES } from '@/lib/attachment-policy';
@@ -39,7 +40,15 @@ export default function TrademarkApplicationPage() {
   const [numberingError, setNumberingError] = useState('');
   const [numberingReload, setNumberingReload] = useState(0);
 
-  const [savedClients, setSavedClients] = useState<any[]>([]);
+  const [savedClients, setSavedClients] = useState<ClientProfile[]>([]);
+  const [clientSearch, setClientSearch] = useState('');
+  const [applicantSearch, setApplicantSearch] = useState('');
+  const [applicantChoices, setApplicantChoices] = useState<ApplicantChoice[]>([]);
+  const [applicantChoicesFor, setApplicantChoicesFor] = useState('');
+  const [applicantError, setApplicantError] = useState('');
+  const [applicantReload, setApplicantReload] = useState(0);
+  const [applicantLoading, setApplicantLoading] = useState(false);
+  const applicantRequestRef = useRef(0);
   const [clientsLoading, setClientsLoading] = useState(true);
   const [clientsLoadError, setClientsLoadError] = useState('');
   const [clientsReload, setClientsReload] = useState(0);
@@ -129,6 +138,21 @@ export default function TrademarkApplicationPage() {
       .finally(() => { if (active) setClientsLoading(false); });
     return () => { active = false; };
   }, [clientsReload]);
+
+  useEffect(() => {
+    if (!selectedClientId) return;
+    let active = true;
+    supabaseDB.getClientApplicants(Number(selectedClientId)).then(rows => {
+      if (!active) return;
+      setApplicantChoices(rows);
+      setApplicantChoicesFor(selectedClientId);
+    }).catch(() => {
+      if (!active) return;
+      setApplicantError('Previous applicants could not be loaded.');
+      setApplicantChoicesFor(selectedClientId);
+    });
+    return () => { active = false; };
+  }, [selectedClientId, applicantReload]);
 
   useEffect(() => {
     let active = true;
@@ -312,7 +336,29 @@ export default function TrademarkApplicationPage() {
     setSelectionMenu(normalized);
   };
 
+  const clearApplicant = () => {
+    applicantRequestRef.current += 1;
+    setApplicantLoading(false);
+    setApplicantError('');
+    setAppType('SOLE PROPRIETOR');
+    setAppName('');
+    setAppSo('');
+    setAppCnic('');
+    setAppTrade('');
+    setAppAdd('');
+    setPartners([{ name: '', fatherName: '', cnic: '' }, { name: '', fatherName: '', cnic: '' }]);
+    setCompanySignatoryName('');
+    setCompanySignatoryCapacity('');
+    setUsageMode('proposed');
+    setYear('');
+  };
+
   const handleClientSelect = (clientId: string) => {
+    if (generationPending || clientId === selectedClientId) return;
+    clearApplicant();
+    setApplicantChoices([]);
+    setApplicantChoicesFor('');
+    setApplicantSearch('');
     setSelectedClientId(clientId);
     const client = savedClients.find(c => String(c.id) === clientId);
     if (!client) {
@@ -339,7 +385,7 @@ export default function TrademarkApplicationPage() {
     // Link client identity for numbering and folder routing only.
     // Do NOT silently overwrite the case's legal applicant with the client profile name.
     setSelectedClientPrefix(prefix);
-    setSelectedClientName(client.client_name || client.name || '');
+    setSelectedClientName(client.client_name || '');
     setSelectedClientCity(client.city || '');
     setSelectedClientFolderReference(client.folder_reference || '');
     setClientCode(String(client.client_code || '').replace(/\D/g, '').slice(0, 3));
@@ -349,13 +395,38 @@ export default function TrademarkApplicationPage() {
   const handleCopyClientToApplicant = () => {
     const client = savedClients.find(c => String(c.id) === selectedClientId);
     if (!client) return;
-    setAppName(client.client_name || client.name || '');
+    clearApplicant();
+    setAppName(client.client_name || '');
     setAppSo(client.father_name || '');
     setAppTrade(client.trading_as || '');
     setAppCnic(client.cnic || '');
     setAppAdd(client.address || '');
     setStatusType('info');
     setStatusMsg('Copied selected client profile into the legal applicant fields. Verify before saving.');
+  };
+
+  const selectPreviousApplicant = async (candidate: ApplicantChoice) => {
+    if (!selectedClientId || generationPending || applicantChoicesFor !== selectedClientId) return;
+    clearApplicant();
+    const request = applicantRequestRef.current;
+    setApplicantLoading(true);
+    try {
+      const row = await supabaseDB.getClientApplicant(Number(selectedClientId), candidate.id);
+      if (request !== applicantRequestRef.current) return;
+      setAppName(row.applicant_name || '');
+      setAppSo(row.father_name || '');
+      setAppCnic(row.cnic || '');
+      setAppTrade(row.trading_as || '');
+      setAppAdd(row.address || '');
+      const type = String(row.app_type || '').toUpperCase();
+      setAppType(['SOLE PROPRIETOR', 'PARTNERS', 'A PAKISTANI COMPANY'].includes(type) ? type : 'SOLE PROPRIETOR');
+      setStatusType('info');
+      setStatusMsg('Applicant copied from ' + candidate.caseReference + '. Verify applicant, partners/signatory and usage for this new case.');
+    } catch {
+      if (request === applicantRequestRef.current) setApplicantError('Could not load this applicant. Try again or enter a new applicant.');
+    } finally {
+      if (request === applicantRequestRef.current) setApplicantLoading(false);
+    }
   };
 
   const handleCnicInput = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -525,6 +596,11 @@ export default function TrademarkApplicationPage() {
     }
     let resolvedClientId: number | undefined = selectedClientId ? Number(selectedClientId) : undefined;
     if (!retryGeneration) {
+      if (!selectedClientId || applicantLoading) {
+        setStatusType('error');
+        setStatusMsg('Select the exact client identity and finish loading applicant details first.');
+        return;
+      }
       const clientResolution = resolveCaseClient(savedClients, { selectedClientId, clientCode });
       if (!clientResolution.client) {
         setStatusType('error');
@@ -939,49 +1015,45 @@ export default function TrademarkApplicationPage() {
                   + Add New Client to Directory →
                 </Link>
               </div>
-              <div className="flex flex-wrap items-center gap-3 sm:flex-nowrap">
-                <select
-                  value={selectedClientId}
-                  onChange={e => handleClientSelect(e.target.value)}
-                  disabled={clientsLoading || !!clientsLoadError}
-                  className="bx-input flex-1 cursor-pointer p-2.5 font-['Space_Grotesk'] text-[0.9rem] uppercase"
-                >
-                  <option value="">{clientsLoading ? 'Loading client profiles…' : clientsLoadError ? 'Client profiles unavailable' : '-- SELECT CLIENT TO AUTO-FETCH DETAILS --'}</option>
-                  {savedClients.map(c => (
-                    <option key={c.id} value={c.id}>
-                      [{c.client_prefix || 'PREFIX NEEDED'}-{String(c.client_code).padStart(3, '0')}] {c.client_name}{c.father_name ? ` (S/O ${c.father_name})` : ''} — {c.trading_as || c.address}
-                    </option>
-                  ))}
+              <label htmlFor="client-search" className="bx-label text-xs">Search client by code, name or city</label>
+              <input id="client-search" type="search" className="bx-input mt-1 w-full p-2.5"
+                value={clientSearch} onChange={e => setClientSearch(e.target.value)} disabled={generationPending || clientsLoading || !!clientsLoadError} />
+              <div className="mt-2 flex flex-wrap items-center gap-3 sm:flex-nowrap">
+                <select value={selectedClientId} onChange={e => handleClientSelect(e.target.value)}
+                  disabled={generationPending || clientsLoading || !!clientsLoadError} className="bx-input flex-1 cursor-pointer p-2.5">
+                  <option value="">{clientsLoading ? 'Loading client profiles…' : '-- SELECT CLIENT IDENTITY --'}</option>
+                  {(() => {
+                    const results = savedClients.filter(c => matchesClientSearch(c, clientSearch)).sort((a,b) => b.id-a.id);
+                    const shown = clientSearch.trim() ? results : results.slice(0,20);
+                    const selected = savedClients.find(c => String(c.id) === selectedClientId);
+                    return (selected && !shown.some(c => c.id === selected.id) ? [selected,...shown] : shown).map(c => (
+                      <option key={c.id} value={c.id}>[{c.client_prefix || 'PREFIX NEEDED'}-{String(c.client_code).padStart(3,'0')}] {c.client_name}{c.city ? ' — '+c.city : ''}{c.father_name ? ' · S/O '+c.father_name : ''}{c.trading_as ? ' · '+c.trading_as : ''}</option>
+                    ));
+                  })()}
                 </select>
-                {clientsLoadError && (
-                  <div className="flex items-center gap-2" role="alert">
-                    <p className="text-xs font-semibold text-[var(--danger)]">{clientsLoadError}</p>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setClientsLoading(true);
-                        setClientsLoadError('');
-                        setClientsReload(current => current + 1);
-                      }}
-                      className="cursor-pointer whitespace-nowrap text-xs font-bold underline"
-                    >
-                      Retry client list
-                    </button>
-                  </div>
-                )}
-                {selectedClientId && (
-                  <button
-                    type="button"
-                    onClick={handleCopyClientToApplicant}
-                    className="bx-btn bx-btn-teal whitespace-nowrap px-4 py-2.5 text-[0.75rem]"
-                  >
-                    Copy Client to Applicant
-                  </button>
-                )}
               </div>
-              <p className="mt-2 font-['DM_Mono',monospace] text-[0.68rem] text-[var(--muted)]">
-                Client profile links numbering &amp; Drive folder routing only. Multiple legal applicants can share one client profile — enter the case&apos;s legal applicant separately below.
-              </p>
+              {clientsLoadError && <div role="alert" className="text-xs">{clientsLoadError} <button type="button" className="underline" onClick={() => {setClientsLoading(true);setClientsLoadError('');setClientsReload(v=>v+1);}}>Retry</button></div>}
+              <p className="mt-2 text-xs">Client identity controls case numbering and Drive routing only. Legal applicant is selected separately.</p>
+              {selectedClientId && !generationPending && (
+                <div className="mt-3 border-t-2 border-[var(--black)] pt-3">
+                  <h3 className="bx-display text-base">Legal Applicant</h3>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <button type="button" onClick={handleCopyClientToApplicant} className="bx-btn bx-btn-teal px-3 py-1.5 text-xs">Use Client as Applicant</button>
+                    <button type="button" onClick={clearApplicant} className="bx-btn bx-btn-panel px-3 py-1.5 text-xs">Enter New Applicant</button>
+                  </div>
+                  <label htmlFor="previous-applicant-search" className="bx-label mt-3 block text-xs">Previous Applicants for this client</label>
+                  <input id="previous-applicant-search" type="search" value={applicantSearch} onChange={e=>setApplicantSearch(e.target.value)} className="bx-input mt-1 w-full p-2" placeholder="Name, trading as, case reference" />
+                  {applicantChoicesFor !== selectedClientId ? <p role="status" className="text-xs">Loading previous applicants…</p> : (
+                    <ul className="mt-2 grid gap-2 sm:grid-cols-2">
+                      {applicantChoices.filter(c=>matchesApplicantSearch(c,applicantSearch)).slice(0,20).map(c=>(
+                        <li key={c.id}><button type="button" disabled={applicantLoading} onClick={()=>void selectPreviousApplicant(c)} className="bx-btn bx-btn-panel w-full px-3 py-1.5 text-left text-xs">{c.name} · {c.caseReference}{c.tradingAs ? ' · '+c.tradingAs : ''}{c.fatherName ? ' · S/O '+c.fatherName : ''}</button></li>
+                      ))}
+                    </ul>
+                  )}
+                  {applicantLoading && <p role="status" className="text-xs">Loading selected applicant…</p>}
+                  {applicantError && <div role="alert" className="text-xs">{applicantError} <button type="button" className="underline" onClick={()=>{setApplicantError('');setApplicantChoicesFor('');setApplicantReload(v=>v+1);}}>Retry</button></div>}
+                </div>
+              )}
               {(() => {
                 const resolution = !selectedClientId ? resolveCaseClient(savedClients, { clientCode }) : null;
                 if (!resolution || resolution.ambiguousMatches.length < 2) return null;
@@ -1061,6 +1133,7 @@ export default function TrademarkApplicationPage() {
                     required
                     maxLength={3}
                     placeholder="Select a client first"
+                    disabled={generationPending}
                     value={clientCode}
                     onChange={e => {
                       const code = e.target.value.replace(/\D/g, '').slice(0, 3);
@@ -1068,7 +1141,10 @@ export default function TrademarkApplicationPage() {
                       if (selectedClientId) {
                         const selected = savedClients.find(c => String(c.id) === selectedClientId);
                         const selectedNormalized = String(selected?.client_code || '').replace(/\D/g, '').padStart(3, '0');
-                        if (!code || (code.length === 3 && code.padStart(3, '0') !== selectedNormalized)) {
+                        if (code.padStart(3, '0') !== selectedNormalized) {
+                          clearApplicant();
+                          setApplicantChoices([]);
+                          setApplicantChoicesFor('');
                           setSelectedClientId('');
                           setSelectedClientName('');
                           setSelectedClientPrefix('A');

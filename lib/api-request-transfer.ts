@@ -10,6 +10,8 @@ export const READ_ONLY_DATABASE_OPERATIONS = new Set([
   'getRecord',
   'getCaseNumberRecords',
   'getClients',
+  'getClientApplicants',
+  'getClientApplicant',
   'getSeries',
   'getHistory',
   'getDocumentReferences',
