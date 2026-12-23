@@ -107,3 +107,12 @@
 
 - Added authenticated Doc Studio original-header upload, PNG/JPG type/size/dimensions checks, saved-case/reference identity and revision scope, and draft fallback. No generated official stamp, barcode or QR on TM-48; original supplied raster is preserved. Existing applicant signature upload remains separate. No DB, Drive, Apps Script or operational record writes.
 - PASS: 177/177 local tests including scope mismatch, invalid image URL, TM-1 isolation, and HTML/Word output; TypeScript, lint (0 errors, 3 pre-existing warnings), merge-contract check. Production release/build and authenticated browser acceptance tracked separately.
+
+## 2026-12-23 — Legacy Apps Script failure diagnostics & prefix normalization
+
+- Diagnosed `Step: Legacy Apps Script generation failed — Apps Script request failed.. The existing case (#541) remains unchanged.`: `POST /api/applications` passed validation and `resolveGenerationDestination`, then routed through `generateFromFormAuto` (`AutoDrive.gs`), where known non-PII operational errors fell through `describeAppsScriptFailure` to the generic fallback message.
+- Fixed `lib/generation-destination.ts` to normalize `clientPrefix` (`trim().toUpperCase()`) before `AutoDrive.gs`'s strict `/^[ANX]$/` check.
+- Extended `lib/apps-script-response.ts` to classify known static `AutoDrive.gs` / `Code.gs` errors (`APPS_SCRIPT_ACTION_UNSUPPORTED`, `CLIENT_DRIVE_ROOT_MISSING`, `CLIENT_FOLDER_NOT_RESTRICTED`, `CLIENT_DRIVE_IDENTITY_INVALID`, `CASE_FOLDER_MISMATCH`, `DRIVE_FOLDER_CONFLICT`, `MISSING_REQUIRED_FIELDS`, `LOGO_READ_FAILED`, `VERSION_LIMIT_REACHED`, `ATTACHMENT_INVALID`, `APPS_SCRIPT_BUSY`) while preserving the generic redacted fallback for unrecognized upstream errors.
+- Fixed the double trailing period in `app/components/LegacyAppsScriptGenerator.tsx` and added regression tests in `tests/apps-script-proxy.test.mjs`.
+- Note: Live retry on Case #541 requires your authenticated session and live Apps Script / Drive access; retrying now will show the exact operational blocker if Drive folder naming, sharing, logo access, or prefix configuration caused the failure.
+- PASS: `npm test` (178/178), `node scripts/sync-merge-contract.mjs --check`, `npx tsc --noEmit`.

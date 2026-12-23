@@ -22,6 +22,7 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - Remove duplicate `<LegacyAppsScriptGenerator />` render in Settings, duplicate `@BrandexPK` link in Footer, and duplicate Stage 1 sections in `CHANGELOG.md` and ADR 0008 introduced by snapshot merge.
 - Strip inline `data:` URLs when encoding `stage1Meta` into `trademark_records.notes` so uploaded acknowledgment proofs are no longer truncated at 2,000 characters; hydrate real proof URLs from `trademark_documents` on case load and preserve live URLs in React state.
 - Surface examination reply `documentReferences` link errors in Doc Studio instead of swallowing them, and sync `year` state when updated via `persistStage1Meta`.
+- Normalize `clientPrefix` to trimmed uppercase in `resolveGenerationDestination`, classify known non-PII `AutoDrive.gs` / `Code.gs` errors in `describeAppsScriptFailure` instead of hiding them behind `"Apps Script request failed."`, and remove the double period in the Legacy Generator error banner.
 
 ### Maintenance
 - Ignore and remove tracked Next.js development output and remove duplicate/invalid unused assets.

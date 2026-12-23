@@ -159,8 +159,8 @@ export default function LegacyAppsScriptGenerator() {
       if (data?.code === 'GOOGLE_DOCS_PERMISSION_REQUIRED') {
         setPermissionModalOpen(true);
       }
-      const errDetail = data?.error || `Apps Script proxy returned HTTP ${res.status}`;
-      const diagnostic = typeof data?.diagnostic === 'string' && data.diagnostic ? ` Details: ${data.diagnostic}` : '';
+      const errDetail = String(data?.error || `Apps Script proxy returned HTTP ${res.status}`).replace(/\.+$/, '');
+      const diagnostic = typeof data?.diagnostic === 'string' && data.diagnostic ? ` Details: ${data.diagnostic.replace(/\.+$/, '')}` : '';
       setStatusKind('error');
       setStatusMsg(`Step: Legacy Apps Script generation failed — ${errDetail}${diagnostic}. The existing case (#${fullRecord.id}) remains unchanged.`);
     } catch (err) {

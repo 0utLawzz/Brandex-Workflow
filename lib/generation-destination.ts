@@ -51,5 +51,5 @@ export async function resolveGenerationDestination(recordId: number) {
   const folderId = record.drive_folder_id || profile.drive_folder_id || '';
   if (!folderId) throw new Error('Client Drive folder is not verified. Open Client Details and link it first.');
   if (folderId && !/^[A-Za-z0-9_-]{10,200}$/.test(folderId)) throw new Error('Saved Drive folder ID is invalid. Verify the folder in Client Details.');
-  return { ...recordToMergeApi({ ...mapRowToRecord(record) }), driveFolderId: folderId, clientDriveFolderId: profile.drive_folder_id, clientPrefix: profile.client_prefix || '', clientName: profile.name || '', clientCity: profile.city || '', clientFolderReference: profile.folder_reference || '', destinationMode: record.drive_folder_id ? 'case' : 'client' };
+  return { ...recordToMergeApi({ ...mapRowToRecord(record) }), driveFolderId: folderId, clientDriveFolderId: profile.drive_folder_id, clientPrefix: String(profile.client_prefix || '').trim().toUpperCase(), clientName: profile.name || '', clientCity: profile.city || '', clientFolderReference: profile.folder_reference || '', destinationMode: record.drive_folder_id ? 'case' : 'client' };
 }

@@ -34,6 +34,27 @@ test('classifies an invalid selected Drive folder without exposing its identifie
   assert.equal(JSON.stringify(failure).includes('private-folder-id'), false);
 });
 
+test('classifies known AutoDrive.gs and Code.gs errors without exposing private folder details', () => {
+  const cases = [
+    ['Unknown action', 'APPS_SCRIPT_ACTION_UNSUPPORTED'],
+    ['Client Drive root is not configured', 'CLIENT_DRIVE_ROOT_MISSING'],
+    ['Client folder must be Restricted before saving documents', 'CLIENT_FOLDER_NOT_RESTRICTED'],
+    ['A verified saved client and case identity is required', 'CLIENT_DRIVE_IDENTITY_INVALID'],
+    ['Saved case folder does not match this exact case identity', 'CASE_FOLDER_MISMATCH'],
+    ['Multiple or conflicting folders share this case reference. Review before generating.', 'DRIVE_FOLDER_CONFLICT'],
+    ['The saved logo could not be read. Reattach it or explicitly remove it before generation.', 'LOGO_READ_FAILED'],
+    ['Missing required case fields: class', 'MISSING_REQUIRED_FIELDS'],
+  ];
+  for (const [upstream, expectedCode] of cases) {
+    const failure = describeAppsScriptFailure(upstream);
+    assert.equal(failure.code, expectedCode);
+    assert.notEqual(failure.error, 'Apps Script request failed.');
+  }
+  assert.deepEqual(describeAppsScriptFailure('Unexpected private failure for secret-id-123456'), {
+    error: 'Apps Script request failed.',
+  });
+});
+
 test('Preview diagnostics preserve the error while redacting IDs, case data and personal details', () => {
   const diagnostic = sanitizeAppsScriptDiagnostic(
     'Could not open PREVIEW QA TEST MARK at https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz012345 for person@example.com 12345-1234567-1 +92 300 1234567',

@@ -3,7 +3,18 @@ export interface AppsScriptFailure {
     | 'GOOGLE_DOCS_PERMISSION_REQUIRED'
     | 'GOOGLE_DRIVE_FOLDER_PERMISSION_REQUIRED'
     | 'GOOGLE_DRIVE_FOLDER_INVALID'
-    | 'APPS_SCRIPT_AUTHENTICATION_FAILED';
+    | 'APPS_SCRIPT_AUTHENTICATION_FAILED'
+    | 'APPS_SCRIPT_ACTION_UNSUPPORTED'
+    | 'CLIENT_DRIVE_IDENTITY_INVALID'
+    | 'CLIENT_DRIVE_ROOT_MISSING'
+    | 'CLIENT_FOLDER_NOT_RESTRICTED'
+    | 'DRIVE_FOLDER_CONFLICT'
+    | 'CASE_FOLDER_MISMATCH'
+    | 'MISSING_REQUIRED_FIELDS'
+    | 'LOGO_READ_FAILED'
+    | 'ATTACHMENT_INVALID'
+    | 'VERSION_LIMIT_REACHED'
+    | 'APPS_SCRIPT_BUSY';
   error: string;
 }
 
@@ -33,6 +44,83 @@ export function describeAppsScriptFailure(upstreamError: string): AppsScriptFail
     return {
       code: 'APPS_SCRIPT_AUTHENTICATION_FAILED',
       error: 'Apps Script rejected the backend token. Make APPS_SCRIPT_RECORDS_TOKEN and the Apps Script RECORDS_ACCESS_TOKEN property identical.',
+    };
+  }
+
+  if (/unknown action/i.test(upstreamError)) {
+    return {
+      code: 'APPS_SCRIPT_ACTION_UNSUPPORTED',
+      error: 'The deployed Apps Script web app does not support this generation action. Deploy the latest Apps Script version.',
+    };
+  }
+
+  if (/client drive root is not configured/i.test(upstreamError)) {
+    return {
+      code: 'CLIENT_DRIVE_ROOT_MISSING',
+      error: 'The Apps Script CLIENT_DRIVE_ROOT property for this client prefix (A, N, or X) is not configured.',
+    };
+  }
+
+  if (/client folder must be restricted before saving documents/i.test(upstreamError)) {
+    return {
+      code: 'CLIENT_FOLDER_NOT_RESTRICTED',
+      error: 'The client or case Drive folder must be set to Restricted sharing before documents can be saved.',
+    };
+  }
+
+  if (/a verified saved client and case identity is required|invalid client prefix or code|invalid client folder name/i.test(upstreamError)) {
+    return {
+      code: 'CLIENT_DRIVE_IDENTITY_INVALID',
+      error: 'Automatic Drive generation requires a saved client with prefix A, N, or X, a 3-digit client code, a 3-digit case number, and a valid client folder name.',
+    };
+  }
+
+  if (/saved case folder does not match this exact case identity|saved case folder is outside the verified client folder|saved client folder could not be verified/i.test(upstreamError)) {
+    return {
+      code: 'CASE_FOLDER_MISMATCH',
+      error: 'The saved Drive folder does not match this exact client and case identity. Review the folder in Drive and Client Details before retrying.',
+    };
+  }
+
+  if (/multiple folders match this client code|existing n folder is a legacy case folder|saved client folder conflicts with the configured root|multiple or conflicting folders share this case reference|multiple current or legacy folders match this case identity|multiple folders share the name|multiple files share the name|drive destination conflicts with verified client folder|selected destination conflicts with the verified client folder/i.test(upstreamError)) {
+    return {
+      code: 'DRIVE_FOLDER_CONFLICT',
+      error: 'Multiple or conflicting Drive folders/files match this client or case reference. Review the Drive folder before retrying.',
+    };
+  }
+
+  if (/missing required case fields/i.test(upstreamError)) {
+    return {
+      code: 'MISSING_REQUIRED_FIELDS',
+      error: 'Required case fields (mark/folder, class, application type, or applicant) are missing for document generation.',
+    };
+  }
+
+  if (/the saved logo could not be read|logo could not be saved|logo could not be inserted|logo dimensions are invalid/i.test(upstreamError)) {
+    return {
+      code: 'LOGO_READ_FAILED',
+      error: 'The saved logo could not be read or inserted into the document. Reattach a PNG/JPEG logo or remove it before retrying.',
+    };
+  }
+
+  if (/too many (?:document|file) versions/i.test(upstreamError)) {
+    return {
+      code: 'VERSION_LIMIT_REACHED',
+      error: 'Too many document or file versions exist in this case folder. Review the folder before retrying.',
+    };
+  }
+
+  if (/attach no more than 10 files|an attachment has an unsupported type|an attachment could not be decoded|each attachment must be 4 mb|combined attachments must be 8 mb/i.test(upstreamError)) {
+    return {
+      code: 'ATTACHMENT_INVALID',
+      error: 'One or more attachments are invalid or exceed the size/count limit (PDF, PNG, JPEG, XLS, XLSX; max 4 MB each, 8 MB total, 10 files).',
+    };
+  }
+
+  if (/lock timeout|could not acquire lock|service invoked too many times/i.test(upstreamError)) {
+    return {
+      code: 'APPS_SCRIPT_BUSY',
+      error: 'Google Apps Script is temporarily busy or hit a lock timeout. Wait a moment and retry.',
     };
   }
 
