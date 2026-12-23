@@ -23,6 +23,8 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - Strip inline `data:` URLs when encoding `stage1Meta` into `trademark_records.notes` so uploaded acknowledgment proofs are no longer truncated at 2,000 characters; hydrate real proof URLs from `trademark_documents` on case load and preserve live URLs in React state.
 - Surface examination reply `documentReferences` link errors in Doc Studio instead of swallowing them, and sync `year` state when updated via `persistStage1Meta`.
 - Normalize `clientPrefix` to trimmed uppercase in `resolveGenerationDestination`, classify known non-PII `AutoDrive.gs` / `Code.gs` errors in `describeAppsScriptFailure` instead of hiding them behind `"Apps Script request failed."`, and remove the double period in the Legacy Generator error banner.
+- Split the grouped `DRIVE_FOLDER_CONFLICT` diagnostic in `lib/apps-script-response.ts` into 6 specific zero-PII codes (`CLIENT_FOLDER_DUPLICATE`, `CLIENT_FOLDER_ROOT_CONFLICT`, `LEGACY_N_FOLDER_CONFLICT`, `CASE_FOLDER_CONFLICT`, `DUPLICATE_DRIVE_NAME`, `DRIVE_DESTINATION_CONFLICT`) so retrying Cases `#541`/`#543` under client `A-006` pinpoints the exact Drive issue.
+- Restored the classic two-column TM-48 draft header proportions and footer attestation slot in `lib/doc-studio/templates.ts` using clearly labeled blank boxes reserved for physical Stamp Vendor and Oath Commissioner stamping on printed originals (no fabricated E-Stamp barcodes/QR codes/certificate metadata and no reusable signed stamp images).
 
 ### Maintenance
 - Ignore and remove tracked Next.js development output and remove duplicate/invalid unused assets.

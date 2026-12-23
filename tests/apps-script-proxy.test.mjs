@@ -41,7 +41,12 @@ test('classifies known AutoDrive.gs and Code.gs errors without exposing private 
     ['Client folder must be Restricted before saving documents', 'CLIENT_FOLDER_NOT_RESTRICTED'],
     ['A verified saved client and case identity is required', 'CLIENT_DRIVE_IDENTITY_INVALID'],
     ['Saved case folder does not match this exact case identity', 'CASE_FOLDER_MISMATCH'],
-    ['Multiple or conflicting folders share this case reference. Review before generating.', 'DRIVE_FOLDER_CONFLICT'],
+    ['Multiple folders match this client code; review required', 'CLIENT_FOLDER_DUPLICATE'],
+    ['Saved client folder conflicts with the configured root; review required', 'CLIENT_FOLDER_ROOT_CONFLICT'],
+    ['Existing N folder is a legacy case folder; review client association first', 'LEGACY_N_FOLDER_CONFLICT'],
+    ['Multiple or conflicting folders share this case reference. Review before generating.', 'CASE_FOLDER_CONFLICT'],
+    ['Multiple files share the name "Example.pdf". Review the folder before retrying.', 'DUPLICATE_DRIVE_NAME'],
+    ['Drive destination conflicts with verified client folder', 'DRIVE_DESTINATION_CONFLICT'],
     ['The saved logo could not be read. Reattach it or explicitly remove it before generation.', 'LOGO_READ_FAILED'],
     ['Missing required case fields: class', 'MISSING_REQUIRED_FIELDS'],
   ];

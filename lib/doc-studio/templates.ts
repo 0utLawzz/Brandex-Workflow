@@ -602,7 +602,17 @@ export function buildTm48PageHtml(data: TmDocData, opts: TmRenderOptions): strin
     <div class="estamp-section">
       ${issuedHeader
         ? `<img class="issued-estamp-header" src="${escapeHtml(issuedHeader.dataUrl)}" alt="Original case-specific issued E-Stamp header (staff supplied)" />`
-        : `<div class="estamp-draft-slot"><strong>TM-48 DRAFT — ORIGINAL E-STAMP HEADER REQUIRED</strong><div>Attach the actual issued E-Stamp header for this case. No attestation, official QR or stamp is generated here.</div>${data.serialNo ? `<div>Recorded reference (unverified): ${escapeHtml(data.serialNo)}</div>` : ''}</div>`}
+        : `<div class="estamp-draft-grid">
+            <div class="estamp-draft-slot">
+              <strong>TM-48 DRAFT — ORIGINAL E-STAMP HEADER REQUIRED</strong>
+              <div>Attach the actual issued E-Stamp header for this case. No attestation, official QR or stamp is generated here.</div>
+              ${data.serialNo ? `<div class="estamp-draft-ref">Recorded reference (unverified): ${escapeHtml(data.serialNo)}</div>` : ''}
+            </div>
+            <div class="estamp-draft-vendor" aria-label="Reserved blank area for physical Stamp Vendor stamp">
+              <span>STAMP VENDOR</span>
+              <small>Reserved for physical stamp on printed original</small>
+            </div>
+          </div>`}
     </div>
 
     <header class="tm48-title-block">
@@ -639,7 +649,9 @@ export function buildTm48PageHtml(data: TmDocData, opts: TmRenderOptions): strin
 
     <footer class="tm48-footer">
       <div class="tm48-notary-slot">
-        <!-- Reserved blank space for actual attestation, never generated. -->
+        ${issuedHeader
+          ? '<!-- Reserved blank space for actual attestation, never generated. -->'
+          : '<div class="tm48-notary-draft-box"><span>OATH COMMISSIONER / NOTARY</span><small>Reserved for physical attestation on printed original</small></div>'}
       </div>
       <div class="tm48-registrar">
         <div>To,</div>
@@ -1063,18 +1075,51 @@ ${opts.editablePreview ? `
       object-position: center top;
       margin: 0 auto 3mm;
     }
+    .estamp-draft-grid {
+      display: grid;
+      grid-template-columns: 71% 29%;
+      gap: 8px;
+      margin-bottom: 3mm;
+      align-items: stretch;
+    }
     .estamp-draft-slot {
-      min-height: 48mm;
+      min-height: 44mm;
       display: flex;
       flex-direction: column;
       justify-content: center;
       gap: 5px;
-      padding: 6mm;
-      border: 1px dashed #777;
+      padding: 5mm;
+      border: 1px dashed #666;
       text-align: center;
       color: #333;
-      margin-bottom: 3mm;
-      font-size: 10pt;
+      font-size: 9.5pt;
+      background: #fafafa;
+    }
+    .estamp-draft-ref {
+      font-size: 8.5pt;
+      color: #444;
+    }
+    .estamp-draft-vendor {
+      min-height: 44mm;
+      border: 1px dashed #666;
+      background: #fafafa;
+      padding: 4mm;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+      gap: 4px;
+      color: #555;
+      font-size: 8.5pt;
+    }
+    .estamp-draft-vendor span {
+      font-weight: 700;
+      letter-spacing: 0.05em;
+    }
+    .estamp-draft-vendor small {
+      font-size: 7.5pt;
+      line-height: 1.25;
     }
 
     .estamp-header-row {
@@ -1341,6 +1386,32 @@ ${opts.editablePreview ? `
     .tm48-notary-slot {
       min-height: 86px;
       padding-left: 52px;
+      display: flex;
+      align-items: center;
+    }
+    .tm48-notary-draft-box {
+      width: 220px;
+      min-height: 70px;
+      border: 1px dashed #777;
+      background: #fafafa;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+      padding: 6px 10px;
+      gap: 3px;
+      color: #555;
+      font-family: "Times New Roman", Times, Georgia, serif;
+    }
+    .tm48-notary-draft-box span {
+      font-size: 8pt;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+    }
+    .tm48-notary-draft-box small {
+      font-size: 7.2pt;
+      line-height: 1.2;
     }
 
     .notary-stamp-wrap {

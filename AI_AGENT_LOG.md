@@ -116,3 +116,11 @@
 - Fixed the double trailing period in `app/components/LegacyAppsScriptGenerator.tsx` and added regression tests in `tests/apps-script-proxy.test.mjs`.
 - Note: Live retry on Case #541 requires your authenticated session and live Apps Script / Drive access; retrying now will show the exact operational blocker if Drive folder naming, sharing, logo access, or prefix configuration caused the failure.
 - PASS: `npm test` (178/178), `node scripts/sync-merge-contract.mjs --check`, `npx tsc --noEmit`.
+
+## 2026-12-23 — Split Drive conflict diagnostics & TM-48 classic draft layout
+
+- Reviewed retry screenshots for Cases `#541` (`A-006-035`) and `#543` (`A-006-036`) under client `A-006` (`ELSA — MUHAMMAD HASHIM`); both hit the previously grouped Drive folder conflict error.
+- Split `DRIVE_FOLDER_CONFLICT` in `lib/apps-script-response.ts` into 6 specific zero-PII diagnostic codes (`CLIENT_FOLDER_DUPLICATE`, `CLIENT_FOLDER_ROOT_CONFLICT`, `LEGACY_N_FOLDER_CONFLICT`, `CASE_FOLDER_CONFLICT`, `DUPLICATE_DRIVE_NAME`, `DRIVE_DESTINATION_CONFLICT`) and updated `tests/apps-script-proxy.test.mjs`.
+- Updated the unattached TM-48 draft layout in `lib/doc-studio/templates.ts` to match classic two-column header proportions and footer attestation spacing with clearly labeled blank boxes reserved for physical Stamp Vendor and Oath Commissioner stamping on printed originals. Kept the case-specific uploaded E-Stamp header scan path unchanged; refused fake barcodes/QR codes, fake E-Stamp certificate metadata, and reusable signed stamp images.
+- PASS: `npm test` (178/178), `node scripts/sync-merge-contract.mjs --check` (exit 0), `npx tsc --noEmit` (exit 0), `compile_applet` (build succeeded), `lint_applet` (0 errors, 3 pre-existing warnings in `TmDocStudio.tsx`).
+- PENDING: Live retry of Cases `#541` and `#543` in the authenticated session with live Drive access to identify the exact `A-006` Drive conflict.

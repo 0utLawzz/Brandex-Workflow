@@ -8,7 +8,12 @@ export interface AppsScriptFailure {
     | 'CLIENT_DRIVE_IDENTITY_INVALID'
     | 'CLIENT_DRIVE_ROOT_MISSING'
     | 'CLIENT_FOLDER_NOT_RESTRICTED'
-    | 'DRIVE_FOLDER_CONFLICT'
+    | 'CLIENT_FOLDER_DUPLICATE'
+    | 'CLIENT_FOLDER_ROOT_CONFLICT'
+    | 'LEGACY_N_FOLDER_CONFLICT'
+    | 'CASE_FOLDER_CONFLICT'
+    | 'DUPLICATE_DRIVE_NAME'
+    | 'DRIVE_DESTINATION_CONFLICT'
     | 'CASE_FOLDER_MISMATCH'
     | 'MISSING_REQUIRED_FIELDS'
     | 'LOGO_READ_FAILED'
@@ -82,10 +87,45 @@ export function describeAppsScriptFailure(upstreamError: string): AppsScriptFail
     };
   }
 
-  if (/multiple folders match this client code|existing n folder is a legacy case folder|saved client folder conflicts with the configured root|multiple or conflicting folders share this case reference|multiple current or legacy folders match this case identity|multiple folders share the name|multiple files share the name|drive destination conflicts with verified client folder|selected destination conflicts with the verified client folder/i.test(upstreamError)) {
+  if (/multiple folders match this client code/i.test(upstreamError)) {
     return {
-      code: 'DRIVE_FOLDER_CONFLICT',
-      error: 'Multiple or conflicting Drive folders/files match this client or case reference. Review the Drive folder before retrying.',
+      code: 'CLIENT_FOLDER_DUPLICATE',
+      error: 'Multiple folders in the Drive root match this client code. Review and resolve the duplicate client folder before retrying.',
+    };
+  }
+
+  if (/saved client folder conflicts with the configured root/i.test(upstreamError)) {
+    return {
+      code: 'CLIENT_FOLDER_ROOT_CONFLICT',
+      error: 'The saved client Drive folder ID conflicts with the folder found in the configured A/N/X root. Review the client folder association before retrying.',
+    };
+  }
+
+  if (/existing n folder is a legacy case folder/i.test(upstreamError)) {
+    return {
+      code: 'LEGACY_N_FOLDER_CONFLICT',
+      error: 'An existing N-prefix folder uses the legacy case-folder naming format. Review the client folder association before retrying.',
+    };
+  }
+
+  if (/multiple or conflicting folders share this case reference|multiple current or legacy folders match this case identity/i.test(upstreamError)) {
+    return {
+      code: 'CASE_FOLDER_CONFLICT',
+      error: 'Multiple or conflicting case folders inside the client folder match this case reference. Review the case folder name before retrying.',
+    };
+  }
+
+  if (/multiple folders share the name|multiple files share the name/i.test(upstreamError)) {
+    return {
+      code: 'DUPLICATE_DRIVE_NAME',
+      error: 'Multiple Drive folders or files share the exact same name in this destination. Review and resolve duplicates before retrying.',
+    };
+  }
+
+  if (/drive destination conflicts with verified client folder|selected destination conflicts with the verified client folder/i.test(upstreamError)) {
+    return {
+      code: 'DRIVE_DESTINATION_CONFLICT',
+      error: 'The selected destination conflicts with the verified client Drive folder. Review the folder assignment before retrying.',
     };
   }
 
