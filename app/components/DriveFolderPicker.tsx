@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { terminalPickerAction } from '@/lib/picker-action';
 
 const scripts = new Map<string, Promise<void>>();
 const pickerScriptUrls = ['https://apis.google.com/js/api.js', 'https://accounts.google.com/gsi/client'];
@@ -78,24 +79,23 @@ export default function DriveFolderPicker({ clientId, recordId, mode, buttonLabe
     const view = new google.picker.DocsView(google.picker.ViewId.FOLDERS).setIncludeFolders(true).setSelectFolderEnabled(true);
     const picker = new google.picker.PickerBuilder().setAppId(appId).setDeveloperKey(apiKey).setOAuthToken(token).setOrigin(window.location.origin).addView(view).setCallback(async (result: any) => {
       if (handled) return;
+      // The picker may call back while loading or navigating. Do not close it,
+      // stop its timeout, or accept data until a documented terminal action.
+      const action = terminalPickerAction(result?.[google.picker.Response?.ACTION || 'action'], google.picker.Action);
+      if (!action) return;
       handled = true;
       if (pickerTimer) clearTimeout(pickerTimer);
       setStatus('');
-      const action = typeof result?.action === 'string' ? result.action.toLowerCase() : '';
-      if (action === String(google.picker.Action.CANCEL).toLowerCase() || action === 'cancel') { setBusy(false); return; }
-      if (action === String(google.picker.Action.ERROR).toLowerCase() || action === 'error') {
+      if (action === 'cancel') { setBusy(false); return; }
+      if (action === 'error') {
         picker.setVisible(false);
         reportError('Google Picker encountered a Drive error. Check folder access and retry.');
         setBusy(false);
         return;
       }
-      if (action !== String(google.picker.Action.PICKED).toLowerCase() && action !== 'picked') {
-        picker.setVisible(false);
-        reportError('Google Picker returned an unsupported response. Retry the selection.');
-        setBusy(false);
-        return;
-      }
-      const folderId = typeof result?.docs?.[0]?.id === 'string' ? result.docs[0].id : '';
+      const docs = result?.[google.picker.Response?.DOCUMENTS || 'docs'];
+      const folderIdValue = docs?.[0]?.[google.picker.Document?.ID || 'id'];
+      const folderId = typeof folderIdValue === 'string' ? folderIdValue : '';
       if (!folderId) { reportError('Google Picker selected no folder. Choose a folder and retry.'); setBusy(false); return; }
       const validateOnly = mode === 'select' || (clientId === undefined && recordId === undefined);
       setStatus(validateOnly ? 'Validating selected folder…' : 'Saving selected folder…');

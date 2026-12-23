@@ -89,3 +89,9 @@
 - Live production `d486ee5`: sign-in, A-010 duplicate-code identity switch, shared next case sequence, A-006 previous applicant autofill and 27 saved client profiles verified without saving live changes.
 - Existing Google Cloud browser key restricted to Drive/Picker APIs; saved the exact production origin (and path wildcard) plus Google's documented Picker iframe referrer. The developer key error persisted after propagation; the app's global `same-origin` referrer rule strips cross-origin referrers. Narrow candidate remediation: send scheme/host/port only on the pages that actually instantiate Picker (Clients and Records); preserve existing same-origin rule elsewhere, all authentication, private caching and no-sniff.
 - PASS locally: 164/164 tests, lint (three existing warnings), production build, contract check, built-app synthetic HTTP tests of route-specific referrer headers and auth/client isolation. Live Google Picker acceptance still pending.
+
+## 2026-12-23 — Picker callback lifecycle
+
+- After approved referrer fix `b16fed7`, production CI and build passed. Live Picker advanced from Google developer-key rejection to the app's unsupported-response error. The callback previously set its handled flag and closed the dialog before identifying a terminal action.
+- Ignore non-terminal or unknown callbacks without clearing the timeout; accept only Google's PICKED, CANCEL, ERROR. Handle exact selected folder only, retain same-case server validation and timeout. No changes to OAuth scopes, credentials, data or permissions.
+- PASS local 165/165 tests (new regression for nonterminal callbacks), lint (existing warnings only), contract check. Hosted folder selection remains the final acceptance test.
