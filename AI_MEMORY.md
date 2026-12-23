@@ -18,3 +18,9 @@
 - Keep Preview and Production Supabase and Apps Script targets isolated.
 - Update `ADR 0008` with verifiable evidence for integration and rollout work.
 - Keep tests under `tests/`; do not remove relevant tests without explicit approval.
+
+## Automatic Drive folders
+
+- A/N/X client groups use approved restricted root configuration in Apps Script properties; exact prefix/code, existing saved folder ID, and legal applicant identity remain separate. Create Client automatically resolves the folder; Client Details can verify/link and open it.
+- Automatic generation uses the distinct authenticated `generateFromFormAuto` action and namespaced `AutoDrive.gs` so legacy duplicate Apps Script functions do not override the new path. Never disable the legacy script blindly.
+- Actual private synthetic test and authorized hosted version 89 passed; the Vercel release and signed-in app check are separate acceptance steps. Root IDs and credentials are not committed.

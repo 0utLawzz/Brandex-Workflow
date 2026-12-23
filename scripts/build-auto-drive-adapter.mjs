@@ -1,0 +1,64 @@
+/** Build the isolated automatic Apps Script entrypoints from the tested modern source.
+ * Deploy AutoDrive.gs alongside the existing script; do not replace legacy duplicate functions.
+ */
+import ts from 'typescript';
+import fs from 'node:fs';
+const source=fs.readFileSync(new URL('../Code.gs',import.meta.url),'utf8');
+const ast=ts.createSourceFile('Code.gs',source,ts.ScriptTarget.ESNext,true,ts.ScriptKind.JS);
+const names=['validateDriveFolder','ensureClientFolder','assertPrivateClientDriveFolder','generateUniqueSerial','getOrCreateClientFolder','driveCaseIdentity','driveDocumentName','driveCaseFolderName','findOrCreateNamedCaseFolder','saveAdditionalFiles','processFormSubmission','processRowAndReturnLinks','sha256Bytes','singleNamedFile','versionedFileName','saveVersionedBlob','generateWordDocReturn','replaceMergeTagsInDocument','mergeTagPattern','validateRequiredData','normalizedDriveFileId','getImageFromDriveId','replaceTextWithImage','escapeRegex','buildCanonicalMergeData','CASE_MERGE_FIELDS'];
+const lookup=new Map(names.map(x=>[x,'brandexAuto'+x[0].toUpperCase()+x.slice(1)]));
+lookup.set('resolveCaseFolder','brandexAutoResolveCaseFolder');
+const got=new Set();
+let result='// Generated automatic folder adapter. The legacy generation functions remain unchanged.\n';
+for(const node of ast.statements){
+ const key=ts.isFunctionDeclaration(node)?node.name?.text:ts.isVariableStatement(node)&&node.declarationList.declarations.length===1?node.declarationList.declarations[0].name.getText(ast):null;
+ if(!names.includes(key))continue;
+ got.add(key);
+ const changes=[];
+ function visit(n){if(ts.isIdentifier(n)&&lookup.has(n.text))changes.push({a:n.getStart(ast)-node.getStart(ast),b:n.end-node.getStart(ast),value:lookup.get(n.text)});ts.forEachChild(n,visit);}
+ visit(node);
+ let text=node.getText(ast);
+ for(const c of changes.reverse())text=text.slice(0,c.a)+c.value+text.slice(c.b);
+ if(key==='ensureClientFolder'){
+   // Only in-process QA may supply a test root; the web dispatch never passes it.
+   text=text.replace('brandexAutoEnsureClientFolder(body)', 'brandexAutoEnsureClientFolder(body, internalTestRootId)')
+     .replace("var rootId = PropertiesService.getScriptProperties().getProperty('CLIENT_DRIVE_ROOT_' + prefix);", "var rootId = internalTestRootId || PropertiesService.getScriptProperties().getProperty('CLIENT_DRIVE_ROOT_' + prefix);");
+ }
+ if(key==='processRowAndReturnLinks'){
+   // Normalize the merge field before first generation, so retries after the
+   // case folder link is saved do not create needless document versions.
+   text=text.replace('var newFolder = resolved.folder;', 'var newFolder = resolved.folder;\n  rowData.driveFolderId = newFolder.getId();');
+ }
+ if(key==='getOrCreateClientFolder'){
+   text=text.replace('return folder;', 'brandexAutoAssertPrivateClientDriveFolder(folder);\n    return folder;').replace('return parentFolder.createFolder(folderName);','var created = parentFolder.createFolder(folderName);\n  brandexAutoAssertPrivateClientDriveFolder(created);\n  return created;');
+ }
+ result+='\n'+text+'\n';
+}
+for(const n of names) if(!got.has(n))throw Error('Missing modern function '+n);
+result+=`
+/** Verify the persisted client root before acquiring the generation lock. */
+function brandexAutoGenerate(body, internalTestRootId) {
+  if (!body.clientDriveFolderId || !body.driveFolderId || !/^[ANX]$/.test(String(body.clientPrefix || '')) ||
+      !/^\\d{1,3}$/.test(String(body.clientCode || '')) || !/^\\d{1,3}$/.test(String(body.caseNo || '')) ||
+      (body.destinationMode !== 'case' && body.destinationMode !== 'client')) throw new Error('A verified saved client and case identity is required');
+  var checked = brandexAutoEnsureClientFolder({clientPrefix:body.clientPrefix,clientCode:body.clientCode,
+    clientName:body.clientName,clientCity:body.clientCity,savedFolderId:body.clientDriveFolderId,lookupOnly:true}, internalTestRootId);
+  if (!checked.folderId || checked.folderId !== body.clientDriveFolderId) throw new Error('Saved client folder could not be verified');
+  return Object.assign({ok:true},brandexAutoProcessFormSubmission(body));
+}
+/** No fallback parent: use only the checked exact saved client and case identity. */
+function brandexAutoResolveCaseFolder(unused, body) {
+  var parent = DriveApp.getFolderById(body.clientDriveFolderId);
+  brandexAutoValidateDriveFolder(parent.getId());
+  brandexAutoAssertPrivateClientDriveFolder(parent);
+  if (body.destinationMode === 'case') {
+    var matched = brandexAutoFindOrCreateNamedCaseFolder(parent,body,true);
+    if (!matched || matched.getId() !== body.driveFolderId) throw new Error('Saved case folder does not match this exact case identity');
+    brandexAutoValidateDriveFolder(matched.getId());
+    return {folder:matched, selectedDestination:true};
+  }
+  if (body.driveFolderId !== parent.getId()) throw new Error('Drive destination conflicts with verified client folder');
+  return {folder:brandexAutoFindOrCreateNamedCaseFolder(parent,body),selectedDestination:true};
+}
+`;
+fs.writeFileSync(new URL('../AutoDrive.gs',import.meta.url),result);

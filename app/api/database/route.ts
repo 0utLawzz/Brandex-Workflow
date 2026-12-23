@@ -87,7 +87,7 @@ async function handlePost(request: Request) {
           catch (error) { results.push({ id, ok: false, error: error instanceof Error ? error.message : 'Destination unavailable.' }); continue; }
           const paddedClientCode = String(record.clientCode || '000').replace(/\D/g, '').padStart(3, '0');
           const paddedCaseNo = String(record.caseNo || '001').replace(/\D/g, '').padStart(3, '0');
-          const response = await proxyAppsScript({ ...destination, action: 'generateFromForm', category: record.category, selectionMenu: record.selectionMenu, clientCode: paddedClientCode, caseNo: paddedCaseNo, serialNo: record.serialNo || '',
+          const response = await proxyAppsScript({ ...destination, action: 'generateFromFormAuto', category: record.category, selectionMenu: record.selectionMenu, clientCode: paddedClientCode, caseNo: paddedCaseNo, serialNo: record.serialNo || '',
               folder: record.folder, tm: record.tm, classNo: record.classNo, classDesc: record.classDesc, appType: record.appType, appName: record.appName,
               appSo: record.fatherName, appCnic: record.cnic, issueDate: record.issueDate || record.date, expiryDate: record.expiryDate,
               appTrade: record.appTrade, appAdd: record.address, year: record.year, conName: record.conName, conAdd: record.conAddr, noImg: record.noImg || '[NO IMAGE PROVIDED]',
@@ -204,6 +204,10 @@ async function handlePost(request: Request) {
       case 'importClients':
         if (!Array.isArray(body.clients)) return invalidPayload('A client list is required.');
         result = await supabaseDB.importClients(body.clients);
+        break;
+      case 'ensureClientDriveFolder':
+        if (!Number.isSafeInteger(body.id) || body.id < 1) return invalidPayload('A saved client ID is required.');
+        result = await supabaseDB.ensureClientDriveFolder(body.id);
         break;
       case 'updateClient':
         if (!Number.isSafeInteger(Number(body.id)) || !body.updates || typeof body.updates !== 'object') return invalidPayload('A valid client ID and updates are required.');
