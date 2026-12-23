@@ -48,11 +48,17 @@ export default function LegacyAppsScriptGenerator() {
 
   useEffect(() => {
     void loadCases();
+    const requested = new URLSearchParams(window.location.search).get('legacyCaseId');
+    if (requested && /^\d+$/.test(requested)) setSelectedId(requested);
   }, []);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return cases.slice(0, 120);
+    if (!q) {
+      const first = cases.slice(0, 120);
+      const target = cases.find(c => String(c.id) === selectedId);
+      return target && !first.some(c => c.id === target.id) ? [target, ...first] : first;
+    }
     return cases
       .filter(c =>
         [
@@ -64,7 +70,7 @@ export default function LegacyAppsScriptGenerator() {
         ].some(v => String(v || '').toLowerCase().includes(q))
       )
       .slice(0, 120);
-  }, [cases, search]);
+  }, [cases, search, selectedId]);
 
   const selectedCase = useMemo(
     () => cases.find(c => String(c.id) === selectedId) || null,
@@ -104,7 +110,7 @@ export default function LegacyAppsScriptGenerator() {
   };
 
   const handleRunLegacy = async () => {
-    if (!selectedId || running) return;
+    if (!selectedCase || !selectedId || running || loading) return;
     const recordId = Number(selectedId);
     if (!Number.isSafeInteger(recordId) || recordId < 1) {
       setStatusKind('error');
@@ -205,7 +211,7 @@ export default function LegacyAppsScriptGenerator() {
   };
 
   return (
-    <details className="bx-card-sm mb-5 p-4 sm:p-5" id="legacy-generator">
+    <details className="bx-card-sm mb-5 p-4 sm:p-5" id="legacy-generator" open={Boolean(selectedId) || undefined}>
       <summary className="bx-display flex cursor-pointer items-center gap-2 text-2xl">
         <Archive className="h-5 w-5 text-[var(--accent)]" />
         Legacy Generator (Apps Script / Google Docs Fallback)
@@ -282,7 +288,7 @@ export default function LegacyAppsScriptGenerator() {
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            disabled={!selectedId || running}
+            disabled={!selectedCase || loading || running}
             onClick={() => void handleRunLegacy()}
             className="bx-btn bx-btn-primary px-4 py-2 text-xs"
           >

@@ -227,3 +227,13 @@ test('TM-48 draft restores applicant, relationship, trading and address without 
   assert.doesNotMatch(html, /aria-label="E-Stamp Verification QR Code"|aria-label="Stamp Vendor Circular Seal"|aria-label="Notary Public Attestation"/);
   assert.doesNotMatch(html, /<div class="tm48-notary-draft-box">/);
 });
+
+test('classic TM-48 layout restores signature before the registrar footer without simulated stamps', () => {
+  const data = {...createBlankTmDocData(), appName: 'SYNTHETIC APPLICANT', folder: 'SYNTHETIC MARK'};
+  const html = buildTmDocumentHtml('tm48',data);
+  const date = html.indexOf('class="tm48-date-row"');
+  const signature = html.indexOf('class="tm48-signature-block"');
+  const footer = html.indexOf('class="tm48-footer"');
+  assert.ok(date > 0 && signature > date && footer > signature);
+  assert.doesNotMatch(html,/aria-label="Stamp Vendor Circular Seal"|aria-label="Notary Public Attestation"|aria-label="E-Stamp Verification QR Code"/);
+});

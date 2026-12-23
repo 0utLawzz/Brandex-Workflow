@@ -653,20 +653,17 @@ export function buildTm48PageHtml(data: TmDocData, opts: TmRenderOptions): strin
       <span class="dyn-val ${opts.showBlueUnderlines ? 'dyn-navy-underline' : 'dyn-plain-underline'}">DATED: <span${editableAttrs(opts, 'longDate')}>${escapeHtml(data.longDate)}</span></span>
     </div>
 
+    <div class="tm48-signature-block">
+      ${safeApplicantSig ? `<div class="tm48-applicant-sig-wrap"><img src="${escapeHtml(safeApplicantSig)}" alt="Applicant or Authorized Signatory Signature" class="tm48-applicant-sig-img" /></div>` : '<div class="tm48-applicant-sig-space" aria-hidden="true"></div>'}
+      <div class="tm48-sig-caption">${escapeHtml(wording.tm48SignatureCaption)}</div>
+      <div class="tm48-sig-name"${editableAttrs(opts, 'sigDisplay')}>${escapeHtml(wording.tm48SignatureName)}</div>
+      <div class="tm48-sig-type"${editableAttrs(opts, 'appTypeSig')}>${escapeHtml(wording.tm48SignatureSub)}</div>
+      ${wording.tm48SignatoryDetail ? `<div class="tm48-sig-detail"${editableAttrs(opts, 'sigDetail')}>${escapeHtml(wording.tm48SignatoryDetail)}</div>` : ''}
+    </div>
+
     <footer class="tm48-footer">
-      <div class="tm48-attestation-row">
-        <div class="tm48-notary-slot">
-          ${issuedHeader
-            ? '<!-- Reserved blank space for actual attestation, never generated. -->'
-            : '<!-- Blank space reserved for actual attestation. -->'}
-        </div>
-        <div class="tm48-signature-block">
-          ${safeApplicantSig ? `<div class="tm48-applicant-sig-wrap"><img src="${escapeHtml(safeApplicantSig)}" alt="Applicant or Authorized Signatory Signature" class="tm48-applicant-sig-img" /></div>` : '<div class="tm48-applicant-sig-space" aria-hidden="true"></div>'}
-          <div class="tm48-sig-caption">${escapeHtml(wording.tm48SignatureCaption)}</div>
-          <div class="tm48-sig-name"${editableAttrs(opts, 'sigDisplay')}>${escapeHtml(wording.tm48SignatureName)}</div>
-          <div class="tm48-sig-type"${editableAttrs(opts, 'appTypeSig')}>${escapeHtml(wording.tm48SignatureSub)}</div>
-          ${wording.tm48SignatoryDetail ? `<div class="tm48-sig-detail"${editableAttrs(opts, 'sigDetail')}>${escapeHtml(wording.tm48SignatoryDetail)}</div>` : ''}
-        </div>
+      <div class="tm48-notary-slot">
+        <!-- Reserved blank space for actual physical attestation. -->
       </div>
       <div class="tm48-registrar">
         <div>To,</div>
@@ -1290,13 +1287,10 @@ ${opts.editablePreview ? `
 
     .tm48-form-heading {
       font-family: ${font.headingCss};
-      font-size: ${pt * 1.95}pt;
+      font-size: ${pt * 1.9}pt;
       font-weight: 800;
-      margin: 0 0 3px 0;
+      margin: 0 0 2px 0;
       letter-spacing: 0.02em;
-      text-decoration: underline;
-      text-decoration-thickness: 2px;
-      text-underline-offset: 3px;
     }
 
     .tm48-act-line {
@@ -1320,8 +1314,8 @@ ${opts.editablePreview ? `
       font-size: ${pt * 1.0}pt;
       font-variant: small-caps;
       font-weight: 600;
-      line-height: 1.42;
-      margin-bottom: 10px;
+      line-height: 1.46;
+      margin-bottom: 12px;
     }
 
     .tm48-para {
@@ -1333,12 +1327,14 @@ ${opts.editablePreview ? `
       font-weight: 700;
       font-variant: small-caps;
       font-size: ${pt * 1.05}pt;
-      margin-bottom: 16px;
+      margin-bottom: 24px;
     }
 
     .tm48-signature-block {
       text-align: right;
-      width: 62%;
+      margin-left: auto;
+      width: 68%;
+      margin-bottom: 12px;
     }
 
     .tm48-applicant-sig-wrap {
@@ -1404,24 +1400,14 @@ ${opts.editablePreview ? `
       margin-top: auto;
       display: flex;
       flex-direction: column;
-      align-items: stretch;
-      gap: 8px;
+      align-items: flex-start;
+      gap: 6px;
     }
 
-    .tm48-attestation-row {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-end;
-      gap: 16px;
-      width: 100%;
-    }
 
     .tm48-notary-slot {
-      width: 35%;
-      min-height: 82px;
-      display: flex;
-      align-items: flex-end;
-      padding-left: 16px;
+      min-height: 86px;
+      padding-left: 52px;
     }
     .tm48-notary-draft-box {
       width: 100%;

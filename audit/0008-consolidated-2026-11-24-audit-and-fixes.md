@@ -746,3 +746,10 @@ The Preview Apps Script is now Version 4 with redacted `doPost` logging. The App
 
 Owner approved a case-specific upload and production release. Preserve original header/QR and stamps as a single unmodified raster of the issued E-Stamp header, not reusable signed stamp assets or generated official-looking identifiers. Drafts without a matching upload show an explicit draft slot. No DB or Apps Script changes. Acceptance: same-case binding, invalid input, cross-case/revision/applicant change, TM-1 isolation, preview/export and build.
 - PASS: 177/177 tests; TypeScript; lint (0 errors, three existing warnings); merge-contract check. Synthetic data only, no operational records written. Browser acceptance and production release pending.
+
+### 2026-12-24 — TM-48 regression recovery (isolated review branch)
+
+- Baseline immediately before the TM-48 image/header replacement: `0e55b6f8ee` (23 December, 10:56 PKT); first HTML header change `4c827afebb` (12:14 PKT). The preserved Google Docs template metadata was still last modified 18 December; its two image anchor locations are unchanged. `Code.gs` and `AutoDrive.gs` were not changed by the header replacement.
+- Restored the earlier non-stamp TM-48 body, signature, and registrar/footer placement. Existing case-specific original-header protection and applicant signature scoping remain intact; no generated seals, verification codes, or reused attestations.
+- Doc Studio now links existing native Google Docs for the same case, with a direct link to the preserved Settings Legacy Generator preselected for that saved case. The latter will not run until the loaded case is selected; it is not an automatic generation action.
+- PASS: 181/181 suite, targeted original-source selection and layout tests, merge contract, TypeScript and lint (0 errors, 3 existing warnings). No database, document, or Apps Script production writes. User-facing authenticated acceptance and production rollout remain PENDING.
