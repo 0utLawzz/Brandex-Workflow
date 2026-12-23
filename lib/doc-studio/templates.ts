@@ -602,16 +602,16 @@ export function buildTm48PageHtml(data: TmDocData, opts: TmRenderOptions): strin
     <div class="estamp-section">
       ${issuedHeader
         ? `<img class="issued-estamp-header" src="${escapeHtml(issuedHeader.dataUrl)}" alt="Original case-specific issued E-Stamp header (staff supplied)" />`
-        : `<div class="estamp-draft-grid">
-            <div class="estamp-draft-slot">
+        : `<div class="estamp-draft-slot" aria-label="Internal case details, not an issued E-Stamp">
               <strong>TM-48 DRAFT — ORIGINAL E-STAMP HEADER REQUIRED</strong>
-              <div>Attach the actual issued E-Stamp header for this case. No attestation, official QR or stamp is generated here.</div>
+              <div class="estamp-draft-details-label">INTERNAL CASE DETAILS (NOT AN E-STAMP)</div>
+              <div class="estamp-draft-details">
+                <span>Case</span><b>${escapeHtml([data.selectionMenu, data.clientCode, data.caseNo].filter(Boolean).join('-') || '—')}</b>
+                <span>Applicant</span><b>${escapeHtml(data.appName || '—')}</b>
+                <span>Trademark / Class</span><b>${escapeHtml(data.folder || '—')}${data.classNo ? ` / C${escapeHtml(data.classNo)}` : ''}</b>
+              </div>
               ${data.serialNo ? `<div class="estamp-draft-ref">Recorded reference (unverified): ${escapeHtml(data.serialNo)}</div>` : ''}
-            </div>
-            <div class="estamp-draft-vendor" aria-label="Reserved blank area for physical Stamp Vendor stamp">
-              <span>STAMP VENDOR</span>
-              <small>Reserved for physical stamp on printed original</small>
-            </div>
+              <div>Attach the original E-Stamp header issued for this case.</div>
           </div>`}
     </div>
 
@@ -1075,52 +1075,31 @@ ${opts.editablePreview ? `
       object-position: center top;
       margin: 0 auto 3mm;
     }
-    .estamp-draft-grid {
-      display: grid;
-      grid-template-columns: 71% 29%;
-      gap: 8px;
-      margin-bottom: 3mm;
-      align-items: stretch;
-    }
     .estamp-draft-slot {
       min-height: 44mm;
       display: flex;
       flex-direction: column;
       justify-content: center;
-      gap: 5px;
+      gap: 3px;
       padding: 5mm;
       border: 1px dashed #666;
       text-align: center;
       color: #333;
       font-size: 9.5pt;
       background: #fafafa;
+      margin-bottom: 3mm;
     }
-    .estamp-draft-ref {
-      font-size: 8.5pt;
-      color: #444;
+    .estamp-draft-details-label { font-size: 8pt; letter-spacing: 0.04em; }
+    .estamp-draft-details {
+      display: grid;
+      grid-template-columns: minmax(98px, 1fr) minmax(0, 3fr);
+      gap: 2px 8px;
+      text-align: left;
+      align-items: baseline;
+      overflow-wrap: anywhere;
+      padding: 0 4mm;
     }
-    .estamp-draft-vendor {
-      min-height: 44mm;
-      border: 1px dashed #666;
-      background: #fafafa;
-      padding: 4mm;
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
-      align-items: center;
-      text-align: center;
-      gap: 4px;
-      color: #555;
-      font-size: 8.5pt;
-    }
-    .estamp-draft-vendor span {
-      font-weight: 700;
-      letter-spacing: 0.05em;
-    }
-    .estamp-draft-vendor small {
-      font-size: 7.5pt;
-      line-height: 1.25;
-    }
+    .estamp-draft-ref { font-size: 8.5pt; color: #444; }
 
     .estamp-header-row {
       display: grid;
