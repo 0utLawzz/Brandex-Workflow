@@ -602,7 +602,8 @@ export function buildTm48PageHtml(data: TmDocData, opts: TmRenderOptions): strin
     <div class="estamp-section">
       ${issuedHeader
         ? `<img class="issued-estamp-header" src="${escapeHtml(issuedHeader.dataUrl)}" alt="Original case-specific issued E-Stamp header (staff supplied)" />`
-        : `<div class="estamp-draft-slot" aria-label="Internal case details, not an issued E-Stamp">
+        : `<div class="estamp-draft-grid">
+            <div class="estamp-draft-slot" aria-label="Internal case details, not an issued E-Stamp">
               <strong>TM-48 DRAFT — ORIGINAL E-STAMP HEADER REQUIRED</strong>
               <div class="estamp-draft-details-label">INTERNAL CASE DETAILS (NOT AN E-STAMP)</div>
               <div class="estamp-draft-details">
@@ -612,6 +613,11 @@ export function buildTm48PageHtml(data: TmDocData, opts: TmRenderOptions): strin
               </div>
               ${data.serialNo ? `<div class="estamp-draft-ref">Recorded reference (unverified): ${escapeHtml(data.serialNo)}</div>` : ''}
               <div>Attach the original E-Stamp header issued for this case.</div>
+            </div>
+            <div class="estamp-draft-vendor" aria-label="Reserved blank space for physical stamps on printed original">
+              <span>PHYSICAL STAMPS</span>
+              <small>Reserved for Stamp Vendor &amp; Oath Commissioner stamps on printed original</small>
+            </div>
           </div>`}
     </div>
 
@@ -639,19 +645,20 @@ export function buildTm48PageHtml(data: TmDocData, opts: TmRenderOptions): strin
       <span class="dyn-val ${opts.showBlueUnderlines ? 'dyn-navy-underline' : 'dyn-plain-underline'}">DATED: <span${editableAttrs(opts, 'longDate')}>${escapeHtml(data.longDate)}</span></span>
     </div>
 
-    <div class="tm48-signature-block">
-      ${safeApplicantSig ? `<div class="tm48-applicant-sig-wrap"><img src="${escapeHtml(safeApplicantSig)}" alt="Applicant or Authorized Signatory Signature" class="tm48-applicant-sig-img" /></div>` : '<div class="tm48-applicant-sig-space" aria-hidden="true"></div>'}
-      <div class="tm48-sig-caption">${escapeHtml(wording.tm48SignatureCaption)}</div>
-      <div class="tm48-sig-name"${editableAttrs(opts, 'sigDisplay')}>${escapeHtml(wording.tm48SignatureName)}</div>
-      <div class="tm48-sig-type"${editableAttrs(opts, 'appTypeSig')}>${escapeHtml(wording.tm48SignatureSub)}</div>
-      ${wording.tm48SignatoryDetail ? `<div class="tm48-sig-detail"${editableAttrs(opts, 'sigDetail')}>${escapeHtml(wording.tm48SignatoryDetail)}</div>` : ''}
-    </div>
-
     <footer class="tm48-footer">
-      <div class="tm48-notary-slot">
-        ${issuedHeader
-          ? '<!-- Reserved blank space for actual attestation, never generated. -->'
-          : '<div class="tm48-notary-draft-box"><span>OATH COMMISSIONER / NOTARY</span><small>Reserved for physical attestation on printed original</small></div>'}
+      <div class="tm48-attestation-row">
+        <div class="tm48-notary-slot">
+          ${issuedHeader
+            ? '<!-- Reserved blank space for actual attestation, never generated. -->'
+            : '<div class="tm48-notary-draft-box"><span>OATH COMMISSIONER / NOTARY</span><small>Reserved for physical attestation on printed original</small></div>'}
+        </div>
+        <div class="tm48-signature-block">
+          ${safeApplicantSig ? `<div class="tm48-applicant-sig-wrap"><img src="${escapeHtml(safeApplicantSig)}" alt="Applicant or Authorized Signatory Signature" class="tm48-applicant-sig-img" /></div>` : '<div class="tm48-applicant-sig-space" aria-hidden="true"></div>'}
+          <div class="tm48-sig-caption">${escapeHtml(wording.tm48SignatureCaption)}</div>
+          <div class="tm48-sig-name"${editableAttrs(opts, 'sigDisplay')}>${escapeHtml(wording.tm48SignatureName)}</div>
+          <div class="tm48-sig-type"${editableAttrs(opts, 'appTypeSig')}>${escapeHtml(wording.tm48SignatureSub)}</div>
+          ${wording.tm48SignatoryDetail ? `<div class="tm48-sig-detail"${editableAttrs(opts, 'sigDetail')}>${escapeHtml(wording.tm48SignatoryDetail)}</div>` : ''}
+        </div>
       </div>
       <div class="tm48-registrar">
         <div>To,</div>
@@ -1075,31 +1082,61 @@ ${opts.editablePreview ? `
       object-position: center top;
       margin: 0 auto 3mm;
     }
+    .estamp-draft-grid {
+      display: grid;
+      grid-template-columns: 71% 29%;
+      gap: 8px;
+      margin-bottom: 3mm;
+      align-items: stretch;
+      padding-bottom: 3mm;
+      border-bottom: 1.5px solid #222222;
+    }
     .estamp-draft-slot {
       min-height: 44mm;
       display: flex;
       flex-direction: column;
       justify-content: center;
       gap: 3px;
-      padding: 5mm;
+      padding: 4mm 5mm;
       border: 1px dashed #666;
       text-align: center;
       color: #333;
-      font-size: 9.5pt;
+      font-size: 9pt;
       background: #fafafa;
-      margin-bottom: 3mm;
     }
-    .estamp-draft-details-label { font-size: 8pt; letter-spacing: 0.04em; }
+    .estamp-draft-vendor {
+      min-height: 44mm;
+      border: 1px dashed #666;
+      background: #fafafa;
+      padding: 4mm;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+      gap: 4px;
+      color: #555;
+      font-size: 8pt;
+    }
+    .estamp-draft-vendor span {
+      font-weight: 700;
+      letter-spacing: 0.05em;
+    }
+    .estamp-draft-vendor small {
+      font-size: 7.2pt;
+      line-height: 1.25;
+    }
+    .estamp-draft-details-label { font-size: 7.8pt; letter-spacing: 0.04em; }
     .estamp-draft-details {
       display: grid;
-      grid-template-columns: minmax(98px, 1fr) minmax(0, 3fr);
+      grid-template-columns: minmax(84px, 1fr) minmax(0, 2.6fr);
       gap: 2px 8px;
       text-align: left;
       align-items: baseline;
       overflow-wrap: anywhere;
-      padding: 0 4mm;
+      padding: 0 2mm;
     }
-    .estamp-draft-ref { font-size: 8.5pt; color: #444; }
+    .estamp-draft-ref { font-size: 8.2pt; color: #444; }
 
     .estamp-header-row {
       display: grid;
@@ -1245,10 +1282,13 @@ ${opts.editablePreview ? `
 
     .tm48-form-heading {
       font-family: ${font.headingCss};
-      font-size: ${pt * 1.9}pt;
+      font-size: ${pt * 1.95}pt;
       font-weight: 800;
-      margin: 0 0 2px 0;
+      margin: 0 0 3px 0;
       letter-spacing: 0.02em;
+      text-decoration: underline;
+      text-decoration-thickness: 2px;
+      text-underline-offset: 3px;
     }
 
     .tm48-act-line {
@@ -1272,8 +1312,8 @@ ${opts.editablePreview ? `
       font-size: ${pt * 1.0}pt;
       font-variant: small-caps;
       font-weight: 600;
-      line-height: 1.46;
-      margin-bottom: 12px;
+      line-height: 1.42;
+      margin-bottom: 10px;
     }
 
     .tm48-para {
@@ -1285,14 +1325,12 @@ ${opts.editablePreview ? `
       font-weight: 700;
       font-variant: small-caps;
       font-size: ${pt * 1.05}pt;
-      margin-bottom: 24px;
+      margin-bottom: 16px;
     }
 
     .tm48-signature-block {
       text-align: right;
-      margin-left: auto;
-      width: 68%;
-      margin-bottom: 12px;
+      width: 62%;
     }
 
     .tm48-applicant-sig-wrap {
@@ -1358,18 +1396,28 @@ ${opts.editablePreview ? `
       margin-top: auto;
       display: flex;
       flex-direction: column;
-      align-items: flex-start;
-      gap: 6px;
+      align-items: stretch;
+      gap: 8px;
+    }
+
+    .tm48-attestation-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 16px;
+      width: 100%;
     }
 
     .tm48-notary-slot {
-      min-height: 86px;
-      padding-left: 52px;
+      width: 35%;
+      min-height: 82px;
       display: flex;
-      align-items: center;
+      align-items: flex-end;
+      padding-left: 16px;
     }
     .tm48-notary-draft-box {
-      width: 220px;
+      width: 100%;
+      max-width: 210px;
       min-height: 70px;
       border: 1px dashed #777;
       background: #fafafa;
@@ -1384,12 +1432,12 @@ ${opts.editablePreview ? `
       font-family: "Times New Roman", Times, Georgia, serif;
     }
     .tm48-notary-draft-box span {
-      font-size: 8pt;
+      font-size: 7.8pt;
       font-weight: 700;
       letter-spacing: 0.04em;
     }
     .tm48-notary-draft-box small {
-      font-size: 7.2pt;
+      font-size: 7pt;
       line-height: 1.2;
     }
 

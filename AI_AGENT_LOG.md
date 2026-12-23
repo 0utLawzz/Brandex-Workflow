@@ -124,3 +124,9 @@
 - Updated the unattached TM-48 draft layout in `lib/doc-studio/templates.ts` to match classic two-column header proportions and footer attestation spacing with clearly labeled blank boxes reserved for physical Stamp Vendor and Oath Commissioner stamping on printed originals. Kept the case-specific uploaded E-Stamp header scan path unchanged; refused fake barcodes/QR codes, fake E-Stamp certificate metadata, and reusable signed stamp images.
 - PASS: `npm test` (178/178), `node scripts/sync-merge-contract.mjs --check` (exit 0), `npx tsc --noEmit` (exit 0), `compile_applet` (build succeeded), `lint_applet` (0 errors, 3 pre-existing warnings in `TmDocStudio.tsx`).
 - PENDING: Live retry of Cases `#541` and `#543` in the authenticated session with live Drive access to identify the exact `A-006` Drive conflict.
+
+## 2026-12-23 — TM-48 example layout formatting alignment
+
+- Reviewed the supplied example TM-48 PDF for page layout and typography only (no sample applicant PII, E-Stamp ID, barcode/QR, or signed Oath Commissioner / Stamp Vendor stamp images were stored or embedded).
+- Updated `lib/doc-studio/templates.ts` to keep the other session's `INTERNAL CASE DETAILS (NOT AN E-STAMP)` summary inside the 71%/29% draft header grid with a blank right-hand reserved box for physical stamps and a solid bottom rule, underline the main TM-48 heading (keeping `FORM TM-48` spelling configurable via `data.tm48Heading`), tighten justified small-caps body line height, and place the attestation box side-by-side with the right-hand signature block directly above `To, / THE REGISTRAR OF TRADE MARKS`.
+- Preserved structured Stage 1 applicant wording (`deriveApplicantWording`) and the case-specific uploaded E-Stamp header scan flow.
