@@ -594,6 +594,14 @@ export function isIssuedEStampHeaderAttached(data: TmDocData): boolean {
 export function buildTm48PageHtml(data: TmDocData, opts: TmRenderOptions): string {
   const wording = deriveApplicantWording(data);
   const issuedHeader = isIssuedEStampHeaderAttached(data) ? data.issuedEStampHeader : undefined;
+  const applicantDisplay = wording.category === 'company' || !data.cnic
+    ? data.appName : `${data.appName} [${data.cnic}]`;
+  const relationshipLabel = wording.category === 'company' ? 'Signatory'
+    : wording.category === 'partnership' ? 'Partners' : 'S/O';
+  const relationshipValue = wording.category === 'company'
+    ? [data.companySignatoryName, data.companySignatoryCapacity].filter(Boolean).join(', ')
+    : wording.category === 'partnership' && wording.cleanPartners.length
+    ? wording.cleanPartners.map(p => p.name).join(', ') : data.fatherName;
   const safeApplicantSig =
     data.applicantSignatureDataUrl && /^data:image\/(?:png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/.test(data.applicantSignatureDataUrl)
       ? data.applicantSignatureDataUrl
@@ -607,17 +615,17 @@ export function buildTm48PageHtml(data: TmDocData, opts: TmRenderOptions): strin
               <strong>TM-48 DRAFT — ORIGINAL E-STAMP HEADER REQUIRED</strong>
               <div class="estamp-draft-details-label">INTERNAL CASE DETAILS (NOT AN E-STAMP)</div>
               <div class="estamp-draft-details">
-                <span>Case</span><b>${escapeHtml([data.selectionMenu, data.clientCode, data.caseNo].filter(Boolean).join('-') || '—')}</b>
-                <span>Applicant</span><b>${escapeHtml(data.appName || '—')}</b>
-                <span>Trademark / Class</span><b>${escapeHtml(data.folder || '—')}${data.classNo ? ` / C${escapeHtml(data.classNo)}` : ''}</b>
+                <span>Case:</span><b>${escapeHtml([data.selectionMenu, data.clientCode, data.caseNo].filter(Boolean).join('-') || '—')}</b>
+                <span>Applicant:</span><b>${escapeHtml(applicantDisplay || '—')}</b>
+                <span>${relationshipLabel}:</span><b>${escapeHtml(relationshipValue || '—')}</b>
+                <span>Trading as:</span><b>${escapeHtml(data.appTrade || '—')}</b>
+                <span>Address:</span><b>${escapeHtml(data.address || '—')}</b>
+                <span>Trademark / Class:</span><b>${escapeHtml(data.folder || '—')}${data.classNo ? ` / C${escapeHtml(data.classNo)}` : ''}</b>
+                <span>Draft date:</span><b>${escapeHtml(data.longDate || '—')}</b>
               </div>
               ${data.serialNo ? `<div class="estamp-draft-ref">Recorded reference (unverified): ${escapeHtml(data.serialNo)}</div>` : ''}
-              <div>Attach the original E-Stamp header issued for this case.</div>
             </div>
-            <div class="estamp-draft-vendor" aria-label="Reserved blank space for physical stamps on printed original">
-              <span>PHYSICAL STAMPS</span>
-              <small>Reserved for Stamp Vendor &amp; Oath Commissioner stamps on printed original</small>
-            </div>
+            <div class="estamp-draft-vendor" aria-label="Blank space reserved for physical stamps on printed original"></div>
           </div>`}
     </div>
 
@@ -650,7 +658,7 @@ export function buildTm48PageHtml(data: TmDocData, opts: TmRenderOptions): strin
         <div class="tm48-notary-slot">
           ${issuedHeader
             ? '<!-- Reserved blank space for actual attestation, never generated. -->'
-            : '<div class="tm48-notary-draft-box"><span>OATH COMMISSIONER / NOTARY</span><small>Reserved for physical attestation on printed original</small></div>'}
+            : '<!-- Blank space reserved for actual attestation. -->'}
         </div>
         <div class="tm48-signature-block">
           ${safeApplicantSig ? `<div class="tm48-applicant-sig-wrap"><img src="${escapeHtml(safeApplicantSig)}" alt="Applicant or Authorized Signatory Signature" class="tm48-applicant-sig-img" /></div>` : '<div class="tm48-applicant-sig-space" aria-hidden="true"></div>'}
@@ -1084,7 +1092,7 @@ ${opts.editablePreview ? `
     }
     .estamp-draft-grid {
       display: grid;
-      grid-template-columns: 71% 29%;
+      grid-template-columns: minmax(0, 71fr) minmax(0, 29fr);
       gap: 8px;
       margin-bottom: 3mm;
       align-items: stretch;
@@ -1098,16 +1106,16 @@ ${opts.editablePreview ? `
       justify-content: center;
       gap: 3px;
       padding: 4mm 5mm;
-      border: 1px dashed #666;
-      text-align: center;
-      color: #333;
+      border: 0;
+      text-align: left;
+      color: #222;
       font-size: 9pt;
-      background: #fafafa;
+      background: #ffffff;
     }
     .estamp-draft-vendor {
       min-height: 44mm;
-      border: 1px dashed #666;
-      background: #fafafa;
+      border: 0;
+      background: #ffffff;
       padding: 4mm;
       display: flex;
       flex-direction: column;
@@ -1931,4 +1939,3 @@ export function buildClientDirectoryFixedWordDoc(
       '<!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom></w:WordDocument></xml><![endif]-->\n</head>'
     );
 }
-

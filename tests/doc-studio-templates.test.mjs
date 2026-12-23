@@ -213,3 +213,17 @@ test('issued E-Stamp header is a case-specific source image, never fabricated or
   assert.ok(!buildTmDocumentHtml('tm1',scoped).includes(dataUrl));
   assert.equal(isIssuedEStampHeaderAttached({...scoped,issuedEStampHeader:{...header,dataUrl:'data:image/svg+xml;base64,PHN2Zz4='}}),false);
 });
+
+test('TM-48 draft restores applicant, relationship, trading and address without simulated stamp', () => {
+  const data = {...createBlankTmDocData(), recordId:999, appName:'SYNTHETIC APPLICANT',
+    appType:'SOLE PROPRIETOR', fatherName:'SYNTHETIC PARENT', appTrade:'EXAMPLE TRADING',
+    address:'EXAMPLE ADDRESS', cnic:'TEST-ID', classNo:'3', folder:'EXAMPLE MARK'};
+  const html = buildTmDocumentHtml('tm48', data);
+  assert.match(html, /SYNTHETIC APPLICANT \[TEST-ID\]/);
+  assert.match(html, /S\/O:<\/span><b>SYNTHETIC PARENT/);
+  assert.match(html, /Trading as:<\/span><b>EXAMPLE TRADING/);
+  assert.match(html, /Address:<\/span><b>EXAMPLE ADDRESS/);
+  assert.match(html, /INTERNAL CASE DETAILS \(NOT AN E-STAMP\)/);
+  assert.doesNotMatch(html, /aria-label="E-Stamp Verification QR Code"|aria-label="Stamp Vendor Circular Seal"|aria-label="Notary Public Attestation"/);
+  assert.doesNotMatch(html, /<div class="tm48-notary-draft-box">/);
+});
