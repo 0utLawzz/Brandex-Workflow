@@ -130,3 +130,8 @@
 - Reviewed the supplied example TM-48 PDF for page layout and typography only (no sample applicant PII, E-Stamp ID, barcode/QR, or signed Oath Commissioner / Stamp Vendor stamp images were stored or embedded).
 - Updated `lib/doc-studio/templates.ts` to keep the other session's `INTERNAL CASE DETAILS (NOT AN E-STAMP)` summary inside the 71%/29% draft header grid with a blank right-hand reserved box for physical stamps and a solid bottom rule, underline the main TM-48 heading (keeping `FORM TM-48` spelling configurable via `data.tm48Heading`), tighten justified small-caps body line height, and place the attestation box side-by-side with the right-hand signature block directly above `To, / THE REGISTRAR OF TRADE MARKS`.
 - Preserved structured Stage 1 applicant wording (`deriveApplicantWording`) and the case-specific uploaded E-Stamp header scan flow.
+
+## 2026-12-24 — TM-48 recovery
+- Traced exact pre-image-change commit `0e55b6f8ee` and subsequent `4c827afebb`. Original Google Docs template remains unchanged since 18 December; preserved legacy generator not modified at backend.
+- Restored classic non-stamp HTML layout and direct original same-case Google Docs links; added exact-case Settings navigation. No simulated stamp or QR restoration.
+- PASS: 181/181 tests, TypeScript, lint (0 errors; 3 existing warnings), merge-contract check; production untouched.

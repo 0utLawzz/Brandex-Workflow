@@ -7,7 +7,8 @@ import Navbar from '@/app/components/Navbar';
 import Footer from '@/app/components/Footer';
 import Stage1ActionsPanel from '@/app/components/Stage1ActionsPanel';
 import { CLASS_DATA, CONSULTANT_DATA } from '@/lib/data';
-import type { ClientProfile, RecordItem } from '@/lib/standalone-db';
+import type { ClientProfile, DocumentAttachment, RecordItem } from '@/lib/standalone-db';
+import { originalTm48Documents } from '@/lib/doc-studio/original-tm48';
 import { supabaseDB } from '@/lib/supabase-db';
 import { formatCaseReference } from '@/lib/case-reference';
 import { caseLogoSource, safeAssetHref } from '@/lib/asset-url';
@@ -134,6 +135,17 @@ export default function TmDocStudio() {
   const [selectedCaseId, setSelectedCaseId] = useState<string>(initialCaseIdParam || '');
   const [loadingCaseDetail, setLoadingCaseDetail] = useState(false);
   const [savingMeta, setSavingMeta] = useState(false);
+  const [originalTm48, setOriginalTm48] = useState<{ caseId: number; docs: DocumentAttachment[]; error?: boolean } | null>(null);
+  useEffect(() => {
+    const caseId = Number(selectedCaseId);
+    setOriginalTm48(null);
+    if (!Number.isSafeInteger(caseId) || caseId < 1) return;
+    let active = true;
+    void supabaseDB.getDocumentReferences(caseId).then(docs => {
+      if (active) setOriginalTm48({ caseId, docs: originalTm48Documents(caseId, docs) });
+    }).catch(() => { if (active) setOriginalTm48({ caseId, docs: [], error: true }); });
+    return () => { active = false; };
+  }, [selectedCaseId]);
 
   const [openSection, setOpenSection] = useState<SectionKey>('case');
   const [zoomMode, setZoomMode] = useState<ZoomMode>('fit');
@@ -1017,6 +1029,23 @@ export default function TmDocStudio() {
             </span>
           </div>
         </div>
+
+        {docType !== 'tm1' && selectedCaseId && !loadingCaseDetail && String(docData.recordId) === selectedCaseId && (
+          <section className="bx-card-sm mb-4 p-3" aria-label="Original case TM-48 documents">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-bold">Original TM-48 · preserved Google Docs source</h2>
+                <p className="text-xs text-[var(--muted)]">Open the existing case-specific document to retain its original image positions and layout. HTML below is a separate printable draft.</p>
+              </div>
+              <Link href={`/settings?legacyCaseId=${encodeURIComponent(selectedCaseId)}#legacy-generator`} className="bx-btn bx-btn-panel px-3 py-2 text-xs no-underline">Open preserved Legacy Generator</Link>
+            </div>
+            {originalTm48?.caseId === Number(selectedCaseId) && (originalTm48.error
+              ? <p className="mt-2 text-xs">Saved document links could not be loaded. The existing case is unchanged.</p>
+              : originalTm48.docs.length > 0
+                ? <ul className="mt-2 space-y-1">{originalTm48.docs.map(doc => <li key={doc.id}><a href={doc.file_url} target="_blank" rel="noopener noreferrer" className="text-xs font-bold underline">{doc.file_name}</a><span className="ml-2 text-xs text-[var(--muted)]">{doc.created_at ? doc.created_at.slice(0, 10) : ''}</span></li>)}</ul>
+                : <p className="mt-2 text-xs">No original TM-48 Google Docs reference is saved for this case. Use the preserved generator after verifying the case and destination.</p>)}
+          </section>
+        )}
 
         {/* Client Fixed-Column Sheet Export Bar (respects selected Studio font & paper size) */}
         <div className="bx-card-sm mb-4 flex flex-wrap items-center justify-between gap-2 bg-[var(--bg-alt)] px-3 py-2">
