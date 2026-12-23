@@ -42,7 +42,8 @@ import {
   buildTmDownloadFilename,
   buildTmWordDoc,
   createBlankTmDocData,
-  generateEStampSerial,
+  issuedEStampScope,
+  isIssuedEStampHeaderAttached,
   mapRecordToTmDocData,
   resolveClassMetadata,
 } from '@/lib/doc-studio/templates';
@@ -70,7 +71,6 @@ import {
   RotateCcw,
   Save,
   Search,
-  Sparkles,
   Trash2,
   Upload,
   Users,
@@ -148,6 +148,15 @@ export default function TmDocStudio() {
   const modalIframeRef = useRef<HTMLIFrameElement>(null);
   const logoUploadRef = useRef<HTMLInputElement>(null);
   const sigUploadRef = useRef<HTMLInputElement>(null);
+  const eStampUploadRef = useRef<HTMLInputElement>(null);
+  const [eStampConfirmed, setEStampConfirmed] = useState(false);
+  const eStampScope = issuedEStampScope(docData);
+  const eStampAttached = isIssuedEStampHeaderAttached(docData);
+  useEffect(() => {
+    setEStampConfirmed(false);
+    setDocData(prev => prev.issuedEStampHeader && (!isIssuedEStampHeaderAttached(prev) || String(prev.recordId) !== selectedCaseId)
+      ? {...prev, issuedEStampHeader: undefined} : prev);
+  }, [eStampScope, selectedCaseId]);
   const autoLoadedCaseRef = useRef<string | null>(null);
   const autoPrintTriggeredRef = useRef(false);
   const cachedClientsRef = useRef<ClientProfile[] | null>(null);
@@ -350,17 +359,25 @@ export default function TmDocStudio() {
       .slice(0, 120);
   }, [cases, caseSearch]);
 
+  const previewData = useMemo(() => loadingCaseDetail || (docData.recordId && String(docData.recordId) !== selectedCaseId)
+    ? {...docData, issuedEStampHeader: undefined} : docData, [docData, loadingCaseDetail, selectedCaseId]);
   const generatedHtml = useMemo(
-    () => buildTmDocumentHtml(docType, docData, renderOptions),
-    [docType, docData, renderOptions]
+    () => buildTmDocumentHtml(docType, previewData, {...renderOptions, editablePreview: renderOptions.editablePreview && !isIssuedEStampHeaderAttached(previewData)}),
+    [docType, previewData, renderOptions]
   );
+  const isPreviewHeaderCurrent = (doc: Document | null | undefined) => {
+    if (loadingCaseDetail || (docData.recordId && String(docData.recordId) !== selectedCaseId)) return false;
+    const actual = doc?.querySelector('.issued-estamp-header')?.getAttribute('src') || '';
+    const expected = docType !== 'tm1' && isIssuedEStampHeaderAttached(previewData) ? previewData.issuedEStampHeader?.dataUrl : '';
+    return actual === expected;
+  };
 
   // Build snapshot HTML respecting any inline contenteditable edits inside the active preview iframe
   const getExportHtml = (forWord = false): string => {
     const activeIframe = fullscreenOpen ? modalIframeRef.current : iframeRef.current;
     const iframeDoc = activeIframe?.contentDocument;
 
-    if (iframeDoc && iframeDoc.querySelector('.doc-stack')) {
+    if (iframeDoc && iframeDoc.querySelector('.doc-stack') && isPreviewHeaderCurrent(iframeDoc) && !isIssuedEStampHeaderAttached(previewData)) {
       const clone = iframeDoc.documentElement.cloneNode(true) as HTMLElement;
       clone.querySelectorAll('[contenteditable]').forEach(node => {
         node.removeAttribute('contenteditable');
@@ -382,8 +399,8 @@ export default function TmDocStudio() {
     }
 
     return forWord
-      ? buildTmWordDoc(docType, docData, renderOptions)
-      : buildTmDocumentHtml(docType, docData, { ...renderOptions, editablePreview: false });
+      ? buildTmWordDoc(docType, previewData, renderOptions)
+      : buildTmDocumentHtml(docType, previewData, { ...renderOptions, editablePreview: false });
   };
 
   const checkIframeOverflow = () => {
@@ -410,7 +427,7 @@ export default function TmDocStudio() {
     if (!initialAutoPrint || autoPrintTriggeredRef.current) return;
     if (initialCaseIdParam && (loadingCaseDetail || docData.recordId !== Number(initialCaseIdParam))) return;
     const win = iframeRef.current?.contentWindow;
-    if (!win) return;
+    if (!win || !isPreviewHeaderCurrent(iframeRef.current?.contentDocument)) return;
     autoPrintTriggeredRef.current = true;
     window.setTimeout(() => {
       win.focus();
@@ -421,7 +438,7 @@ export default function TmDocStudio() {
   const handlePrint = () => {
     const targetIframe = fullscreenOpen ? modalIframeRef.current : iframeRef.current;
     const win = targetIframe?.contentWindow;
-    if (win) {
+    if (win && isPreviewHeaderCurrent(targetIframe?.contentDocument)) {
       win.focus();
       win.print();
       return;
@@ -430,6 +447,7 @@ export default function TmDocStudio() {
   };
 
   const handleDownloadHtml = () => {
+    if (loadingCaseDetail || (docData.recordId && String(docData.recordId) !== selectedCaseId)) { setNotice('Wait until the selected case is loaded.'); return; }
     const html = getExportHtml(false);
     const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -444,6 +462,7 @@ export default function TmDocStudio() {
   };
 
   const handleDownloadWord = () => {
+    if (loadingCaseDetail || (docData.recordId && String(docData.recordId) !== selectedCaseId)) { setNotice('Wait until the selected case is loaded.'); return; }
     const docHtml = getExportHtml(true);
     const blob = new Blob(['\ufeff', docHtml], { type: 'application/msword;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -536,6 +555,37 @@ export default function TmDocStudio() {
     }
     const dataUrl = await blobToDataUrl(file);
     setDocData(prev => ({ ...prev, imgSrc: dataUrl }));
+  };
+
+  const handleIssuedEStampUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const scope = issuedEStampScope(docData);
+    if (!scope || !eStampConfirmed || loadingCaseDetail || String(docData.recordId) !== selectedCaseId) {
+      setNotice('Select a saved case, enter the issued E-Stamp reference, and confirm it matches first.');
+      return;
+    }
+    if (!/^image\/(png|jpeg)$/.test(file.type) || file.size > 4 * 1024 * 1024 || file.size === 0) {
+      setNotice('Upload the genuine issued E-Stamp header as PNG or JPG, maximum 4 MB.');
+      return;
+    }
+    try {
+      const bytes = new Uint8Array(await file.slice(0, 8).arrayBuffer());
+      const png = bytes.length === 8 && [137,80,78,71,13,10,26,10].every((n,i) => bytes[i] === n);
+      const jpeg = bytes.length >= 3 && bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255;
+      if ((file.type === 'image/png' && !png) || (file.type === 'image/jpeg' && !jpeg)) throw new Error('Invalid image file.');
+      const bitmap = await createImageBitmap(file);
+      const isHeader = bitmap.width >= 500 && bitmap.width / bitmap.height >= 1.8 && bitmap.width / bitmap.height <= 5;
+      bitmap.close();
+      if (!isHeader) throw new Error('Use the original full-width E-Stamp header including its existing QR and stamps, not individual stamp graphics or a full page.');
+      const dataUrl = await blobToDataUrl(file);
+      setDocData(prev => issuedEStampScope(prev) === scope ? { ...prev, issuedEStampHeader: {scope, dataUrl, fileName: file.name} } : prev);
+      setEStampConfirmed(false);
+      setNotice('Original header attached to the matching case only. Review the preview before printing; issuance is not verified by this app.');
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Could not read the E-Stamp image.');
+    }
   };
 
   const handleApplicantSignatureUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1540,21 +1590,22 @@ export default function TmDocStudio() {
                     </div>
 
                     <div>
-                      <div className="mb-1 flex items-center justify-between">
-                        <label className="bx-label text-[10px]">E-Stamp ID (TM-48 Barcode &amp; QR)</label>
-                        <button
-                          type="button"
-                          onClick={() => updateField('serialNo', generateEStampSerial())}
-                          className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-bold text-[var(--accent)] underline"
-                        >
-                          <Sparkles className="h-3 w-3" /> New ID
-                        </button>
+                      <label className="bx-label mb-1 block text-[10px]">Actual E-Stamp ID (from issued document)</label>
+                      <input value={docData.serialNo} onChange={e => updateField('serialNo', e.target.value.toUpperCase())} className="bx-input w-full p-2 font-['DM_Mono',monospace] text-xs font-bold" />
+                    </div>
+                    <div className="space-y-2 rounded-[4px] border-2 border-[var(--black)] bg-[var(--bg-alt)] p-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="bx-label text-[10px]">Original stamped E-Stamp header (TM-48)</span>
+                        {docData.issuedEStampHeader && <button type="button" onClick={() => setDocData(prev => ({...prev, issuedEStampHeader: undefined}))} className="text-[11px] font-bold text-[var(--danger)] underline">Remove</button>}
                       </div>
-                      <input
-                        value={docData.serialNo}
-                        onChange={e => updateField('serialNo', e.target.value.toUpperCase())}
-                        className="bx-input w-full p-2 font-['DM_Mono',monospace] text-xs font-bold"
-                      />
+                      <input ref={eStampUploadRef} type="file" accept="image/png,image/jpeg" onChange={handleIssuedEStampUpload} className="hidden" />
+                      {eStampAttached ? <div className="text-xs font-bold break-all">{docData.issuedEStampHeader?.fileName} · attached for this case/revision</div> : <p className="text-[11px]">No matching original attached. The preview remains a draft.</p>}
+                      <label className="flex items-start gap-2 text-[11px]">
+                        <input type="checkbox" checked={eStampConfirmed} onChange={e => setEStampConfirmed(e.target.checked)} disabled={!eStampScope || loadingCaseDetail} />
+                        <span>I confirm the scan was issued for this exact applicant and case and contains its original QR and stamps.</span>
+                      </label>
+                      <button type="button" disabled={!eStampScope || !eStampConfirmed || loadingCaseDetail} onClick={() => eStampUploadRef.current?.click()} className="bx-btn bx-btn-panel w-full py-2 text-xs disabled:opacity-50"><Upload className="h-3.5 w-3.5" /> Upload original header (PNG/JPG)</button>
+                      <p className="text-[10px] leading-snug text-[var(--muted)]">Full-width header only. Original image stays unchanged; no stamp or QR is recreated. Attachment is private to this open case session; reattach after switching cases or editing identity details. Inline editing is disabled while attached; use the form fields.</p>
                     </div>
 
                     <div className="grid grid-cols-3 gap-2">
@@ -1840,8 +1891,6 @@ export default function TmDocStudio() {
                       {(
                         [
                           ['showSignatureGraphic', 'Show Advocate Signature Stroke (TM-1, separate)'],
-                          ['showVendorStamps', 'Show E-Stamp Vendor Seals (TM-48)'],
-                          ['showNotaryStamp', 'Show Notary Attestation Stamp (TM-48)'],
                           ['showBlueUnderlines', 'Navy Blue Underlined Dynamic Fields'],
                           ['footerIncludeSeries', 'Include Series Prefix in TM-1 Footer'],
                           ['editablePreview', 'Allow Click-to-Edit Directly in Preview'],

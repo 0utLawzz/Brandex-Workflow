@@ -740,3 +740,9 @@ The Preview Apps Script is now Version 4 with redacted `doPost` logging. The App
 - **PASS (actual isolated Apps Script/Drive):** All three prefixes created and reused correctly; live templates produced correctly named TM-1 and TM-48 in a private synthetic case's Documents folder, with nonempty bytes and the correct synthetic applicant. Repeated generation returned the same documents; mismatched sibling was rejected. Actual configured A/N/X roots are Restricted and writable. Authenticated lookup reused an existing folder without creating it; unauthorized and incomplete generation requests were rejected.
 - **PASS (Apps Script production):** Authorized deployment updated to version 89, same deployment identity, account and access; test-only wrappers removed. Live unauthenticated request returned the expected authentication error. Existing client data and legacy functions preserved.
 - **PENDING:** GitHub CI, matching Vercel Production release, signed-in app acceptance. No actual client or case was created or modified by the tests.
+
+
+### 2026-12-23 — TM-48 issued E-Stamp attachment
+
+Owner approved a case-specific upload and production release. Preserve original header/QR and stamps as a single unmodified raster of the issued E-Stamp header, not reusable signed stamp assets or generated official-looking identifiers. Drafts without a matching upload show an explicit draft slot. No DB or Apps Script changes. Acceptance: same-case binding, invalid input, cross-case/revision/applicant change, TM-1 isolation, preview/export and build.
+- PASS: 177/177 tests; TypeScript; lint (0 errors, three existing warnings); merge-contract check. Synthetic data only, no operational records written. Browser acceptance and production release pending.

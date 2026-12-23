@@ -8,6 +8,9 @@ import {
   buildTmDownloadFilename,
   buildTmFooterReference,
   buildTmWordDoc,
+  createBlankTmDocData,
+  issuedEStampScope,
+  isIssuedEStampHeaderAttached,
   mapRecordToTmDocData,
 } from '../lib/doc-studio/templates.ts';
 import { FONT_FAMILIES } from '../lib/doc-studio/types.ts';
@@ -111,7 +114,8 @@ test('buildTmDocumentHtml renders TM-1, TM-48, and Combined Packet safely with p
   assert.match(tm48Html, /PB-ISB-LYS8T34BLNFF8J9RUT/);
   assert.match(tm48Html, /TRADE MARKS ACT, 2001/);
   assert.match(tm48Html, /FORM \(S\) TM-50/);
-  assert.match(tm48Html, /نوٹ یہ ٹرانزیکشن/);
+  assert.match(tm48Html, /ORIGINAL E-STAMP HEADER REQUIRED/);
+  assert.doesNotMatch(tm48Html, /aria-label="Stamp Vendor Circular Seal"|aria-label="E-Stamp Verification QR Code"|aria-label="Notary Public Attestation"/);
 
   const bothHtml = buildTmDocumentHtml('both', docData);
   assert.match(bothHtml, /class="doc-page tm1-page"/);
@@ -186,4 +190,26 @@ test('Doc Studio exposes expanded fonts and fixed-column client directory export
   const fixedWord = buildClientDirectoryFixedWordDoc([], { fontFamily: 'calibri-clean' });
   assert.match(fixedWord, /urn:schemas-microsoft-com:office:word/);
   assert.match(fixedWord, /table-layout:\s*fixed/);
+});
+
+
+test('issued E-Stamp header is a case-specific source image, never fabricated or reused', () => {
+  assert.equal(createBlankTmDocData().serialNo, '');
+  const data = {...createBlankTmDocData(), recordId: 81001, revision: 1, appName: 'SYNTHETIC QA APPLICANT', serialNo: 'TEST-REFERENCE-001'};
+  const dataUrl = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==';
+  const header = {scope: issuedEStampScope(data), dataUrl, fileName:'synthetic.png'};
+  const scoped = {...data, issuedEStampHeader:header};
+  assert.ok(isIssuedEStampHeaderAttached(scoped));
+  for (const variant of [{recordId:81002},{revision:2},{serialNo:'OTHER'},{appName:'OTHER'},{address:'OTHER'},{cnic:'OTHER'},{caseNo:'999'}]) {
+    const changed = {...scoped,...variant}; assert.equal(isIssuedEStampHeaderAttached(changed),false);
+    assert.match(buildTmDocumentHtml('tm48',changed),/ORIGINAL E-STAMP HEADER REQUIRED/);
+    assert.doesNotMatch(buildTmDocumentHtml('tm48',changed),/src="data:image\/png;base64/);
+  }
+  const html = buildTmDocumentHtml('tm48',scoped,{showVendorStamps:true,showNotaryStamp:true});
+  assert.match(html, /class="issued-estamp-header"/);
+  assert.ok(html.includes(dataUrl));
+  assert.doesNotMatch(html, /aria-label="Stamp Vendor Circular Seal"|aria-label="E-Stamp Verification QR Code"|aria-label="Notary Public Attestation"/);
+  assert.ok(buildTmWordDoc('tm48',scoped).includes(dataUrl));
+  assert.ok(!buildTmDocumentHtml('tm1',scoped).includes(dataUrl));
+  assert.equal(isIssuedEStampHeaderAttached({...scoped,issuedEStampHeader:{...header,dataUrl:'data:image/svg+xml;base64,PHN2Zz4='}}),false);
 });

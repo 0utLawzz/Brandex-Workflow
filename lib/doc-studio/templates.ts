@@ -2,7 +2,6 @@ import { CLASS_DATA, CONSULTANT_DATA, LAW_FIRM_DEFAULT } from '../data.ts';
 import type { ClientProfile, RecordItem } from '../standalone-db.ts';
 import { caseLogoSource, safeAssetHref } from '../asset-url.ts';
 import { toDateInputValue } from '../case-reference.ts';
-import { buildCode128BarcodeSvg, buildQrCodeSvg } from './barcode.ts';
 import {
   DEFAULT_ADVOCATES_LIST,
   DEFAULT_RENDER_OPTIONS,
@@ -35,15 +34,6 @@ export function escapeHtml(value: unknown): string {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
-}
-
-export function generateEStampSerial(): string {
-  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-  let suffix = '';
-  for (let i = 0; i < 18; i++) {
-    suffix += chars.charAt(Math.floor(Math.random() * chars.length));
-  }
-  return `PB-ISB-${suffix}`;
 }
 
 export function formatLongLegalDate(raw?: string): string {
@@ -122,7 +112,7 @@ export function createBlankTmDocData(): TmDocData {
     year: String(now.getFullYear()),
     conName: LAW_FIRM_DEFAULT.name,
     conAddr: LAW_FIRM_DEFAULT.addr,
-    serialNo: generateEStampSerial(),
+    serialNo: '',
     issueDate: formatIssueDateDisplay(now.toISOString()),
     expiryDate: '',
     longDate: formatLongLegalDate(now.toISOString()),
@@ -190,7 +180,7 @@ export function mapRecordToTmDocData(
     companySignatoryCapacity: record.stage1Meta?.companySignatoryCapacity || '',
     conName,
     conAddr,
-    serialNo: (record.serialNo || '').trim().toUpperCase() || generateEStampSerial(),
+    serialNo: (record.serialNo || '').trim().toUpperCase(),
     issueDate: formatIssueDateDisplay(record.issueDate || record.date),
     expiryDate: (record.expiryDate || '').trim().toUpperCase(),
     longDate: formatLongLegalDate(record.issueDate || record.date),
@@ -223,63 +213,6 @@ function buildSignatorySignatureSvg(): string {
     <path d="M51,48 C63,46 86,43 106,46 C113,47 110,55 98,55 C87,55 83,46 95,41 C106,36 122,38 128,43"
       fill="none" stroke="#0c0c0c" stroke-width="2.1" stroke-linecap="round"/>
   </svg>`;
-}
-
-function buildVendorStampsSvg(data: TmDocData): string {
-  const vendor = escapeHtml(data.vendorNameShort || 'MUHAMMAD SUBHANI MUGHAL');
-  const lic = escapeHtml(data.vendorLicenseNo || 'Lic No 499');
-  const loc = escapeHtml(data.vendorLocationShort || 'Tramery Tarlai Islamabad');
-  return `<div class="vendor-stamps-wrap">
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="84" height="84" class="vendor-seal" role="img" aria-label="Stamp Vendor Circular Seal">
-      <circle cx="60" cy="60" r="52" fill="none" stroke="#2c449c" stroke-width="2.2" opacity="0.82"/>
-      <circle cx="60" cy="60" r="35" fill="none" stroke="#2c449c" stroke-width="1.2" opacity="0.72"/>
-      <defs>
-        <path id="topArc" d="M 18,60 A 42,42 0 1,1 102,60" />
-        <path id="botArc" d="M 102,64 A 42,42 0 1,1 18,64" />
-      </defs>
-      <text font-family="Georgia, serif" font-size="8.5" font-weight="bold" fill="#2c449c" letter-spacing="1.2" opacity="0.85">
-        <textPath href="#topArc" startOffset="50%" text-anchor="middle">TARIQ IQBAL · PB-499</textPath>
-      </text>
-      <text font-family="Georgia, serif" font-size="8" font-weight="bold" fill="#2c449c" letter-spacing="1.4" opacity="0.82">
-        <textPath href="#botArc" startOffset="50%" text-anchor="middle">ISLAMABAD</textPath>
-      </text>
-      <path d="M40,66 C45,45 55,41 53,63 C52,72 60,44 69,48 C74,50 66,73 79,57 M45,59 L82,53"
-        fill="none" stroke="#2c449c" stroke-width="2.1" stroke-linecap="round" opacity="0.8"/>
-    </svg>
-    <div class="vendor-text-stamp">
-      <div class="vendor-line">${vendor}</div>
-      <div class="vendor-line">STAMP VENDOR ${lic}</div>
-      <div class="vendor-line">${loc}</div>
-    </div>
-    <div class="vendor-urdu-box" dir="rtl">
-      <div class="vendor-urdu-title">نوٹ</div>
-      <div class="vendor-urdu-body">یہ اسٹامپ پیپر کسی بھی سرکاری اراضی یا CDA و ریاستی اداروں کی زمین کی خرید و فروخت کیلئے جاری نہیں کیا گیا۔</div>
-    </div>
-  </div>`;
-}
-
-function buildNotaryStampSvg(): string {
-  return `<div class="notary-stamp-wrap" aria-label="Notary Public Attestation">
-    <div class="notary-title">ATTESTED</div>
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="84" height="84" class="notary-seal">
-      <circle cx="60" cy="60" r="51" fill="none" stroke="#243c96" stroke-width="2.2" opacity="0.82"/>
-      <circle cx="60" cy="60" r="35" fill="none" stroke="#243c96" stroke-width="1.2" opacity="0.72"/>
-      <defs>
-        <path id="notaryTop" d="M 18,60 A 42,42 0 1,1 102,60" />
-        <path id="notaryBot" d="M 102,64 A 42,42 0 1,1 18,64" />
-      </defs>
-      <text font-family="Arial, sans-serif" font-size="8" font-weight="bold" fill="#243c96" letter-spacing="1" opacity="0.85">
-        <textPath href="#notaryTop" startOffset="50%" text-anchor="middle">ADVOCATE · NOTARY PUBLIC</textPath>
-      </text>
-      <text font-family="Arial, sans-serif" font-size="7.5" font-weight="bold" fill="#243c96" letter-spacing="0.8" opacity="0.82">
-        <textPath href="#notaryBot" startOffset="50%" text-anchor="middle">DISTRICT COURTS</textPath>
-      </text>
-      <text x="60" y="56" text-anchor="middle" font-family="Arial, sans-serif" font-size="8.5" font-weight="bold" fill="#243c96" opacity="0.85">Notary Public</text>
-      <text x="60" y="72" text-anchor="middle" font-family="Arial, sans-serif" font-size="7" fill="#243c96" opacity="0.75">Date _______</text>
-      <path d="M32,62 C44,46 52,44 50,64 C55,48 68,45 78,56 L92,50"
-        fill="none" stroke="#1e2d70" stroke-width="2" stroke-linecap="round" opacity="0.72"/>
-    </svg>
-  </div>`;
 }
 
 function editableAttrs(opts: TmRenderOptions, fieldKey: string): string {
@@ -641,103 +574,35 @@ export function buildTm1PageHtml(data: TmDocData, opts: TmRenderOptions): string
   </section>`;
 }
 
+// Bound to the selected saved case, actual recorded stamp reference, applicant and revision.
+// The image is an original header supplied by staff; the application does not authenticate issuance.
+export function issuedEStampScope(data: TmDocData): string {
+  if (!Number.isSafeInteger(data.recordId) || !data.recordId || !data.serialNo.trim() || !data.appName.trim()) return '';
+  return JSON.stringify([data.recordId, data.revision || 1, data.selectionMenu, data.clientCode, data.caseNo,
+    data.serialNo.trim().toUpperCase(), data.issueDate, data.appName, data.appType, data.cnic,
+    data.fatherName, data.appTrade, data.address, data.classNo, data.tm, data.folder,
+    data.companySignatoryName, data.companySignatoryCapacity, data.partners]);
+}
+
+export function isIssuedEStampHeaderAttached(data: TmDocData): boolean {
+  const scope = issuedEStampScope(data);
+  const header = data.issuedEStampHeader;
+  return Boolean(scope && header && header.scope === scope && header.dataUrl.length <= 6_000_000 &&
+    /^data:image\/(?:png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/.test(header.dataUrl));
+}
+
 export function buildTm48PageHtml(data: TmDocData, opts: TmRenderOptions): string {
-  const barcodeSvg = buildCode128BarcodeSvg(data.serialNo, { height: 34, className: 'estamp-barcode-svg' });
-  const qrSvg = buildQrCodeSvg(data.serialNo, { sizePx: 66, className: 'estamp-qr-svg' });
   const wording = deriveApplicantWording(data);
-  const appWithCnic = wording.category === 'company'
-    ? data.appName
-    : data.cnic
-    ? `${data.appName} [${data.cnic}]`
-    : data.appName;
+  const issuedHeader = isIssuedEStampHeaderAttached(data) ? data.issuedEStampHeader : undefined;
   const safeApplicantSig =
     data.applicantSignatureDataUrl && /^data:image\/(?:png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/.test(data.applicantSignatureDataUrl)
       ? data.applicantSignatureDataUrl
       : '';
-  const fatherLabel = wording.category === 'company'
-    ? 'Signatory:'
-    : wording.category === 'partnership'
-    ? 'Partners:'
-    : 'S/O:';
-  const fatherValue = wording.category === 'company'
-    ? (data.companySignatoryName
-        ? `${data.companySignatoryName}${data.companySignatoryCapacity ? ` (${data.companySignatoryCapacity})` : ''}`
-        : '—')
-    : wording.category === 'partnership' && wording.cleanPartners.length > 0
-    ? wording.cleanPartners.map(p => p.name).join(', ')
-    : (data.fatherName || '—');
-
   return `<section class="doc-page tm48-page" aria-label="Form TM-48">
     <div class="estamp-section">
-    <div class="estamp-header-row">
-      <div class="estamp-barcode-col">
-        ${barcodeSvg}
-      </div>
-      <div class="estamp-title-col">
-        <div class="estamp-heading">E-STAMP</div>
-      </div>
-      <div class="estamp-qr-col">
-        ${qrSvg}
-      </div>
-      <div class="estamp-vendor-col">
-        ${opts.showVendorStamps ? buildVendorStampsSvg(data) : ''}
-      </div>
-    </div>
-
-    <table class="estamp-meta-table">
-      <colgroup>
-        <col style="width: 30%;" />
-        <col style="width: 70%;" />
-      </colgroup>
-      <tbody>
-        <tr>
-          <td class="meta-k">E-Stamp ID:</td>
-          <td class="meta-v strong"${editableAttrs(opts, 'serialNo')}>${escapeHtml(data.serialNo)}</td>
-        </tr>
-        <tr>
-          <td class="meta-k">Stamp Type:</td>
-          <td class="meta-v"${editableAttrs(opts, 'stampType')}>${escapeHtml(data.stampType)}</td>
-        </tr>
-        <tr>
-          <td class="meta-k">Amount:</td>
-          <td class="meta-v"${editableAttrs(opts, 'stampAmount')}>${escapeHtml(data.stampAmount)}</td>
-        </tr>
-        <tr>
-          <td class="meta-k">Description:</td>
-          <td class="meta-v"${editableAttrs(opts, 'stampDesc')}>${escapeHtml(data.stampDesc)}</td>
-        </tr>
-        <tr class="meta-spacer"><td colspan="2"></td></tr>
-        <tr>
-          <td class="meta-k">Applicant:</td>
-          <td class="meta-v strong"${editableAttrs(opts, 'appWithCnic')}>${escapeHtml(appWithCnic)}</td>
-        </tr>
-        <tr>
-          <td class="meta-k">${fatherLabel}</td>
-          <td class="meta-v"${editableAttrs(opts, 'fatherName')}>${escapeHtml(fatherValue)}</td>
-        </tr>
-        <tr>
-          <td class="meta-k">Address:</td>
-          <td class="meta-v"${editableAttrs(opts, 'address')}>${escapeHtml(data.address || '—')}</td>
-        </tr>
-        <tr>
-          <td class="meta-k">Issue Date:</td>
-          <td class="meta-v"${editableAttrs(opts, 'issueDate')}>${escapeHtml(data.issueDate)}</td>
-        </tr>
-        <tr>
-          <td class="meta-k">Amount in Words:</td>
-          <td class="meta-v strong"${editableAttrs(opts, 'amountWords')}>${escapeHtml(data.amountWords)}</td>
-        </tr>
-        <tr>
-          <td class="meta-k">Vendor Information:</td>
-          <td class="meta-v"${editableAttrs(opts, 'vendorInfo')}>${escapeHtml(data.vendorInfo)}</td>
-        </tr>
-      </tbody>
-    </table>
-
-    <div class="estamp-notice-box">
-      <div class="estamp-notice-urdu" dir="rtl">نوٹ یہ ٹرانزیکشن تاریخ اجرہ سے سات دنوں تک کے لیے قابل استعمال ہے ای اسٹامپ کی تصدیق بذریعہ ویب سائٹ، کیو آر کوڈ یا ایس ایم ایس سے کی جا سکتی ہے</div>
-      <div class="estamp-notice-en">Type “eStamp” &lt;16 digit eStamp Number&gt;” send to 8100</div>
-    </div>
+      ${issuedHeader
+        ? `<img class="issued-estamp-header" src="${escapeHtml(issuedHeader.dataUrl)}" alt="Original case-specific issued E-Stamp header (staff supplied)" />`
+        : `<div class="estamp-draft-slot"><strong>TM-48 DRAFT — ORIGINAL E-STAMP HEADER REQUIRED</strong><div>Attach the actual issued E-Stamp header for this case. No attestation, official QR or stamp is generated here.</div>${data.serialNo ? `<div>Recorded reference (unverified): ${escapeHtml(data.serialNo)}</div>` : ''}</div>`}
     </div>
 
     <header class="tm48-title-block">
@@ -774,7 +639,7 @@ export function buildTm48PageHtml(data: TmDocData, opts: TmRenderOptions): strin
 
     <footer class="tm48-footer">
       <div class="tm48-notary-slot">
-        ${opts.showNotaryStamp ? buildNotaryStampSvg() : ''}
+        <!-- Reserved blank space for actual attestation, never generated. -->
       </div>
       <div class="tm48-registrar">
         <div>To,</div>
@@ -1187,6 +1052,29 @@ ${opts.editablePreview ? `
     .estamp-section .estamp-heading,
     .estamp-section .estamp-notice-en {
       font-family: "Times New Roman", Times, Georgia, serif !important;
+    }
+
+    .issued-estamp-header {
+      display: block;
+      width: 100%;
+      height: auto;
+      max-height: 66mm;
+      object-fit: contain;
+      object-position: center top;
+      margin: 0 auto 3mm;
+    }
+    .estamp-draft-slot {
+      min-height: 48mm;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 5px;
+      padding: 6mm;
+      border: 1px dashed #777;
+      text-align: center;
+      color: #333;
+      margin-bottom: 3mm;
+      font-size: 10pt;
     }
 
     .estamp-header-row {

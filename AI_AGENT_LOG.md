@@ -102,3 +102,8 @@
 - PASS: 176/176 local tests, TypeScript, lint (0 errors, 3 existing warnings), build, merge contract, script syntax. Actual private synthetic Drive folder and TM-1/TM-48 generation/reuse and wrong-sibling rejection passed. Three restricted roots verified, client lookup and auth guards exercised.
 - PASS: authorized Apps Script version 89 deployed to unchanged endpoint; live unauthorized request rejected. No real client/case records changed.
 - PENDING: release PR CI, Vercel production and signed-in UI.
+
+## 2026-12-23 — Case-specific issued E-Stamp header
+
+- Added authenticated Doc Studio original-header upload, PNG/JPG type/size/dimensions checks, saved-case/reference identity and revision scope, and draft fallback. No generated official stamp, barcode or QR on TM-48; original supplied raster is preserved. Existing applicant signature upload remains separate. No DB, Drive, Apps Script or operational record writes.
+- PASS: 177/177 local tests including scope mismatch, invalid image URL, TM-1 isolation, and HTML/Word output; TypeScript, lint (0 errors, 3 pre-existing warnings), merge-contract check. Production release/build and authenticated browser acceptance tracked separately.
