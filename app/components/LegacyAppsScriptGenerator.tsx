@@ -10,6 +10,7 @@ import { formatCaseReference } from '@/lib/case-reference';
 import { requestWithTransfer } from '@/lib/api-request-client';
 import { safeAssetHref } from '@/lib/asset-url';
 import { deriveUsageClause } from '@/lib/doc-studio/stage1-model';
+import { buildTmDocumentHtml, buildTmDownloadFilename, mapRecordToTmDocData } from '@/lib/doc-studio/templates';
 
 export default function LegacyAppsScriptGenerator() {
   const [cases, setCases] = useState<RecordItem[]>([]);
@@ -69,6 +70,38 @@ export default function LegacyAppsScriptGenerator() {
     () => cases.find(c => String(c.id) === selectedId) || null,
     [cases, selectedId]
   );
+
+  // Backup downloads are independent of Drive routing and Google Docs.
+  // They produce unsigned drafts; no case record, folder, or filing changes.
+  const handleDownloadDraft = async () => {
+    if (!selectedCase || running) return;
+    const recordId = selectedCase.id;
+    setRunning(true);
+    setLastResult(null);
+    setStatusKind('info');
+    setStatusMsg('Preparing printable drafts from the saved case…');
+    try {
+      const record = await supabaseDB.getRecord(recordId);
+      if (!record || record.id !== recordId) throw new Error('The saved case could not be loaded. Retry after the connection is restored.');
+      const data = mapRecordToTmDocData(record);
+      const html = buildTmDocumentHtml('both', data, { editablePreview: false });
+      const url = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = buildTmDownloadFilename('both', data, 'html');
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setStatusKind('success');
+      setStatusMsg('TM-1 and TM-48 printable drafts downloaded. Open the HTML to print. No Drive or case records were changed.');
+    } catch (error) {
+      setStatusKind('error');
+      setStatusMsg(error instanceof Error ? error.message : 'Draft download failed.');
+    } finally {
+      setRunning(false);
+    }
+  };
 
   const handleRunLegacy = async () => {
     if (!selectedId || running) return;
@@ -257,6 +290,11 @@ export default function LegacyAppsScriptGenerator() {
           </button>
           {selectedId && (
             <>
+              <button type="button" disabled={running} onClick={() => void handleDownloadDraft()}
+                className="bx-btn bx-btn-teal px-3.5 py-2 text-xs">
+                <Printer className="h-3.5 w-3.5" />
+                Download printable drafts (no Drive)
+              </button>
               <Link
                 href={`/doc-studio?caseId=${encodeURIComponent(selectedId)}&doc=packet`}
                 className="bx-btn bx-btn-teal px-3.5 py-2 text-xs no-underline"
