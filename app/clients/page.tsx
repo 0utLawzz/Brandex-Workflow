@@ -3,7 +3,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import Navbar from '@/app/components/Navbar';
 import Footer from '@/app/components/Footer';
-import DriveFolderPicker from '@/app/components/DriveFolderPicker';
 import { CONSULTANT_DATA, LAW_FIRM_DEFAULT } from '@/lib/data';
 import { buildClientDirectoryFixedHtml, buildClientDirectoryFixedWordDoc } from '@/lib/doc-studio/templates';
 import { ClientProfile } from '@/lib/standalone-db';
@@ -26,8 +25,6 @@ export default function ClientsPage() {
   const [address, setAddress] = useState('');
   const [consultantName, setConsultantName] = useState(LAW_FIRM_DEFAULT.name);
   const [customConsultant, setCustomConsultant] = useState(false);
-  const [driveFolderId, setDriveFolderId] = useState('');
-  const [driveFolderName, setDriveFolderName] = useState('');
   const [allowMultiIdentity, setAllowMultiIdentity] = useState(false);
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
@@ -63,6 +60,17 @@ export default function ClientsPage() {
   const [editFormData, setEditFormData] = useState<Partial<ClientProfile>>({});
   const [editCustomConsultant, setEditCustomConsultant] = useState(false);
   const [editSaving, setEditSaving] = useState(false);
+  const [folderBusy, setFolderBusy] = useState(false);
+  const ensureSavedClientFolder = async () => {
+    if (!editingClient || folderBusy) return;
+    setFolderBusy(true); setErrorMsg('');
+    try {
+      const updated = await supabaseDB.ensureClientDriveFolder(editingClient.id);
+      setEditingClient(updated); await loadClients();
+      setSuccessMsg('Client Drive folder verified and linked.');
+    } catch (error) { setErrorMsg(error instanceof Error ? error.message : 'Drive folder could not be verified.'); }
+    finally { setFolderBusy(false); }
+  };
 
   const printFixedClientSheet = () => {
     const list = visibleClients.length ? visibleClients : clients;
@@ -211,8 +219,8 @@ export default function ClientsPage() {
   const handleAddClient = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!clientName.trim()) return;
-    if (!/^[A-Z][A-Z0-9]{0,7}$/.test(clientPrefix.trim().toUpperCase())) {
-      setErrorMsg('Client prefix must start with a letter and contain 1–8 letters or numbers.');
+    if (!/^[ANX]$/.test(clientPrefix.trim().toUpperCase())) {
+      setErrorMsg('Choose A, N or X for automatic Drive filing.');
       return;
     }
     const newCnic = formatPakistaniCnic(cnic);
@@ -238,7 +246,7 @@ export default function ClientsPage() {
         client_prefix: clientPrefix.trim().toUpperCase(),
         city: clientCity.trim().toUpperCase(),
         folder_reference: clientFolderReference.trim().toUpperCase(),
-        drive_folder_id: driveFolderId || undefined,
+        autoDriveFolder: true,
         allowMultiIdentity: matchingCodeClients.length > 0 && allowMultiIdentity,
         client_name: clientName.trim().toUpperCase(),
         father_name: fatherName.trim().toUpperCase(),
@@ -263,8 +271,6 @@ export default function ClientsPage() {
       setCnic('');
       setAddress('');
       setPhone(''); setEmail('');
-      setDriveFolderId('');
-      setDriveFolderName('');
       setAllowMultiIdentity(false);
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to save client');
@@ -482,45 +488,8 @@ export default function ClientsPage() {
             </div>
 
             <div className="sm:col-span-2 rounded-[4px] border-2 border-[var(--black)] bg-[var(--bg-alt)] p-3">
-              <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
-                <span className="bx-label text-[0.72rem]">Google Drive Folder (Optional)</span>
-                {driveFolderId && (
-                  <button
-                    type="button"
-                    onClick={() => { setDriveFolderId(''); setDriveFolderName(''); }}
-                    className="cursor-pointer text-[0.7rem] font-bold text-[var(--danger)] underline"
-                  >
-                    Remove selected folder
-                  </button>
-                )}
-              </div>
-              <div className="flex flex-wrap items-center gap-3">
-                <DriveFolderPicker
-                  mode="select"
-                  buttonLabel={driveFolderId ? 'Change Google Drive folder' : 'Choose Google Drive folder'}
-                  onError={setErrorMsg}
-                  onSaved={(id, name) => {
-                    setDriveFolderId(id);
-                    setDriveFolderName(name || '');
-                    setSuccessMsg(`Google Drive folder verified${name ? `: ${name}` : ''}.`);
-                  }}
-                />
-                {driveFolderId ? (
-                  <div className="text-xs font-semibold text-[var(--accent4)]">
-                    Selected: <strong>{driveFolderName || driveFolderId}</strong>{' '}
-                    <a
-                      href={`https://drive.google.com/drive/folders/${encodeURIComponent(driveFolderId)}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="ml-1 underline"
-                    >
-                      Open
-                    </a>
-                  </div>
-                ) : (
-                  <span className="text-xs text-[var(--muted)]">Pick a Drive folder for automatic case document storage.</span>
-                )}
-              </div>
+              <span className="bx-label text-[0.72rem]">Google Drive Folder • Automatic</span>
+              <p className="mt-2 text-xs text-[var(--muted)]">Saving this client will find the existing folder by prefix and code or create it under its configured Drive root. Future case documents use the saved folder.</p>
             </div>
 
             <div className="flex items-end">
@@ -652,7 +621,7 @@ export default function ClientsPage() {
 
             <form onSubmit={handleSaveEditedClient} className="flex flex-col gap-3 font-['Space_Grotesk'] text-[0.85rem]">
               <div className="grid gap-3 sm:grid-cols-2"><label className="bx-label text-[0.7rem]">Phone<input type="tel" maxLength={40} value={editFormData.phone || ''} onChange={event => setEditFormData(current => ({ ...current, phone: event.target.value }))} className="bx-input mt-1 w-full p-2 font-['Space_Grotesk'] text-sm normal-case" /></label><label className="bx-label text-[0.7rem]">Email<input type="email" maxLength={254} value={editFormData.email || ''} onChange={event => setEditFormData(current => ({ ...current, email: event.target.value }))} className="bx-input mt-1 w-full p-2 font-['Space_Grotesk'] text-sm normal-case" /></label></div>
-              <div className="rounded-[4px] border-2 border-[var(--black)] bg-white p-3"><p className="bx-label mb-2 text-[0.7rem]">Google Drive destination</p><DriveFolderPicker clientId={editingClient.id} onError={setErrorMsg} onSaved={() => { setEditingClient(null); void loadClients(); setSuccessMsg('Google Drive destination saved.'); }} />{editingClient.drive_folder_id && <a href={`https://drive.google.com/drive/folders/${encodeURIComponent(editingClient.drive_folder_id)}`} target="_blank" rel="noopener noreferrer" className="mt-2 block text-xs font-bold text-[var(--accent4)] underline">Open saved folder</a>}</div>
+              <div className="rounded-[4px] border-2 border-[var(--black)] bg-white p-3"><p className="bx-label mb-2 text-[0.7rem]">Google Drive destination</p><button type="button" disabled={folderBusy} className="bx-btn bx-btn-secondary px-3 py-2 text-xs" onClick={() => void ensureSavedClientFolder()}>{folderBusy ? 'Checking folder…' : editingClient.drive_folder_id ? 'Verify Linked Folder' : 'Find or Create Folder'}</button>{editingClient.drive_folder_id && <a href={`https://drive.google.com/drive/folders/${encodeURIComponent(editingClient.drive_folder_id)}`} target="_blank" rel="noopener noreferrer" className="mt-2 block text-xs font-bold text-[var(--accent4)] underline">Open saved folder</a>}</div>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <div>
                   <label className="bx-label mb-1 block text-[0.7rem]">Prefix</label>

@@ -95,3 +95,10 @@
 - After approved referrer fix `b16fed7`, production CI and build passed. Live Picker advanced from Google developer-key rejection to the app's unsupported-response error. The callback previously set its handled flag and closed the dialog before identifying a terminal action.
 - Ignore non-terminal or unknown callbacks without clearing the timeout; accept only Google's PICKED, CANCEL, ERROR. Handle exact selected folder only, retain same-case server validation and timeout. No changes to OAuth scopes, credentials, data or permissions.
 - PASS local 165/165 tests (new regression for nonterminal callbacks), lint (existing warnings only), contract check. Hosted folder selection remains the final acceptance test.
+
+## 2026-12-23 — Automatic Drive folders
+
+- User approved automatic A/N/X client folder resolution and generation into the exact saved case; no required client Picker, no manual folder IDs. Separate automatic Apps Script module preserves legacy behavior.
+- PASS: 176/176 local tests, TypeScript, lint (0 errors, 3 existing warnings), build, merge contract, script syntax. Actual private synthetic Drive folder and TM-1/TM-48 generation/reuse and wrong-sibling rejection passed. Three restricted roots verified, client lookup and auth guards exercised.
+- PASS: authorized Apps Script version 89 deployed to unchanged endpoint; live unauthorized request rejected. No real client/case records changed.
+- PENDING: release PR CI, Vercel production and signed-in UI.

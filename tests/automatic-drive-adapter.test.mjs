@@ -1,0 +1,74 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import {createHash} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
+const adapter=await readFile(new URL('../AutoDrive.gs',import.meta.url),'utf8');
+const code=await readFile(new URL('../Code.gs',import.meta.url),'utf8');
+const it=a=>{let i=0;return {hasNext:()=>i<a.length,next:()=>a[i++]}};
+function fixture(){
+ let seq=0, held=false, copies=0;
+ const folders=new Map(),files=new Map(),roots={};
+ function folder(name,parent=null,access='PRIVATE'){
+   const id='folder-id-'+String(++seq).padStart(8,'0'),children=[],docs=[];
+   const f={name,id,children,docs,access,getId:()=>id,getName:()=>name,getUrl:()=>('https://drive.google.com/drive/folders/'+id),getSharingAccess:()=>f.access,getAccess:()=> 'EDIT',isTrashed:()=>false,
+     getFolders:()=>it(children),getFoldersByName:name=>it(children.filter(x=>x.name===name)),getParents:()=>it(parent?[parent]:[]),createFolder:n=>folder(n,f),getFilesByName:n=>it(docs.filter(x=>x.name===n))};
+   folders.set(id,f);if(parent)parent.children.push(f);return f;
+ }
+ for(const p of ['A','N','X'])roots[p]=folder(p);
+ function createDoc(name,f){
+  const id='document-id-'+ (++seq),doc={id,name,body:'{{APP_NAME}} | {{APP_TRADE}} | {{IMAGE}}',description:'',getId:()=>id,getName:()=>name,getUrl:()=>('https://docs.google.com/document/d/'+id+'/edit'),getDescription:()=>doc.description,setDescription:s=>{doc.description=s}};
+  f.docs.push(doc);files.set(id,doc);copies++;return doc;
+ }
+ const templates={TM1:{getLastUpdated:()=>new Date('2026-01-01'),makeCopy:createDoc},TM48:{getLastUpdated:()=>new Date('2026-01-01'),makeCopy:createDoc}};
+ const c=vm.createContext({MAIN_FOLDER_ID:'never-use-fallback',TM1_TEMPLATE_ID:'TM1',TM48_TEMPLATE_ID:'TM48',
+  Logger:{log(){}}, Session:{getEffectiveUser:()=>({getEmail:()=> 'qa@example.invalid'})},
+  PropertiesService:{getScriptProperties:()=>({getProperty:k=>roots[k.slice(-1)]?.id})},
+  LockService:{getScriptLock:()=>({waitLock(){assert(!held);held=true},releaseLock(){assert(held);held=false}})},
+  DriveApp:{Access:{PRIVATE:'PRIVATE'},getFolderById:id=>{if(!folders.has(id))throw Error('Unexpected folder');return folders.get(id)},getFileById:id=>templates[id]??files.get(id)},
+  DocumentApp:{openById:id=>({getBody:()=>({replaceText:(regex,value)=>{const d=files.get(id);d.body=d.body.replace(new RegExp(regex,'g'),()=>value)}}),saveAndClose(){}})},
+  Utilities:{newBlob:value=>({getBytes:()=>Array.from(Buffer.from(value))}),DigestAlgorithm:{SHA_256:'SHA_256'},computeDigest:(_,bytes)=>Array.from(createHash('sha256').update(Buffer.from(bytes)).digest()),formatDate:()=> '23 Dec 2026'},
+  processRowAndReturnLinks(){throw Error('Legacy duplicate must not run')},generateWordDocReturn(){throw Error('Legacy duplicate must not run')},ensureClientFolder(){throw Error('Legacy duplicate must not run')}});
+ vm.runInContext(adapter,c);return {c,roots,files,folders,folder,copies:()=>copies,held:()=>held};
+}
+const profile={clientPrefix:'A',clientCode:'002',clientName:'QA CLIENT',clientCity:'ISLAMABAD'};
+test('namespaced automatic action creates exact folder and both docs, reuses verified group, preserves sibling',()=>{
+ const f=fixture();
+ const client=f.c.brandexAutoEnsureClientFolder(profile);
+ assert.equal(client.name,'A-002 QA CLIENT - ISLAMABAD');
+ const body={...profile,clientDriveFolderId:client.folderId,driveFolderId:client.folderId,destinationMode:'client',selectionMenu:'X',caseNo:'001',folder:'QA MARK',tm:'688070',classNo:'7',appType:'SOLE',appName:'QA ACTUAL APPLICANT',appTrade:'QA TRADING',serialNo:'QA-1',date:'23 Dec 2026'};
+ const first=f.c.brandexAutoGenerate({...body});
+ assert.equal(first.ok,true);assert.equal(first.tm1Name,'A002-001 QA MARK 688070 C7 - TM-1');assert.equal(first.tm48Name,'A002-001 QA MARK 688070 C7 - TM-48');
+ assert.equal(f.copies(),2);
+ const caseA=[...f.folders.values()].find(x=>x.getUrl()===first.folderUrl);
+ assert.equal(caseA.name,'A002-001 QA MARK 688070 C7');
+ assert.equal(caseA.children.find(x=>x.name==='Documents').docs[0].body,'QA ACTUAL APPLICANT | QA TRADING | [NO IMAGE PROVIDED]');
+ const again=f.c.brandexAutoGenerate({...body,destinationMode:'case',driveFolderId:caseA.id});
+ assert.equal(again.folderUrl,first.folderUrl);assert.equal(again.tm1Url,first.tm1Url);assert.equal(again.tm48Url,first.tm48Url);assert.equal(f.copies(),2);
+ const stable=f.copies();
+ assert.equal(f.c.brandexAutoGenerate({...body,destinationMode:'case',driveFolderId:caseA.id}).tm1Url,again.tm1Url);
+ assert.equal(f.copies(),stable);
+ const other=f.c.brandexAutoGenerate({...body,caseNo:'002',folder:'BETA',tm:'688071',serialNo:'QA-2'});
+ assert.notEqual(other.folderUrl,first.folderUrl);
+ const otherId=other.folderUrl.split('/').pop(),before=f.copies();
+ assert.throws(()=>f.c.brandexAutoGenerate({...body,destinationMode:'case',driveFolderId:otherId}),/exact case identity/);
+ assert.equal(f.copies(),before);
+ assert.throws(()=>f.c.brandexAutoGenerate({...body,clientDriveFolderId:f.roots.X.id,driveFolderId:f.roots.X.id}),/conflicts/);
+ assert.equal(f.copies(),before);assert.equal(f.held(),false);
+});
+test('both auto actions stay behind established authorization, and distinct legacy route remains',()=>{
+ const handler=code.match(/function doPost\(e\)[\s\S]*?\n\}/)[0];
+ const context={isAuthorizedBackendRequest:()=>false,jsonResponse:x=>x,brandexAutoEnsureClientFolder:()=>{throw Error('must not run')},brandexAutoGenerate:()=>{throw Error('must not run')}};
+ const run=vm.runInNewContext(handler+'\ndoPost',context);
+ for(const action of ['ensureClientFolder','generateFromFormAuto'])assert.equal(run({postData:{contents:JSON.stringify({action})}}).ok,false);
+ assert.match(handler,/body.action === "generateFromForm"/);
+});
+test('only an internal test caller can override the root, never a web body',()=>{
+ const f=fixture(), isolated=f.folder('Restricted QA');
+ const normal=f.c.brandexAutoEnsureClientFolder({...profile,rootId:isolated.id,internalTestRootId:isolated.id});
+ assert.equal(f.roots.A.children[0].id,normal.folderId);
+ assert.equal(isolated.children.length,0);
+ const sandbox=f.c.brandexAutoEnsureClientFolder(profile,isolated.id);
+ assert.equal(sandbox.folderId,isolated.children[0].id);
+ assert.notEqual(sandbox.folderId,normal.folderId);
+});

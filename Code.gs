@@ -67,6 +67,12 @@ function doPost(e) {
       return jsonResponse({ ok: false, error: "Authentication required" });
     }
 
+    if (body.action === "ensureClientFolder") {
+      return jsonResponse(brandexAutoEnsureClientFolder(body));
+    }
+    if (body.action === "generateFromFormAuto") {
+      return jsonResponse(brandexAutoGenerate(body));
+    }
     if (body.action === "validateDriveFolder") {
       return jsonResponse(validateDriveFolder(body.folderId));
     }
@@ -112,17 +118,68 @@ function isAuthorizedBackendRequest(body) {
 
 function validateDriveFolder(folderId) {
   if (!/^[A-Za-z0-9_-]{10,200}$/.test(String(folderId || ''))) throw new Error('Invalid Drive folder ID');
-  // Capabilities reflect inherited/group/shared-drive permissions of the execution identity.
-  var response = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(folderId)
-    + '?fields=id,name,mimeType,trashed,capabilities(canAddChildren)&supportsAllDrives=true', {
-      headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true
-    });
-  var folder = JSON.parse(response.getContentText());
-  if (response.getResponseCode() !== 200 || folder.id !== folderId || folder.trashed
-    || folder.mimeType !== 'application/vnd.google-apps.folder' || !folder.capabilities || folder.capabilities.canAddChildren !== true) {
-    throw new Error('The generation account needs permission to add files to the selected folder');
+  // Use the already-authorized Drive service. A live probe showed the deployed
+  // identity has EDIT access on all three roots, but UrlFetchApp lacks its grant.
+  // Never infer write access from mere visibility or an unknown group role.
+  var failure = 'The generation account needs permission to add files to the selected folder';
+  try {
+    var folder = DriveApp.getFolderById(folderId);
+    var email = Session.getEffectiveUser().getEmail();
+    if (!email || folder.getId() !== folderId || folder.isTrashed()) throw new Error(failure);
+    var permission = String(folder.getAccess(email));
+    if (permission !== 'EDIT' && permission !== 'OWNER') throw new Error(failure);
+    return { ok:true, folderId:folder.getId(), name:folder.getName(), url:'https://drive.google.com/drive/folders/' + folder.getId() };
+  } catch (err) { throw new Error(failure); }
+}
+
+/** Resolve one client group, not an applicant or case. Root IDs are server settings. */
+function ensureClientFolder(body) {
+  var prefix = String(body.clientPrefix || '').trim().toUpperCase();
+  var code = String(body.clientCode || '').trim();
+  if (!/^[ANX]$/.test(prefix) || !/^\d{1,3}$/.test(code)) throw new Error('Invalid client prefix or code');
+  code = code.padStart(3, '0');
+  function clean(value) {
+    return String(value || '').trim().toUpperCase().replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').replace(/\s+/g, ' ');
   }
-  return { ok: true, folderId: folder.id, name: folder.name, url: 'https://drive.google.com/drive/folders/' + folder.id };
+  var name = clean(body.clientName), city = clean(body.clientCity);
+  if (!name || name.length > 160 || city.length > 80) throw new Error('Invalid client folder name');
+  var rootId = PropertiesService.getScriptProperties().getProperty('CLIENT_DRIVE_ROOT_' + prefix);
+  if (!/^[A-Za-z0-9_-]{10,200}$/.test(String(rootId || ''))) throw new Error('Client Drive root is not configured');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    validateDriveFolder(rootId);
+    var root = DriveApp.getFolderById(rootId);
+    assertPrivateClientDriveFolder(root);
+    var iterator = root.getFolders(), matches = [];
+    // Accept the established legacy unhyphenated code and canonical hyphenated form.
+    var codePattern = new RegExp('^' + prefix + '-?' + code + '(?:\\s|$)', 'i');
+    while (iterator.hasNext()) {
+      var candidate = iterator.next();
+      if (codePattern.test(candidate.getName())) matches.push(candidate);
+    }
+    if (matches.length > 1) throw new Error('Multiple folders match this client code; review required');
+    var existing = matches.length === 1 ? matches[0] : null;
+    if (existing && prefix === 'N' && /\b\d{6}(?:\s+C\d{1,2})?\s*$/i.test(existing.getName())) {
+      throw new Error('Existing N folder is a legacy case folder; review client association first');
+    }
+    if (body.savedFolderId && (!existing || existing.getId() !== body.savedFolderId)) throw new Error('Saved client folder conflicts with the configured root; review required');
+    if (existing) {
+      validateDriveFolder(existing.getId());
+      assertPrivateClientDriveFolder(existing);
+      return {ok:true,folderId:existing.getId(),name:existing.getName(),created:false};
+    }
+    if (body.lookupOnly === true) return {ok:true,folderId:null,created:false};
+    var folderName = prefix + '-' + code + ' ' + name + (city ? ' - ' + city : '');
+    var created = root.createFolder(folderName);
+    assertPrivateClientDriveFolder(created);
+    return {ok:true,folderId:created.getId(),name:created.getName(),created:true};
+  } finally { lock.releaseLock(); }
+}
+
+function assertPrivateClientDriveFolder(folder) {
+  var level = folder.getSharingAccess();
+  if (level !== DriveApp.Access.PRIVATE) throw new Error('Client folder must be Restricted before saving documents');
 }
 
 function getImageThumbnail(fileId) {
@@ -277,17 +334,68 @@ function driveCaseIdentity(formData) {
 }
 
 function driveDocumentName(formData, documentType) {
-  var clientCode = String(formData.clientCode || '000').replace(/\D/g, '').padStart(3, '0');
-  var caseNo = String(formData.caseNo || '001').replace(/\D/g, '').padStart(3, '0');
-  var appName = String(formData.folder || formData.appName || 'UNTITLED CASE').toUpperCase().replace(/[\\/:*?"<>|]/g, '_').trim();
-  var classNo = String(formData.classNo || '').replace(/\D/g, '');
-  return clientCode + '-' + caseNo + ' ' + appName + (classNo ? ' C' + classNo : '') + ' - ' + documentType;
+  return driveCaseFolderName(formData) + ' - ' + documentType;
+}
+
+// One visible naming convention for all A, N and X client groups. The legal
+// series remains independent and is not substituted for the client prefix.
+function driveCaseFolderName(formData) {
+  var identity = driveCaseIdentity(formData).replace('-', '');
+  var mark = String(formData.folder || 'UNTITLED CASE').toUpperCase().replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').replace(/\s+/g, ' ').trim();
+  var tm = String(formData.tm || '').trim();
+  if (!/^\d{6}$/.test(tm)) tm = '';
+  var classNo = String(formData.classNo || '').trim();
+  if (!/^\d{1,2}$/.test(classNo)) classNo = '';
+  return identity + ' ' + mark + (tm ? ' ' + tm : '') + (classNo ? ' C' + classNo : '');
+}
+
+function findOrCreateNamedCaseFolder(parent, formData, lookupOnly) {
+  var canonical = driveCaseFolderName(formData);
+  var identity = driveCaseIdentity(formData);
+  var stem = identity.replace('-', '');
+  var series = String(formData.selectionMenu || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  var legacyStem = series ? series + stem.slice(stem.indexOf('-') - 3) : stem;
+  var suffix = canonical.slice(stem.length);
+  var exactNames = [canonical, identity, identity + suffix, legacyStem + suffix];
+  // When a TM number was assigned later, a previously named folder without
+  // that number is a valid candidate only if the other identity fields agree.
+  if (/^\d{6}$/.test(String(formData.tm || '').trim())) {
+    var noTm = driveCaseFolderName(Object.assign({}, formData, {tm:''})).slice(stem.length);
+    exactNames.push(stem + noTm, identity + noTm, legacyStem + noTm);
+  }
+  var accepted = {}, stems = [stem, identity, legacyStem];
+  exactNames.forEach(function(n) { accepted[n.toUpperCase()] = true; });
+  var matches = [], conflicting = [];
+  var it = parent.getFolders();
+  while (it.hasNext()) {
+    var f = it.next(), n = String(f.getName()).toUpperCase().replace(/\s+/g, ' ').trim();
+    if (accepted[n]) matches.push(f);
+    else if (stems.some(function(s) { return n === s || n.indexOf(s + ' ') === 0; })) conflicting.push(f);
+  }
+  if (matches.length > 1 || conflicting.length) throw new Error('Multiple or conflicting folders share this case reference. Review before generating.');
+  if (lookupOnly && matches.length === 0) return null;
+  var folder = matches.length === 1 ? matches[0] : parent.createFolder(canonical);
+  assertPrivateClientDriveFolder(folder);
+  return folder;
 }
 
 function resolveCaseFolder(mainFolderId, formData) {
   var selectedDestination = Boolean(formData.driveFolderId);
   if (selectedDestination) validateDriveFolder(formData.driveFolderId);
   var parentFolder = DriveApp.getFolderById(selectedDestination ? formData.driveFolderId : mainFolderId);
+  if (selectedDestination && formData.clientDriveFolderId) {
+    assertPrivateClientDriveFolder(parentFolder);
+    if (formData.destinationMode === 'case') {
+      var parents = parentFolder.getParents(), matchingParent = false;
+      while (parents.hasNext()) if (parents.next().getId() === formData.clientDriveFolderId) matchingParent = true;
+      if (!matchingParent) throw new Error('Saved case folder is outside the verified client folder. Review before generating.');
+      var exactCase = findOrCreateNamedCaseFolder(DriveApp.getFolderById(formData.clientDriveFolderId), formData, true);
+      if (!exactCase || exactCase.getId() !== parentFolder.getId()) throw new Error('Saved case folder does not match this exact case identity. Review before generating.');
+      return { folder: parentFolder, selectedDestination: true };
+    }
+    if (formData.driveFolderId !== formData.clientDriveFolderId) throw new Error('Selected destination conflicts with the verified client folder');
+    return { folder: findOrCreateNamedCaseFolder(parentFolder, formData), selectedDestination: true };
+  }
   if (!formData.clientCode && !formData.caseNo) return { folder: getOrCreateClientFolder(parentFolder, formData.folder), selectedDestination: selectedDestination };
   var clientCode = String(formData.clientCode || "000").replace(/\D/g, "").padStart(3, "0");
   var clientPrefix = String(formData.clientPrefix || "A").toUpperCase().replace(/[^A-Z0-9]/g, "").substring(0, 8) || "A";

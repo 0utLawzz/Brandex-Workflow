@@ -62,6 +62,7 @@ export interface ClientProfile {
   phone?: string;
   email?: string;
   allowMultiIdentity?: boolean;
+  autoDriveFolder?: boolean;
   id: number;
   client_name: string;
   father_name: string;

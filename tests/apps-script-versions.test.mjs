@@ -92,12 +92,27 @@ test('Drive uses client prefix identity while preserving legacy folders and visi
   const f=fixture();
   const form={clientPrefix:'x',clientCode:'646',selectionMenu:'A',caseNo:'011',folder:'SOAP',classNo:'35'};
   assert.equal(f.context.driveCaseIdentity(form),'X-646-011');
-  assert.equal(f.context.driveDocumentName(form,'TM-1'),'646-011 SOAP C35 - TM-1');
+  assert.equal(f.context.driveDocumentName(form,'TM-1'),'X646-011 SOAP C35 - TM-1');
   const legacy={name:'A646-011 SOAP TM-1 C35'};
   const parent={getFoldersByName:name=>{const match=name===legacy.name;let used=false;return {hasNext:()=>match&&!used,next:()=>{used=true;return legacy;}};},createFolder:name=>({name})};
   assert.equal(f.context.findOrCreateCaseFolder(parent,'X-646-011',legacy.name),legacy);
   assert.equal(f.context.driveCaseIdentity({...form,selectionMenu:'B'}),'X-646-011');
   assert.throws(()=>f.context.findOrCreateCaseFolder({getFoldersByName:name=>{let used=false;const found=name==='X-646-011'||name===legacy.name;return {hasNext:()=>found&&!used,next:()=>{used=true;return {name};}};},createFolder:()=>{throw Error('should not create');}},'X-646-011',legacy.name),/Multiple current or legacy/);
+});
+test('A/X/N folder names match the agreed pattern and legacy folders are not duplicated',()=>{
+  const f=fixture();
+  const form={clientPrefix:'N',clientCode:'933',caseNo:'1',selectionMenu:'A',folder:'SAHAR',tm:'824719',classNo:'3'};
+  assert.equal(f.context.driveCaseFolderName(form),'N933-001 SAHAR 824719 C3');
+  assert.equal(f.context.driveDocumentName(form,'TM-48'),'N933-001 SAHAR 824719 C3 - TM-48');
+  f.context.DriveApp.Access={PRIVATE:'private'};
+  const child=name=>({getName:()=>name,getSharingAccess:()=> 'private'});
+  const parent=names=>({getFolders:()=>{const children=names.map(child);let i=0;return {hasNext:()=>i<children.length,next:()=>children[i++]};},createFolder:child});
+  assert.equal(f.context.findOrCreateNamedCaseFolder(parent(['N933-001 SAHAR 824719 C3']),form).getName(),'N933-001 SAHAR 824719 C3');
+  assert.equal(f.context.findOrCreateNamedCaseFolder(parent(['A933-001 SAHAR C3']),form).getName(),'A933-001 SAHAR C3');
+  assert.equal(f.context.findOrCreateNamedCaseFolder(parent([]),form).getName(),'N933-001 SAHAR 824719 C3');
+  assert.throws(()=>f.context.findOrCreateNamedCaseFolder(parent(['N933-001 OTHER 824719 C3']),form),/conflicting folders/);
+  assert.throws(()=>f.context.findOrCreateNamedCaseFolder(parent(['N933-001 SAHAR 824719 C3','N-933-001']),form),/Multiple/);
+  assert.throws(()=>f.context.findOrCreateNamedCaseFolder(parent(['N933-001 SAHAR 999999 C3']),form),/conflicting folders/);
 });
 test('dispatch proof is stored in its case Dispatch folder and changed bytes create a version',()=>{
   const f=fixture(); const names=[];

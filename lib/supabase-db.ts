@@ -13,6 +13,7 @@ import { requestWithTransfer } from './api-request-client';
 import { issueDateForSave } from './issue-date';
 import { assertProofReference } from './proof-policy';
 import { validateClientCsvFolders } from './client-csv-folders';
+import { buildAutomaticClientFolderRequest, requireAutomaticFolderReply } from './client-drive-auto';
 import {
   getSupabaseErrorInfo,
   isMissingSchemaFunction,
@@ -1037,24 +1038,42 @@ class SupabaseDBService {
       const clientSupabase = getSupabaseClient();
       const row = mapClientToRow(client);
       row.created_at = new Date().toISOString();
+      if (client.autoDriveFolder === true) {
+        const code = String(client.client_code || '').trim();
+        if (!/^\d{1,3}$/.test(code)) throw new Error('Client code requires 1 to 3 digits.');
+        const normalized = code.padStart(3, '0');
+        const { data: sameCode, error: readError } = await withSupabaseTimeout(clientSupabase.from('clients').select('id,client_prefix,client_code,name,city,drive_folder_id').in('client_code', Array.from(new Set([code, normalized, String(Number(code))]))));
+        if (readError || !sameCode) throw new Error('Existing client folders could not be checked. No client was saved.');
+        if (sameCode.length && !client.allowMultiIdentity) throw new Error('Client code already exists. Confirm an additional identity before creating a folder.');
+        const request = buildAutomaticClientFolderRequest(client, sameCode.map(mapRowToClient));
+        const response = await proxyAppsScript(request);
+        const result = await response.json().catch(() => null);
+        if (!response.ok) throw new Error('Automatic Drive folder could not be verified. No client was saved.');
+        row.drive_folder_id = requireAutomaticFolderReply(result, request.savedFolderId);
+      }
 
       if (client.allowMultiIdentity) {
         const { data: rpcData, error: rpcError } = await withSupabaseTimeout(
           clientSupabase.rpc('create_client_identity', { p_row: row })
         );
-        if (!rpcError && rpcData) return mapRowToClient(rpcData);
+        if (!rpcError && rpcData) {
+          const saved = mapRowToClient(rpcData);
+          if (client.autoDriveFolder && saved.drive_folder_id !== row.drive_folder_id) throw new Error('Client folder save confirmation is incomplete. Reload before retrying.');
+          return saved;
+        }
         if (rpcError && !isMissingSchemaFunction(rpcError, 'create_client_identity')) {
           throw new Error(`Supabase multi-identity client save failed: ${getSupabaseErrorInfo(rpcError).message}`);
         }
       }
 
-      const { data, error } = await runWithMissingColumnFallback(
+      const { data, error } = client.autoDriveFolder ? await withSupabaseTimeout(clientSupabase.from('clients').insert([row]).select().single()) : await runWithMissingColumnFallback(
         row,
         candidate => withSupabaseTimeout(clientSupabase.from('clients').insert([candidate]).select().single()),
         'clients'
       );
       if (error || !data) throw new Error(`Supabase client save failed: ${getSupabaseErrorInfo(error).message || 'No row returned'}`);
       const inserted = mapRowToClient(data);
+      if (client.autoDriveFolder && inserted.drive_folder_id !== row.drive_folder_id) throw new Error('Client folder save confirmation is incomplete. Reload before retrying.');
       return inserted;
     }
 
@@ -1108,6 +1127,28 @@ class SupabaseDBService {
       importedCount += 1;
     }
     return importedCount;
+  }
+
+  public async ensureClientDriveFolder(id: number): Promise<ClientProfile> {
+    if (typeof window !== 'undefined') return requestDatabase('ensureClientDriveFolder', { id });
+    const db = getSupabaseClient();
+    const { data: profile, error: profileError } = await withSupabaseTimeout(db.from('clients').select('*').eq('id', id).single());
+    if (profileError || !profile) throw new Error('Saved client could not be loaded.');
+    const saved = mapRowToClient(profile);
+    const rawCode = String(saved.client_code || '').trim();
+    if (!/^\d{1,3}$/.test(rawCode)) throw new Error('Client code requires review.');
+    const { data: grouped, error: groupError } = await withSupabaseTimeout(db.from('clients').select('*').in('client_code', Array.from(new Set([rawCode, rawCode.padStart(3, '0'), String(Number(rawCode))]))));
+    if (groupError || !grouped) throw new Error('Existing client folders could not be checked.');
+    const request = buildAutomaticClientFolderRequest(saved, grouped.map(mapRowToClient));
+    const response = await proxyAppsScript(request);
+    const data = await response.json().catch(() => null);
+    if (!response.ok) throw new Error('Automatic Drive folder could not be verified. Client remains unchanged.');
+    const folderId = requireAutomaticFolderReply(data, request.savedFolderId);
+    if (saved.drive_folder_id === folderId) return saved;
+    const query = db.from('clients').update({ drive_folder_id: folderId, updated_at: new Date().toISOString() }).eq('id', id);
+    const updated = await (profile.drive_folder_id === '' ? query.eq('drive_folder_id', '') : query.is('drive_folder_id', null)).select('*').maybeSingle();
+    if (updated.error || !updated.data || updated.data.drive_folder_id !== folderId) throw new Error('Folder association was not saved. Reload the client before retrying.');
+    return mapRowToClient(updated.data);
   }
 
   public async updateClient(id: number, updates: Partial<ClientProfile>): Promise<ClientProfile | null> {

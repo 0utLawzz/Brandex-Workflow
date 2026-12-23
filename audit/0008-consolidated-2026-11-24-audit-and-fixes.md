@@ -732,3 +732,11 @@ The Preview Apps Script is now Version 4 with redacted `doPost` logging. The App
 - **PASS (local):** Clean dependency install, 164 application/disposable database tests, seven local PDF tests, lint (three existing warnings), typecheck, Next.js build, Apps Script syntax and merge contract, zero runtime advisory findings.
 - **PASS (isolated built-app HTTP):** Login, authentication gates, exact-client applicant list/detail and mismatched client/case rejection using a synthetic database response fixture; exact same-case proof readback tested.
 - **PENDING:** Native PostgreSQL 17 CI, hosted signed-in browser and real Drive picker OAuth are not asserted. Production data, folders, submission status and schema remain untouched.
+
+## 2026-12-23 — Automatic Drive destination
+
+- **Decision:** A/N/X client creation finds the exact prefix and three-digit group or creates one in its approved Restricted root. Existing linked clients reuse their saved folder; case generation verifies the exact client and case, never an arbitrary base folder. Client Details exposes the saved Drive link. Legacy HTML generation remains available.
+- **PASS (local):** 176/176 application tests; TypeScript, lint (zero errors, three existing warnings), production build, Apps Script syntax and merge contract. No schema migration.
+- **PASS (actual isolated Apps Script/Drive):** All three prefixes created and reused correctly; live templates produced correctly named TM-1 and TM-48 in a private synthetic case's Documents folder, with nonempty bytes and the correct synthetic applicant. Repeated generation returned the same documents; mismatched sibling was rejected. Actual configured A/N/X roots are Restricted and writable. Authenticated lookup reused an existing folder without creating it; unauthorized and incomplete generation requests were rejected.
+- **PASS (Apps Script production):** Authorized deployment updated to version 89, same deployment identity, account and access; test-only wrappers removed. Live unauthenticated request returned the expected authentication error. Existing client data and legacy functions preserved.
+- **PENDING:** GitHub CI, matching Vercel Production release, signed-in app acceptance. No actual client or case was created or modified by the tests.
