@@ -73,6 +73,9 @@ function doPost(e) {
     if (body.action === "generateFromFormAuto") {
       return jsonResponse(brandexAutoGenerate(body));
     }
+    if (body.action === "listOccupiedCaseNumbers") {
+      return jsonResponse(brandexAutoListOccupiedCaseNumbers(body));
+    }
     if (body.action === "validateDriveFolder") {
       return jsonResponse(validateDriveFolder(body.folderId));
     }
@@ -158,8 +161,12 @@ function ensureClientFolder(body) {
       var candidate = iterator.next();
       if (codePattern.test(candidate.getName())) matches.push(candidate);
     }
-    if (matches.length > 1) throw new Error('Multiple folders match this client code; review required');
-    var existing = matches.length === 1 ? matches[0] : null;
+    // Multiple valid identities can share a code. Use an explicit saved folder
+    // only if it belongs to this root and matches the code; never guess.
+    if (matches.length > 1 && !body.savedFolderId) throw new Error('Multiple folders match this client code; choose the saved client folder first');
+    var existing = body.savedFolderId
+      ? matches.filter(function(f) { return f.getId() === body.savedFolderId; })[0] || null
+      : matches.length === 1 ? matches[0] : null;
     if (existing && prefix === 'N' && /\b\d{6}(?:\s+C\d{1,2})?\s*$/i.test(existing.getName())) {
       throw new Error('Existing N folder is a legacy case folder; review client association first');
     }

@@ -68,6 +68,10 @@ async function handlePost(request: Request) {
       case 'getCaseNumberRecords':
         result = await supabaseDB.getCaseNumberRecords();
         break;
+      case 'getCaseNumberAvailability':
+        if (!Number.isSafeInteger(body.clientId) || body.clientId < 1 || typeof body.series !== 'string') return invalidPayload('Select a valid saved client and series.');
+        result = await supabaseDB.getCaseNumberAvailability(body.clientId, body.series);
+        break;
       case 'bulkGenerateDocuments': {
         if (!Array.isArray(body.ids) || body.ids.length < 1 || body.ids.length > 50 || !body.ids.every((id: unknown) => Number.isSafeInteger(Number(id)) && Number(id) > 0)) return invalidPayload('Select 1 to 50 valid Supabase cases.');
         const client = getSupabaseClient();

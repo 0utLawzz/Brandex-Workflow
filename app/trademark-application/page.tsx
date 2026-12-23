@@ -16,7 +16,7 @@ import { matchesApplicantSearch, matchesClientSearch, type ApplicantChoice } fro
 import { caseLogoSource } from '@/lib/asset-url';
 import { requestWithTransfer } from '@/lib/api-request-client';
 import { CASE_ATTACHMENT_ACCEPT, CASE_ATTACHMENT_MIME_TYPES, CASE_ATTACHMENT_MAX_FILES, CASE_ATTACHMENT_MAX_FILE_BYTES, CASE_ATTACHMENT_MAX_TOTAL_BYTES } from '@/lib/attachment-policy';
-import { formatCaseReference, getNextCaseNumber, normalizeCaseSeries, formatPakistaniCnic, isValidPakistaniCnic } from '@/lib/case-reference';
+import { formatCaseReference, normalizeCaseSeries, formatPakistaniCnic, isValidPakistaniCnic } from '@/lib/case-reference';
 import { classifyApplicantType, type PartnerEntry, type Stage1CaseMeta, type UsageMode } from '@/lib/doc-studio/stage1-model';
 import { Copy, Check, ExternalLink, X, ShieldAlert, ArrowRight, Printer, Plus, Trash2 } from 'lucide-react';
 
@@ -299,7 +299,7 @@ export default function TrademarkApplicationPage() {
 
   useEffect(() => {
     if (seriesLoading || generationPending || new URLSearchParams(window.location.search).has('retryId')) { setNumberingLoading(false); return; }
-    if (!/^\d{1,3}$/.test(clientCode) || !/^[A-Z][A-Z0-9]{0,7}$/.test(selectionMenu)) {
+    if (!selectedClientId || !/^\d{1,3}$/.test(clientCode) || !/^[A-Z][A-Z0-9]{0,7}$/.test(selectionMenu)) {
       setCaseNo('');
       setNumberingLoading(false);
       setNumberingError('');
@@ -309,17 +309,17 @@ export default function TrademarkApplicationPage() {
     setCaseNo('');
     setNumberingLoading(true);
     setNumberingError('');
-    supabaseDB.getCaseNumberRecords().then(result => {
+    supabaseDB.getCaseNumberAvailability(Number(selectedClientId), selectionMenu).then(result => {
       if (!active) return;
-      if (result.error) throw new Error(result.error);
-      setCaseNo(getNextCaseNumber(result.records, clientCode, selectionMenu));
+      if (result.clientCode !== clientCode.padStart(3, '0')) throw new Error('Selected client changed; select it again.');
+      setCaseNo(result.nextCaseNo);
     }).catch(error => {
       if (!active) return;
       setCaseNo('');
       setNumberingError(error instanceof Error ? error.message : 'Could not calculate the next case number.');
     }).finally(() => { if (active) setNumberingLoading(false); });
     return () => { active = false; };
-  }, [clientCode, selectionMenu, seriesLoading, generationPending, numberingReload]);
+  }, [selectedClientId, clientCode, selectionMenu, seriesLoading, generationPending, numberingReload]);
 
   useEffect(() => {
     const handlePageShow = (event: PageTransitionEvent) => {

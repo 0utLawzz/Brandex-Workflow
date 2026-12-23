@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
+import { mergeCaseNumberInventory,
   formatCaseReference,
   getNextCaseNumber,
   formatPakistaniCnic,
@@ -55,4 +55,11 @@ test('Pakistani CNIC is formatted and requires exactly 13 digits', () => {
   assert.equal(formatPakistaniCnic('3520212345671'), '35202-1234567-1');
   assert.equal(isValidPakistaniCnic('35202-1234567-1'), true);
   assert.equal(isValidPakistaniCnic('35202-123456-1'), false);
+});
+
+test('database and Drive case numbering share a verified sequence', () => {
+  assert.deepEqual(mergeCaseNumberInventory(['001'], ['001','002']), {occupied:['001','002'], nextCaseNo:'003'});
+  assert.deepEqual(mergeCaseNumberInventory(['35','036'], ['035','036','37']), {occupied:['035','036','037'], nextCaseNo:'038'});
+  assert.deepEqual(mergeCaseNumberInventory([], []), {occupied:[], nextCaseNo:'001'});
+  assert.throws(() => mergeCaseNumberInventory(['998'], ['999']), /limit reached/);
 });

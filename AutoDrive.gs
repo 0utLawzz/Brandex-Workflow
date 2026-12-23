@@ -41,8 +41,12 @@ function brandexAutoEnsureClientFolder(body, internalTestRootId) {
       var candidate = iterator.next();
       if (codePattern.test(candidate.getName())) matches.push(candidate);
     }
-    if (matches.length > 1) throw new Error('Multiple folders match this client code; review required');
-    var existing = matches.length === 1 ? matches[0] : null;
+    // Multiple valid identities can share a code. Use an explicit saved folder
+    // only if it belongs to this root and matches the code; never guess.
+    if (matches.length > 1 && !body.savedFolderId) throw new Error('Multiple folders match this client code; choose the saved client folder first');
+    var existing = body.savedFolderId
+      ? matches.filter(function(f) { return f.getId() === body.savedFolderId; })[0] || null
+      : matches.length === 1 ? matches[0] : null;
     if (existing && prefix === 'N' && /\b\d{6}(?:\s+C\d{1,2})?\s*$/i.test(existing.getName())) {
       throw new Error('Existing N folder is a legacy case folder; review client association first');
     }
@@ -459,6 +463,29 @@ function brandexAutoBuildCanonicalMergeData(row) {
     result['{{' + field.tag + '}}'] = value === undefined || value === null ? '' : String(value);
   });
   return result;
+}
+
+/** Read the actual direct case folders. No files/folders are created or modified. */
+function brandexAutoListOccupiedCaseNumbers(body, internalTestRootId) {
+  var code = String(body.clientCode || '').trim();
+  if (!/^\d{1,3}$/.test(code)) throw new Error('Invalid client code');
+  code = code.padStart(3, '0');
+  var checked = brandexAutoEnsureClientFolder({
+    clientPrefix:body.clientPrefix, clientCode:code, clientName:body.clientName,
+    clientCity:body.clientCity, savedFolderId:body.savedFolderId, lookupOnly:true
+  }, internalTestRootId);
+  if (!checked.folderId) return {ok:true, folderId:null, caseNumbers:[]};
+  var parent = DriveApp.getFolderById(checked.folderId);
+  var it = parent.getFolders(), seen = {};
+  while (it.hasNext()) {
+    var f = it.next();
+    if (f.isTrashed()) continue;
+    // Existing A006-035, A-006-035, 006-035 and A44-033 names.
+    var m = /^\s*(?:[A-Z]+\s*-?\s*)?(\d{1,3})\s*-\s*(\d{1,3})(?=$|[\s[._-])/i.exec(f.getName());
+    if (!m || m[1].padStart(3,'0') !== code || Number(m[2]) < 1) continue;
+    seen[m[2].padStart(3,'0')] = true;
+  }
+  return {ok:true, folderId:parent.getId(), caseNumbers:Object.keys(seen).sort()};
 }
 
 /** Verify the persisted client root before acquiring the generation lock. */
