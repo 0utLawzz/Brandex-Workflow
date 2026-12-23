@@ -312,6 +312,22 @@ export default function LegacyAppsScriptGenerator() {
           )}
         </div>
 
+        <div className="rounded-[4px] border border-[var(--border)] bg-[var(--panel)] p-3">
+          <div className="mb-2 flex items-center justify-between gap-2 text-xs font-semibold">
+            <span>Generation progress</span>
+            <span className={statusKind === 'error' ? 'text-[var(--danger)]' : 'text-[var(--muted)]'}>
+              {running ? 'Working…' : statusKind === 'success' ? 'Completed' : statusKind === 'error' ? 'Stopped — see error below' : 'Ready'}
+            </span>
+          </div>
+          <progress
+            aria-label="Legacy document generation progress"
+            aria-valuetext={running ? statusMsg || 'Working' : statusKind === 'success' ? 'Completed' : statusKind === 'error' ? 'Stopped with an error' : 'Ready'}
+            max={1}
+            value={running ? undefined : statusKind === 'success' ? 1 : 0}
+            className="block h-2.5 w-full overflow-hidden rounded-full accent-[var(--accent)]"
+          />
+        </div>
+
         {statusMsg && (
           <div
             role={statusKind === 'error' ? 'alert' : 'status'}
