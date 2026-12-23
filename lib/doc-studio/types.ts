@@ -149,6 +149,8 @@ export interface TmDocData {
   longDate: string;
   imgSrc: string;
   noImg: string;
+  // Session-only original issued header; never inherited or stored in case records.
+  issuedEStampHeader?: { scope: string; dataUrl: string; fileName: string };
   // Optional case/revision-scoped private applicant signature (TM-48 only; separate from advocate signature)
   applicantSignatureDataUrl?: string;
   applicantSignatureName?: string;
@@ -217,8 +219,8 @@ export const DEFAULT_RENDER_OPTIONS: TmRenderOptions = {
   bodyPtOffset: 0,
   footerPtOffset: 0,
   showSignatureGraphic: true,
-  showVendorStamps: true,
-  showNotaryStamp: true,
+  showVendorStamps: false,
+  showNotaryStamp: false,
   showBlueUnderlines: true,
   editablePreview: true,
   footerIncludeSeries: false,
