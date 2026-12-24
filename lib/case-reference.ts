@@ -42,6 +42,21 @@ export function getNextCaseNumber(
   return String(max + 1).padStart(3, '0');
 }
 
+/** Physical case folders share a client-group sequence, even across case series.
+ * Merge only confirmed occupied numbers; do not manufacture a free number if a source failed. */
+export function mergeCaseNumberInventory(database: readonly string[], drive: readonly string[]) {
+  const occupied = new Set<string>();
+  for (const raw of [...database, ...drive]) {
+    const value = String(raw || '').trim();
+    if (!/^\d{1,3}$/.test(value) || Number(value) < 1) continue;
+    occupied.add(value.padStart(3, '0'));
+  }
+  const numbers = [...occupied].sort();
+  const max = numbers.length ? Number(numbers[numbers.length - 1]) : 0;
+  if (max >= 999) throw new Error('Case numbering limit reached for this client group.');
+  return { occupied: numbers, nextCaseNo: String(max + 1).padStart(3, '0') };
+}
+
 export function formatPakistaniCnic(value: string | null | undefined): string {
   const digits = String(value || '').replace(/\D/g, '').slice(0, 13);
   if (digits.length <= 5) return digits;

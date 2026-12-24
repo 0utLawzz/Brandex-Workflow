@@ -2,7 +2,7 @@ import type { ApplicantChoice, ApplicantSnapshot } from './client-applicants';
 import { formatSupabaseConnectionError, getSupabaseClient, getSupabaseCredentials } from './supabase';
 import { standaloneDB, RecordItem, ClientProfile, HistoryLog, DocumentAttachment } from './standalone-db';
 import { CASE_SELECT_WITH_PROOF, mapDispatchProofFromRow, decodeCaseNotesAndNoImage, decodeStage1MetaFromNotes, encodeCaseNotesAndNoImage, mapCaseFieldsFromRow, mapCaseFieldsToRow } from './case-fields';
-import { normalizeCaseSeries } from './case-reference';
+import { normalizeCaseSeries, mergeCaseNumberInventory } from './case-reference';
 import { normalizeSeriesCode, validateSeriesUpdate } from './case-series';
 import { validateWorkflowTransition } from './case-workflow';
 import { readAllRows } from './read-all-rows';
@@ -422,6 +422,39 @@ class SupabaseDBService {
     }
   }
 
+  public async getCaseNumberAvailability(clientId: number, series: string): Promise<{ occupied: string[]; nextCaseNo: string; clientCode: string }> {
+    if (typeof window !== 'undefined') return requestDatabase('getCaseNumberAvailability', { clientId, series });
+    if (!Number.isSafeInteger(clientId) || clientId < 1) throw new Error('Select the exact saved client first.');
+    const selection = normalizeCaseSeries(series);
+    const db = getSupabaseClient();
+    const { data: profile, error } = await withSupabaseTimeout(db.from('clients').select('id,client_prefix,client_code,name,city,drive_folder_id').eq('id', clientId).single());
+    if (error || !profile) throw new Error('Saved client identity could not be verified.');
+    const prefix = String(profile.client_prefix || '').trim().toUpperCase();
+    const rawCode = String(profile.client_code || '').trim();
+    if (!/^[ANX]$/.test(prefix) || !/^\d{1,3}$/.test(rawCode)) throw new Error('Select a valid A, N or X client identity.');
+    const code = rawCode.padStart(3, '0');
+    // Multiple legal applicant identities are allowed. Use one shared case
+    // sequence for the physical client group and retain the old series guard.
+    const { data: profiles } = await readTable(db, 'clients', 'id,client_prefix,client_code');
+    const groupIds = new Set(profiles.filter(row => String(row.client_prefix || '').toUpperCase() === prefix
+      && /^\d{1,3}$/.test(String(row.client_code || '').trim())
+      && String(row.client_code || '').trim().padStart(3, '0') === code).map(row => Number(row.id)));
+    const { data: records } = await readTable(db, 'trademark_records', 'id,client_id,selection_menu,client_code,case_no');
+    const databaseNumbers = records.filter(row => /^\d{1,3}$/.test(String(row.client_code || '').trim())
+      && String(row.client_code || '').trim().padStart(3, '0') === code
+      && (groupIds.has(Number(row.client_id)) || String(row.selection_menu || '').toUpperCase() === selection))
+      .map(row => String(row.case_no || ''));
+    const response = await proxyAppsScript({ action: 'listOccupiedCaseNumbers', clientPrefix: prefix, clientCode: code,
+      clientName: String(profile.name || ''), clientCity: String(profile.city || ''), savedFolderId: profile.drive_folder_id || '' });
+    const drive = await response.json().catch(() => null);
+    if (!response.ok || drive?.ok !== true || !Array.isArray(drive.caseNumbers)
+      || drive.caseNumbers.some((n: unknown) => typeof n !== 'string' || !/^\d{3}$/.test(n))
+      || (profile.drive_folder_id && drive.folderId !== profile.drive_folder_id)) {
+      throw new Error('Drive case-number check could not finish. Verify the Apps Script deployment and client folder; no new number was guessed.');
+    }
+    return { ...mergeCaseNumberInventory(databaseNumbers, drive.caseNumbers), clientCode: code };
+  }
+
   public async addRecord(record: Omit<RecordItem, 'id'> & { id?: number }): Promise<RecordItem> {
     if (typeof window !== 'undefined') return requestDatabase('addRecord', { record });
     const { isConfigured } = getSupabaseCredentials();
@@ -433,6 +466,12 @@ class SupabaseDBService {
         row.client_code = String(record.clientCode || '').replace(/\D/g, '').padStart(3, '0');
         row.case_no = String(record.caseNo || '').replace(/\D/g, '').padStart(3, '0');
         await assertUniqueCaseReference(client, { clientCode: row.client_code, selectionMenu: row.selection_menu, caseNo: row.case_no });
+        if (record.clientId) {
+          if (!/^\d{3}$/.test(row.case_no) || Number(row.case_no) < 1) throw new Error('Choose a case number between 001 and 999. Client code 000 is valid.');
+          const inventory = await this.getCaseNumberAvailability(Number(record.clientId), row.selection_menu);
+          if (inventory.clientCode !== row.client_code) throw new Error('Selected client code changed; reload the saved client.');
+          if (inventory.occupied.includes(row.case_no)) throw new Error(`Case number ${row.case_no} is already occupied in Drive or the database. Next available: ${inventory.nextCaseNo}.`);
+        }
         if (record.id) row.id = record.id;
         row.created_at = new Date().toISOString();
 

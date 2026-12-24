@@ -36,6 +36,29 @@ for(const node of ast.statements){
 }
 for(const n of names) if(!got.has(n))throw Error('Missing modern function '+n);
 result+=`
+/** Read the actual direct case folders. No files/folders are created or modified. */
+function brandexAutoListOccupiedCaseNumbers(body, internalTestRootId) {
+  var code = String(body.clientCode || '').trim();
+  if (!/^\\d{1,3}$/.test(code)) throw new Error('Invalid client code');
+  code = code.padStart(3, '0');
+  var checked = brandexAutoEnsureClientFolder({
+    clientPrefix:body.clientPrefix, clientCode:code, clientName:body.clientName,
+    clientCity:body.clientCity, savedFolderId:body.savedFolderId, lookupOnly:true
+  }, internalTestRootId);
+  if (!checked.folderId) return {ok:true, folderId:null, caseNumbers:[]};
+  var parent = DriveApp.getFolderById(checked.folderId);
+  var it = parent.getFolders(), seen = {};
+  while (it.hasNext()) {
+    var f = it.next();
+    if (f.isTrashed()) continue;
+    // Existing A006-035, A-006-035, 006-035 and A44-033 names.
+    var m = /^\\s*(?:[A-Z]+\\s*-?\\s*)?(\\d{1,3})\\s*-\\s*(\\d{1,3})(?=$|[\\s[._-])/i.exec(f.getName());
+    if (!m || m[1].padStart(3,'0') !== code || Number(m[2]) < 1) continue;
+    seen[m[2].padStart(3,'0')] = true;
+  }
+  return {ok:true, folderId:parent.getId(), caseNumbers:Object.keys(seen).sort()};
+}
+
 /** Verify the persisted client root before acquiring the generation lock. */
 function brandexAutoGenerate(body, internalTestRootId) {
   if (!body.clientDriveFolderId || !body.driveFolderId || !/^[ANX]$/.test(String(body.clientPrefix || '')) ||

@@ -60,7 +60,7 @@ test('both auto actions stay behind established authorization, and distinct lega
  const handler=code.match(/function doPost\(e\)[\s\S]*?\n\}/)[0];
  const context={isAuthorizedBackendRequest:()=>false,jsonResponse:x=>x,brandexAutoEnsureClientFolder:()=>{throw Error('must not run')},brandexAutoGenerate:()=>{throw Error('must not run')}};
  const run=vm.runInNewContext(handler+'\ndoPost',context);
- for(const action of ['ensureClientFolder','generateFromFormAuto'])assert.equal(run({postData:{contents:JSON.stringify({action})}}).ok,false);
+ for(const action of ['ensureClientFolder','generateFromFormAuto','listOccupiedCaseNumbers'])assert.equal(run({postData:{contents:JSON.stringify({action})}}).ok,false);
  assert.match(handler,/body.action === "generateFromForm"/);
 });
 test('only an internal test caller can override the root, never a web body',()=>{
@@ -71,4 +71,31 @@ test('only an internal test caller can override the root, never a web body',()=>
  const sandbox=f.c.brandexAutoEnsureClientFolder(profile,isolated.id);
  assert.equal(sandbox.folderId,isolated.children[0].id);
  assert.notEqual(sandbox.folderId,normal.folderId);
+});
+
+test('read-only Drive numbering includes historical folder patterns, never creates folders',()=>{
+ const f=fixture(), p={...profile,clientCode:'798',clientPrefix:'X'};
+ const parent=f.folder('X-798 QA CLIENT',f.roots.X);
+ f.folder('X798-001 CLOSED',parent);
+ f.folder('798-002 EXISTING C3',parent);
+ f.folder('X-798-4 EXISTING',parent);
+ f.folder('798-004 SECOND NAME',parent);
+ f.folder('799-999 FOREIGN',parent);
+ f.folder('798 Ledger',parent);
+ const before=f.folders.size;
+ const r=f.c.brandexAutoListOccupiedCaseNumbers({...p,savedFolderId:parent.id});
+ assert.deepEqual([...r.caseNumbers],['001','002','004']);
+ assert.equal(f.folders.size,before);
+ const noFolder=f.c.brandexAutoListOccupiedCaseNumbers({...p,clientCode:'999'});
+ assert.equal(noFolder.folderId,null);assert.equal(f.folders.size,before);
+});
+test('valid repeated code 000 and explicitly selected folder identities are not mistaken for duplicate clients',()=>{
+ const f=fixture(), p={...profile,clientCode:'000'};
+ const one=f.folder('A-000 FIRST IDENTITY',f.roots.A);
+ const two=f.folder('A-000 SECOND IDENTITY',f.roots.A);
+ f.folder('A000-002 ONE',one);f.folder('000-003 TWO',two);
+ assert.throws(()=>f.c.brandexAutoListOccupiedCaseNumbers(p),/Multiple folders match/);
+ assert.deepEqual([...f.c.brandexAutoListOccupiedCaseNumbers({...p,savedFolderId:one.id}).caseNumbers],['002']);
+ assert.deepEqual([...f.c.brandexAutoListOccupiedCaseNumbers({...p,savedFolderId:two.id}).caseNumbers],['003']);
+ assert.throws(()=>f.c.brandexAutoListOccupiedCaseNumbers({...p,savedFolderId:f.roots.X.id}),/conflicts/);
 });
