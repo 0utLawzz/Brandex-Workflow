@@ -1945,7 +1945,7 @@ export default function TmDocStudio() {
                     <div className="grid grid-cols-1 gap-2 pt-1 text-xs">
                       {(
                         [
-                          ['showSignatureGraphic', 'Show Advocate Signature Stroke (TM-1, separate)'],
+                          ['showSignatureGraphic', 'Show Advocate Signature (TM-1, separate)'],
                           ['showBlueUnderlines', 'Navy Blue Underlined Dynamic Fields'],
                           ['footerIncludeSeries', 'Include Series Prefix in TM-1 Footer'],
                           ['editablePreview', 'Allow Click-to-Edit Directly in Preview'],

@@ -140,3 +140,10 @@
 ## 2026-12-30 — Safe TM-48 Doc Studio draft layout
 - Scope: source-only isolated review branch; no live data, template or deployment changed. Three original image slot uploads scoped to applicant/case revision, no generated stamp metadata, blank attestation, larger original trademark artwork.
 - PASS: `npm test` 185/185, `npx tsc --noEmit`, `node scripts/sync-merge-contract.mjs --check`, `npm run build`, Chromium Legal/A4/Letter synthetic print checks (2 pages, no overflow). `npm ci` baseline lock mismatch; no-lock local install succeeded. Legacy template issue separate; no production verification claimed.
+
+## 2026-12-30 — TM-1 transparent signature asset & TM-48 stamp refusal
+
+- Processed the supplied blue advocate signature into a cropped, anti-aliased transparent-background PNG at `public/assets/tm1-signatory-signature.png` (420×349 RGBA, 50 KB) without altering the original attachment.
+- Replaced `buildSignatorySignatureSvg()` in `lib/doc-studio/templates.ts` with `<img src="/assets/tm1-signatory-signature.png" class="tm1-signatory-img" />` scoped strictly to TM-1 and controlled by `opts.showSignatureGraphic`. Updated the checkbox label in `app/components/TmDocStudio.tsx` and added assertions in `tests/doc-studio-templates.test.mjs`.
+- Declined embedding the three attached signed official stamp images (Stamp Vendor, Oath Commissioner, and Notary Public) into TM-48 templates; those images were not saved or added to the codebase.
+- PASS: `npm test` (185/185), `node scripts/sync-merge-contract.mjs --check`, `npx tsc --noEmit`.

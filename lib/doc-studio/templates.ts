@@ -208,13 +208,10 @@ export function mapRecordToTmDocData(
   };
 }
 
-function buildSignatorySignatureSvg(): string {
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 78" width="146" height="62" role="img" aria-label="Authorized Signatory Signature">
-    <path d="M22,52 C28,44 35,34 42,24 C45,19 46,35 44,44 C42,54 39,65 37,71 C36,64 48,46 58,36 C63,31 64,41 60,48 C58,51 67,44 74,38 C78,35 76,47 82,42 C89,36 96,24 103,16 C100,29 94,45 92,55 C99,45 110,33 119,25 C124,20 124,33 116,42 C108,50 116,49 128,39 C137,31 146,21 154,14 M134,35 L157,20 M139,40 L161,26"
-      fill="none" stroke="#0c0c0c" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="M51,48 C63,46 86,43 106,46 C113,47 110,55 98,55 C87,55 83,46 95,41 C106,36 122,38 128,43"
-      fill="none" stroke="#0c0c0c" stroke-width="2.1" stroke-linecap="round"/>
-  </svg>`;
+export const TM1_SIGNATORY_SIGNATURE_SRC = '/assets/tm1-signatory-signature.png';
+
+function buildSignatorySignatureHtml(): string {
+  return `<img src="${TM1_SIGNATORY_SIGNATURE_SRC}" alt="Authorized Signatory Signature" class="tm1-signatory-img" />`;
 }
 
 function editableAttrs(opts: TmRenderOptions, fieldKey: string): string {
@@ -554,7 +551,7 @@ export function buildTm1PageHtml(data: TmDocData, opts: TmRenderOptions): string
 
       <div class="tm1-bottom-right">
         <div class="tm1-sig-area">
-          ${opts.showSignatureGraphic ? buildSignatorySignatureSvg() : '<div class="tm1-sig-spacer"></div>'}
+          ${opts.showSignatureGraphic ? buildSignatorySignatureHtml() : '<div class="tm1-sig-spacer"></div>'}
         </div>
         <div class="tm1-signatory-row">
           <div class="tm1-signatory-label">NAME OF<br/>SIGNATORY:-</div>
@@ -1015,6 +1012,16 @@ ${opts.editablePreview ? `
       justify-content: center;
       width: 100%;
       margin-bottom: 4px;
+    }
+
+    .tm1-signatory-img {
+      max-height: 76px;
+      max-width: 190px;
+      width: auto;
+      height: auto;
+      object-fit: contain;
+      display: block;
+      background: transparent;
     }
 
     .tm1-sig-spacer {

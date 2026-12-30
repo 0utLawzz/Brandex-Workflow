@@ -129,6 +129,11 @@ test('buildTmDocumentHtml renders TM-1, TM-48, and Combined Packet safely with p
   assert.doesNotMatch(tm48Html, /\[TEMP IMAGE\]|\[TEMP SIGNATURE\]|Oath Comm\. Seal/);
   assert.doesNotMatch(tm48Html, /aria-label="Stamp Vendor Circular Seal"|aria-label="E-Stamp Verification QR Code"|aria-label="Notary Public Attestation"/);
 
+  assert.match(tm1Html, /class="tm1-signatory-img"/);
+  assert.match(tm1Html, /src="\/assets\/tm1-signatory-signature\.png"/);
+  assert.doesNotMatch(buildTmDocumentHtml('tm1', docData, { showSignatureGraphic: false }), /tm1-signatory-signature\.png/);
+  assert.doesNotMatch(tm48Html, /tm1-signatory-signature\.png/);
+
   const bothHtml = buildTmDocumentHtml('both', docData);
   assert.match(bothHtml, /class="doc-page tm1-page"/);
   assert.match(bothHtml, /class="doc-page tm48-page"/);
