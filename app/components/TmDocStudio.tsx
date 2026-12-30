@@ -45,6 +45,9 @@ import {
   createBlankTmDocData,
   issuedEStampScope,
   isIssuedEStampHeaderAttached,
+  isIssuedEStampSlotAttached,
+  hasEStampSourceImages,
+  ESTAMP_IMAGE_SLOTS,
   mapRecordToTmDocData,
   resolveClassMetadata,
 } from '@/lib/doc-studio/templates';
@@ -53,6 +56,7 @@ import {
   FONT_FAMILIES,
   PAPER_SIZES,
   type FontFamilyId,
+  type EStampImageSlot,
   type PaperSizeId,
   type TmDocData,
   type TmDocumentType,
@@ -161,13 +165,18 @@ export default function TmDocStudio() {
   const logoUploadRef = useRef<HTMLInputElement>(null);
   const sigUploadRef = useRef<HTMLInputElement>(null);
   const eStampUploadRef = useRef<HTMLInputElement>(null);
+  const eStampSlotRefs = useRef<Partial<Record<EStampImageSlot, HTMLInputElement | null>>>({});
   const [eStampConfirmed, setEStampConfirmed] = useState(false);
   const eStampScope = issuedEStampScope(docData);
   const eStampAttached = isIssuedEStampHeaderAttached(docData);
   useEffect(() => {
     setEStampConfirmed(false);
-    setDocData(prev => prev.issuedEStampHeader && (!isIssuedEStampHeaderAttached(prev) || String(prev.recordId) !== selectedCaseId)
-      ? {...prev, issuedEStampHeader: undefined} : prev);
+    setDocData(prev => {
+      const mismatch = String(prev.recordId) !== selectedCaseId;
+      const invalidHeader = prev.issuedEStampHeader && !isIssuedEStampHeaderAttached(prev);
+      const invalidSlot = ESTAMP_IMAGE_SLOTS.some(slot => prev.issuedEStampSlots?.[slot] && !isIssuedEStampSlotAttached(prev, slot));
+      return mismatch || invalidHeader || invalidSlot ? {...prev, issuedEStampHeader: undefined, issuedEStampSlots: undefined} : prev;
+    });
   }, [eStampScope, selectedCaseId]);
   const autoLoadedCaseRef = useRef<string | null>(null);
   const autoPrintTriggeredRef = useRef(false);
@@ -372,16 +381,20 @@ export default function TmDocStudio() {
   }, [cases, caseSearch]);
 
   const previewData = useMemo(() => loadingCaseDetail || (docData.recordId && String(docData.recordId) !== selectedCaseId)
-    ? {...docData, issuedEStampHeader: undefined} : docData, [docData, loadingCaseDetail, selectedCaseId]);
+    ? {...docData, issuedEStampHeader: undefined, issuedEStampSlots: undefined} : docData, [docData, loadingCaseDetail, selectedCaseId]);
   const generatedHtml = useMemo(
-    () => buildTmDocumentHtml(docType, previewData, {...renderOptions, editablePreview: renderOptions.editablePreview && !isIssuedEStampHeaderAttached(previewData)}),
+    () => buildTmDocumentHtml(docType, previewData, {...renderOptions, editablePreview: renderOptions.editablePreview && !hasEStampSourceImages(previewData)}),
     [docType, previewData, renderOptions]
   );
   const isPreviewHeaderCurrent = (doc: Document | null | undefined) => {
     if (loadingCaseDetail || (docData.recordId && String(docData.recordId) !== selectedCaseId)) return false;
     const actual = doc?.querySelector('.issued-estamp-header')?.getAttribute('src') || '';
     const expected = docType !== 'tm1' && isIssuedEStampHeaderAttached(previewData) ? previewData.issuedEStampHeader?.dataUrl : '';
-    return actual === expected;
+    return actual === expected && ESTAMP_IMAGE_SLOTS.every(slot => {
+      const actualSlot = doc?.querySelector(`[data-estamp-slot="${slot}"]`)?.getAttribute('src') || '';
+      const expectedSlot = docType !== 'tm1' && !expected && isIssuedEStampSlotAttached(previewData, slot) ? previewData.issuedEStampSlots?.[slot]?.dataUrl : '';
+      return actualSlot === expectedSlot;
+    });
   };
 
   // Build snapshot HTML respecting any inline contenteditable edits inside the active preview iframe
@@ -389,7 +402,7 @@ export default function TmDocStudio() {
     const activeIframe = fullscreenOpen ? modalIframeRef.current : iframeRef.current;
     const iframeDoc = activeIframe?.contentDocument;
 
-    if (iframeDoc && iframeDoc.querySelector('.doc-stack') && isPreviewHeaderCurrent(iframeDoc) && !isIssuedEStampHeaderAttached(previewData)) {
+    if (iframeDoc && iframeDoc.querySelector('.doc-stack') && isPreviewHeaderCurrent(iframeDoc) && !hasEStampSourceImages(previewData)) {
       const clone = iframeDoc.documentElement.cloneNode(true) as HTMLElement;
       clone.querySelectorAll('[contenteditable]').forEach(node => {
         node.removeAttribute('contenteditable');
@@ -569,7 +582,7 @@ export default function TmDocStudio() {
     setDocData(prev => ({ ...prev, imgSrc: dataUrl }));
   };
 
-  const handleIssuedEStampUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleIssuedEStampUpload = async (e: React.ChangeEvent<HTMLInputElement>, slot?: EStampImageSlot) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
@@ -590,11 +603,13 @@ export default function TmDocStudio() {
       const bitmap = await createImageBitmap(file);
       const isHeader = bitmap.width >= 500 && bitmap.width / bitmap.height >= 1.8 && bitmap.width / bitmap.height <= 5;
       bitmap.close();
-      if (!isHeader) throw new Error('Use the original full-width E-Stamp header including its existing QR and stamps, not individual stamp graphics or a full page.');
+      if (!slot && !isHeader) throw new Error('Use the original full-width E-Stamp header including its existing QR and stamps, not individual stamp graphics or a full page.');
       const dataUrl = await blobToDataUrl(file);
-      setDocData(prev => issuedEStampScope(prev) === scope ? { ...prev, issuedEStampHeader: {scope, dataUrl, fileName: file.name} } : prev);
+      setDocData(prev => issuedEStampScope(prev) === scope ? (slot
+        ? {...prev, issuedEStampHeader: undefined, issuedEStampSlots: {...prev.issuedEStampSlots, [slot]: {scope, dataUrl, fileName: file.name}}}
+        : {...prev, issuedEStampHeader: {scope, dataUrl, fileName: file.name}, issuedEStampSlots: undefined}) : prev);
       setEStampConfirmed(false);
-      setNotice('Original header attached to the matching case only. Review the preview before printing; issuance is not verified by this app.');
+      setNotice(slot ? 'Original source image attached to this case only. The draft remains unissued.' : 'Original header attached to the matching case only. Review the preview before printing; issuance is not verified by this app.');
     } catch (err) {
       setNotice(err instanceof Error ? err.message : 'Could not read the E-Stamp image.');
     }
@@ -1627,14 +1642,25 @@ export default function TmDocStudio() {
                         <span className="bx-label text-[10px]">Original stamped E-Stamp header (TM-48)</span>
                         {docData.issuedEStampHeader && <button type="button" onClick={() => setDocData(prev => ({...prev, issuedEStampHeader: undefined}))} className="text-[11px] font-bold text-[var(--danger)] underline">Remove</button>}
                       </div>
-                      <input ref={eStampUploadRef} type="file" accept="image/png,image/jpeg" onChange={handleIssuedEStampUpload} className="hidden" />
+                      <input ref={eStampUploadRef} type="file" accept="image/png,image/jpeg" onChange={e => handleIssuedEStampUpload(e)} className="hidden" />
                       {eStampAttached ? <div className="text-xs font-bold break-all">{docData.issuedEStampHeader?.fileName} · attached for this case/revision</div> : <p className="text-[11px]">No matching original attached. The preview remains a draft.</p>}
                       <label className="flex items-start gap-2 text-[11px]">
                         <input type="checkbox" checked={eStampConfirmed} onChange={e => setEStampConfirmed(e.target.checked)} disabled={!eStampScope || loadingCaseDetail} />
-                        <span>I confirm the scan was issued for this exact applicant and case and contains its original QR and stamps.</span>
+                        <span>I confirm the uploaded source is an original issued image for this exact applicant and case.</span>
                       </label>
                       <button type="button" disabled={!eStampScope || !eStampConfirmed || loadingCaseDetail} onClick={() => eStampUploadRef.current?.click()} className="bx-btn bx-btn-panel w-full py-2 text-xs disabled:opacity-50"><Upload className="h-3.5 w-3.5" /> Upload original header (PNG/JPG)</button>
-                      <p className="text-[10px] leading-snug text-[var(--muted)]">Full-width header only. Original image stays unchanged; no stamp or QR is recreated. Attachment is private to this open case session; reattach after switching cases or editing identity details. Inline editing is disabled while attached; use the form fields.</p>
+                      <div className="grid grid-cols-1 gap-2" aria-label="Original case-specific image slots">
+                        {ESTAMP_IMAGE_SLOTS.map(slot => {
+                          const label = slot === 'qr' ? 'Original QR image' : `Original image ${slot === 'image1' ? '1' : '2'}`;
+                          const attached = isIssuedEStampSlotAttached(docData, slot);
+                          return <div key={slot} className="flex items-center gap-2">
+                            <input ref={el => {eStampSlotRefs.current[slot] = el;}} type="file" accept="image/png,image/jpeg" className="hidden" onChange={e => handleIssuedEStampUpload(e, slot)} />
+                            <button type="button" disabled={!eStampScope || !eStampConfirmed || loadingCaseDetail} onClick={() => eStampSlotRefs.current[slot]?.click()} className="bx-btn bx-btn-panel flex-1 py-2 text-xs disabled:opacity-50"><Upload className="h-3.5 w-3.5" /> {label}{attached ? ' · attached' : ''}</button>
+                            {attached && <button type="button" className="text-[11px] font-bold text-[var(--danger)] underline" onClick={() => setDocData(prev => ({...prev, issuedEStampSlots: {...prev.issuedEStampSlots, [slot]: undefined}}))}>Remove</button>}
+                          </div>;
+                        })}
+                      </div>
+                      <p className="text-[10px] leading-snug text-[var(--muted)]">Use either the full original header or the three original image slots. Partial images stay clearly marked as draft. Nothing is recreated or verified as issued; attachments remain private to this case session and are detached when identity changes. Inline editing is disabled while originals are attached.</p>
                     </div>
 
                     <div className="grid grid-cols-3 gap-2">

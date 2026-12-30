@@ -136,3 +136,7 @@
 - Updated the unattached TM-48 draft layout in `lib/doc-studio/templates.ts` to match the supplied 2nd-page reference PDF structure with blank dotted metadata rows (E-Stamp ID, Stamp Type, Amount, Description, Applicant, S/O, Address, Issue Date, Amount in Words, Vendor Information — showing only an optional unverified `serialNo` ref) and `[TEMP IMAGE]` / `[TEMP SIGNATURE]` dashed placeholder boxes for Barcode, QR, Oath Commissioner Seal, Stamp Vendor, Vendor Note Box, bottom-left Attestation/Notary circle, and signature area.
 - Excluded all sample applicant/company PII, E-Stamp IDs, barcodes, QR codes, and signed official stamp images. Kept `issuedEStampHeader` upload and private `applicantSignatureDataUrl` upload flows intact (uploading either replaces its placeholder slot).
 - Added assertions in `tests/doc-studio-templates.test.mjs`.
+
+## 2026-12-30 — Safe TM-48 Doc Studio draft layout
+- Scope: source-only isolated review branch; no live data, template or deployment changed. Three original image slot uploads scoped to applicant/case revision, no generated stamp metadata, blank attestation, larger original trademark artwork.
+- PASS: `npm test` 185/185, `npx tsc --noEmit`, `node scripts/sync-merge-contract.mjs --check`, `npm run build`, Chromium Legal/A4/Letter synthetic print checks (2 pages, no overflow). `npm ci` baseline lock mismatch; no-lock local install succeeded. Legacy template issue separate; no production verification claimed.

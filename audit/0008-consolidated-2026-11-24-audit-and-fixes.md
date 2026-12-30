@@ -7,6 +7,12 @@
 
 ## Decision — Single current audit and task log
 
+### 2026-12-30 — Safe Doc Studio TM-48 layout
+
+- **Local implementation — PASS.** Keep the original full header option and add exactly three original case-scoped image slots (168.75 × 26.4 pt, 148.1 × 98.9 pt, 59.25 × 59.25 pt), with 36 pt TM-48 margins and no synthetic stamp graphics, serial, issue date or vendor metadata in HTML/Word draft or packet cover. Unattached draft fields are clearly labeled internal case details. Lower attestation is empty; optional existing case/revision-scoped applicant signature is unchanged. TM-1 artwork is larger without changing the underlying image. Partial attachments are invalidated on identity or revision changes and never imply issuance.
+- **Verification — PASS (local).** 185/185 tests, TypeScript and merge-contract checks, Next production build. Chromium rendered synthetic TM-1/TM-48 as two pages on Legal (612 × 1008 pt), A4 and Letter with no horizontal/vertical overflow; reviewed Legal page screenshots. No client documents or credentials were used. Baseline package-lock.json mismatch prevents `npm ci`; temporary `npm install --no-package-lock --no-audit --no-fund` succeeded, leaving the lock untouched.
+- **Legacy Apps Script — BLOCKED / separate follow-up.** `Code.gs` and `AutoDrive.gs` both still generate from a legacy Google Docs TM-48 template whose existing stamp artwork and serial construction are not safe for new draft issuance. Do not use that TM-48 generation path pending separate approved template remediation and isolated test. No live template, Apps Script, DB, Drive record or deployment modified by this branch. Hosted acceptance and production release pending approval.
+
 ### 2026-12-18 — Audit, bug fixes, extra-file cleanup, and doc sync
 
 - **Bug fixes — PASS (local).** Prevented `app/clients/page.tsx` from overwriting `loadClients()`'s max+1 client code after creating a multi-identity profile; updated `app/records/page.tsx` to hydrate only asset/proof fields safely during background edit hydration (no spurious metadata diffs), validate post-generation `sessionStorage` receipt links with `safeAssetHref`, and remove a duplicate import; updated `app/components/TmDocStudio.tsx` to trigger `?autoprint=1` strictly on iframe `onLoad` after case load, keep client print iframes mounted for 60s (was 1.2s), and defer `URL.revokeObjectURL` by 1s.

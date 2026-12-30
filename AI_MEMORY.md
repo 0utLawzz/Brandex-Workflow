@@ -29,3 +29,5 @@
 
 - Doc Studio accepts the original case-specific issued E-Stamp header as a private session-only PNG/JPG after staff confirms exact case and reference. It must contain its own original QR and stamps; no reusable official seals or generated E-Stamp IDs. Missing/mismatched header renders a labeled draft slot. Actual image remains unchanged; no database or Drive write.
 - Identity/revision changes detach the header. TM-1 output is unaffected; while a header is attached, inline preview edits are disabled to prevent mismatch; use form fields instead.
+
+- 2026-12-30: Doc Studio now supports three case-scoped original image slots in addition to the original full header. No unverified stamp ID or metadata appears in printable drafts; bottom attestation stays blank. Legacy Apps Script TM-48 template must be separately remediated before use. Local build/tests passed; hosted rollout pending.

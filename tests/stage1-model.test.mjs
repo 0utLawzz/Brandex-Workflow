@@ -25,56 +25,56 @@ test('applicant wording handles sole proprietor, two partners, multi-partner, an
   // Sole proprietor -> singular
   const sole = deriveApplicantWording({
     appType: 'SOLE PROPRIETOR',
-    appName: 'MUHAMMAD USMAN',
-    appTrade: 'AL KHAIR CENTER',
+    appName: 'QA APPLICANT ONE',
+    appTrade: 'QA SERVICE TRADING',
     address: 'KHANEWAL',
     sigPrefix: 'MR.',
   });
   assert.equal(sole.category, 'sole_proprietor');
   assert.equal(sole.usesPlural, false);
   assert.match(sole.tm1NationalitySegment, /^PAKISTANI NATIONAL$/);
-  assert.match(sole.tm48OpeningClause, /^I, MUHAMMAD USMAN \(SOLE PROPRIETOR\), PAKISTANI NATIONAL/);
+  assert.match(sole.tm48OpeningClause, /^I, QA APPLICANT ONE \(SOLE PROPRIETOR\), PAKISTANI NATIONAL/);
   assert.match(sole.tm48AgentClause, /MY AGENTS.*MY TRADE MARK.*REPRESENT ME/);
   assert.doesNotMatch(sole.tm48OpeningClause, /I\/WE/i);
 
   // Two partners -> "both are partners"
   const twoPartners = deriveApplicantWording({
     appType: 'PARTNERS',
-    appTrade: 'STAR TRADERS',
+    appTrade: 'QA PARTNERSHIP',
     address: 'LAHORE',
     partners: [
-      { name: 'ALI AHMED', cnic: '35202-1111111-1' },
-      { name: 'SARA KHAN', cnic: '35202-2222222-2' },
+      { name: 'QA PARTNER ONE', cnic: 'TEST-PARTNER-ID-ONE' },
+      { name: 'QA PARTNER TWO', cnic: 'TEST-PARTNER-ID-TWO' },
     ],
   });
   assert.equal(twoPartners.category, 'partnership');
   assert.equal(twoPartners.usesPlural, true);
-  assert.match(twoPartners.tm1ProprietorClause, /ALI AHMED AND SARA KHAN, BOTH ARE PARTNERS/);
-  assert.match(twoPartners.tm48OpeningClause, /^WE, ALI AHMED AND SARA KHAN, BOTH ARE PARTNERS/);
+  assert.match(twoPartners.tm1ProprietorClause, /QA PARTNER ONE AND QA PARTNER TWO, BOTH ARE PARTNERS/);
+  assert.match(twoPartners.tm48OpeningClause, /^WE, QA PARTNER ONE AND QA PARTNER TWO, BOTH ARE PARTNERS/);
   assert.match(twoPartners.tm48AgentClause, /OUR AGENTS.*OUR TRADE MARK.*REPRESENT US/);
   assert.doesNotMatch(twoPartners.tm48OpeningClause, /I\/WE/i);
 
   // Three or more partners -> "all are partners"
   const threePartners = deriveApplicantWording({
     appType: 'PARTNERS',
-    appTrade: 'APEX VENTURES',
+    appTrade: 'QA MULTI PARTNERSHIP',
     address: 'KARACHI',
     partners: [
-      { name: 'AHSAN' },
-      { name: 'BILAL' },
-      { name: 'DAWOOD' },
+      { name: 'QA PARTNER A' },
+      { name: 'QA PARTNER B' },
+      { name: 'QA PARTNER C' },
     ],
   });
-  assert.match(threePartners.tm1ProprietorClause, /AHSAN, BILAL AND DAWOOD, ALL ARE PARTNERS/);
-  assert.match(threePartners.tm48OpeningClause, /^WE, AHSAN, BILAL AND DAWOOD, ALL ARE PARTNERS/);
+  assert.match(threePartners.tm1ProprietorClause, /QA PARTNER A, QA PARTNER B AND QA PARTNER C, ALL ARE PARTNERS/);
+  assert.match(threePartners.tm48OpeningClause, /^WE, QA PARTNER A, QA PARTNER B AND QA PARTNER C, ALL ARE PARTNERS/);
 
   // Company -> registered legal name + incorporated wording, NO "I/WE", NO "PAKISTANI NATIONAL"
   const company = deriveApplicantWording({
     appType: 'A PAKISTANI COMPANY',
-    appName: 'CRESCENT FOODS (PVT.) LTD.',
-    appTrade: 'CRESCENT FOODS',
+    appName: 'QA FOOD COMPANY (PVT.) LTD.',
+    appTrade: 'QA FOOD COMPANY',
     address: 'ISLAMABAD',
-    companySignatoryName: 'ZAINAB TARIQ',
+    companySignatoryName: 'QA SIGNATORY ONE',
     companySignatoryCapacity: 'DIRECTOR',
   });
   assert.equal(company.category, 'company');
@@ -83,14 +83,14 @@ test('applicant wording handles sole proprietor, two partners, multi-partner, an
   assert.doesNotMatch(company.tm48OpeningClause, /PAKISTANI NATIONAL/i);
   assert.doesNotMatch(company.tm48OpeningClause, /I\/WE/i);
   assert.match(company.tm1ProprietorClause, /A COMPANY INCORPORATED UNDER THE LAWS OF PAKISTAN/);
-  assert.match(company.tm48SignatoryDetail, /ZAINAB TARIQ, DIRECTOR/);
+  assert.match(company.tm48SignatoryDetail, /QA SIGNATORY ONE, DIRECTOR/);
   assert.equal(company.warnings.length, 0);
 
   // Company missing signatory emits warning
   const missingSigCompany = deriveApplicantWording({
     appType: 'COMPANY',
-    appName: 'DELTA TECH LTD.',
-    appTrade: 'DELTA TECH',
+    appName: 'QA TECH COMPANY LTD.',
+    appTrade: 'QA TECH COMPANY',
     address: 'MULTAN',
   });
   assert.ok(missingSigCompany.warnings.length >= 2);
@@ -116,11 +116,11 @@ test('three-page office packet keeps cover -> TM-1 -> TM-48 order and excludes c
     id: 701,
     clientId: 50,
     date: '2026-12-18',
-    folder: 'NEXUS LABS',
+    folder: 'QA LABS',
     tm: '',
     classNo: '42',
-    appName: 'NEXUS TECHNOLOGIES (PVT.) LTD.',
-    appTrade: 'NEXUS LABS',
+    appName: 'QA TECHNOLOGIES (PVT.) LTD.',
+    appTrade: 'QA LABS',
     address: 'BLUE AREA, ISLAMABAD',
     year: '',
     conName: 'BRANDEX LAW ASSOCIATES',
@@ -131,7 +131,7 @@ test('three-page office packet keeps cover -> TM-1 -> TM-48 order and excludes c
     caseNo: '001',
     stage1Meta: {
       usageMode: 'proposed',
-      companySignatoryName: 'OMAR FAROOQ',
+      companySignatoryName: 'QA SIGNATORY TWO',
       companySignatoryCapacity: 'CHIEF EXECUTIVE',
       revision: 1,
     },
@@ -142,9 +142,9 @@ test('three-page office packet keeps cover -> TM-1 -> TM-48 order and excludes c
   // Packet -> 3 pages (A4)
   const packetA4 = buildTmDocumentHtml('packet', docData, { paperSize: 'A4' });
   assert.match(packetA4, /size: A4 portrait;/);
-  const coverIdx = packetA4.indexOf('cover-page');
-  const tm1Idx = packetA4.indexOf('tm1-page');
-  const tm48Idx = packetA4.indexOf('tm48-page');
+  const coverIdx = packetA4.indexOf('class="doc-page cover-page"');
+  const tm1Idx = packetA4.indexOf('class="doc-page tm1-page"');
+  const tm48Idx = packetA4.indexOf('class="doc-page tm48-page"');
   assert.ok(coverIdx > -1 && tm1Idx > coverIdx && tm48Idx > tm1Idx, 'Expected Cover -> TM-1 -> TM-48 order');
   assert.match(packetA4, /break-after:\s*auto/);
   assert.match(packetA4, /Times New Roman/);
