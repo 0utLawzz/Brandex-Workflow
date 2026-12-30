@@ -131,7 +131,8 @@
 - Updated `lib/doc-studio/templates.ts` to keep the other session's `INTERNAL CASE DETAILS (NOT AN E-STAMP)` summary inside the 71%/29% draft header grid with a blank right-hand reserved box for physical stamps and a solid bottom rule, underline the main TM-48 heading (keeping `FORM TM-48` spelling configurable via `data.tm48Heading`), tighten justified small-caps body line height, and place the attestation box side-by-side with the right-hand signature block directly above `To, / THE REGISTRAR OF TRADE MARKS`.
 - Preserved structured Stage 1 applicant wording (`deriveApplicantWording`) and the case-specific uploaded E-Stamp header scan flow.
 
-## 2026-12-24 — TM-48 recovery
-- Traced exact pre-image-change commit `0e55b6f8ee` and subsequent `4c827afebb`. Original Google Docs template remains unchanged since 18 December; preserved legacy generator not modified at backend.
-- Restored classic non-stamp HTML layout and direct original same-case Google Docs links; added exact-case Settings navigation. No simulated stamp or QR restoration.
-- PASS: 181/181 tests, TypeScript, lint (0 errors; 3 existing warnings), merge-contract check; production untouched.
+## 2026-12-28 — TM-48 blank fields & [TEMP] image/signature placeholders
+
+- Updated the unattached TM-48 draft layout in `lib/doc-studio/templates.ts` to match the supplied 2nd-page reference PDF structure with blank dotted metadata rows (E-Stamp ID, Stamp Type, Amount, Description, Applicant, S/O, Address, Issue Date, Amount in Words, Vendor Information — showing only an optional unverified `serialNo` ref) and `[TEMP IMAGE]` / `[TEMP SIGNATURE]` dashed placeholder boxes for Barcode, QR, Oath Commissioner Seal, Stamp Vendor, Vendor Note Box, bottom-left Attestation/Notary circle, and signature area.
+- Excluded all sample applicant/company PII, E-Stamp IDs, barcodes, QR codes, and signed official stamp images. Kept `issuedEStampHeader` upload and private `applicantSignatureDataUrl` upload flows intact (uploading either replaces its placeholder slot).
+- Added assertions in `tests/doc-studio-templates.test.mjs`.

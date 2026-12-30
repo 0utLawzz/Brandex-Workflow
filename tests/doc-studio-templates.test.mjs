@@ -115,6 +115,11 @@ test('buildTmDocumentHtml renders TM-1, TM-48, and Combined Packet safely with p
   assert.match(tm48Html, /TRADE MARKS ACT, 2001/);
   assert.match(tm48Html, /FORM \(S\) TM-50/);
   assert.match(tm48Html, /ORIGINAL E-STAMP HEADER REQUIRED/);
+  assert.match(tm48Html, /\[TEMP IMAGE\]/);
+  assert.match(tm48Html, /BARCODE SLOT/);
+  assert.match(tm48Html, /QR SLOT/);
+  assert.match(tm48Html, /Oath Comm\. Seal/);
+  assert.match(tm48Html, /\[TEMP SIGNATURE\]/);
   assert.doesNotMatch(tm48Html, /aria-label="Stamp Vendor Circular Seal"|aria-label="E-Stamp Verification QR Code"|aria-label="Notary Public Attestation"/);
 
   const bothHtml = buildTmDocumentHtml('both', docData);
