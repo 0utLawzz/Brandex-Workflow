@@ -119,6 +119,9 @@ export const FONT_FAMILIES: Record<FontFamilyId, { label: string; bodyCss: strin
   },
 };
 
+export type EStampImageSlot = 'image1' | 'image2' | 'qr';
+export interface EStampSourceImage { scope: string; dataUrl: string; fileName: string }
+
 export interface TmDocData {
   recordId?: number;
   selectionMenu: string;
@@ -150,7 +153,9 @@ export interface TmDocData {
   imgSrc: string;
   noImg: string;
   // Session-only original issued header; never inherited or stored in case records.
-  issuedEStampHeader?: { scope: string; dataUrl: string; fileName: string };
+  issuedEStampHeader?: EStampSourceImage;
+  // Original case-specific source fragments, session only; not an issued header.
+  issuedEStampSlots?: Partial<Record<EStampImageSlot, EStampSourceImage>>;
   // Optional case/revision-scoped private applicant signature (TM-48 only; separate from advocate signature)
   applicantSignatureDataUrl?: string;
   applicantSignatureName?: string;

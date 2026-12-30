@@ -8,6 +8,8 @@ import {
   FONT_FAMILIES,
   PAPER_SIZES,
   type FontFamilyId,
+  type EStampImageSlot,
+  type EStampSourceImage,
   type PaperSizeId,
   type TmDocData,
   type TmDocumentType,
@@ -104,16 +106,16 @@ export function createBlankTmDocData(): TmDocData {
     goodsServices: classInfo.goodsServices,
     classDesc: classInfo.defaultDesc.toUpperCase(),
     appType: 'SOLE PROPRIETOR',
-    appName: 'MUHAMMAD USMAN',
-    fatherName: 'NAZAR MUHAMMAD',
-    cnic: '36103-8454379-7',
-    appTrade: 'AL KHAIR RISHTA CENTER',
-    address: 'NEAR POLICE STATION, TEHSIL & ZELA KHANEWAL',
+    appName: '',
+    fatherName: '',
+    cnic: '',
+    appTrade: '',
+    address: '',
     year: String(now.getFullYear()),
     conName: LAW_FIRM_DEFAULT.name,
     conAddr: LAW_FIRM_DEFAULT.addr,
     serialNo: '',
-    issueDate: formatIssueDateDisplay(now.toISOString()),
+    issueDate: '',
     expiryDate: '',
     longDate: formatLongLegalDate(now.toISOString()),
     imgSrc: '',
@@ -126,14 +128,14 @@ export function createBlankTmDocData(): TmDocData {
     signatoryTitle: '(ADVOCATE HIGH COURT)',
     signatoryEmail: 'BRANDEX004@GMAIL.COM',
     tm48Heading: 'FROM TM-48',
-    stampType: 'Low Denomination',
-    stampAmount: 'Rs 300/-',
-    stampDesc: 'AFFIDAVIT',
-    amountWords: 'THREE HUNDRED RUPEES ONLY',
-    vendorInfo: 'TARIQ IQBAL | PB-499 | TRAMERY TARLIE, ISLAMABAD',
-    vendorNameShort: 'MUHAMMAD SUBHANI MUGHAL',
-    vendorLicenseNo: 'Lic No 499',
-    vendorLocationShort: 'Tramery Tarlai Islamabad',
+    stampType: '',
+    stampAmount: '',
+    stampDesc: '',
+    amountWords: '',
+    vendorInfo: '',
+    vendorNameShort: '',
+    vendorLicenseNo: '',
+    vendorLocationShort: '',
     advocatesList: DEFAULT_ADVOCATES_LIST,
     sigPrefix: 'MR. ',
     tm48RegistrarCity: 'KARACHI',
@@ -181,7 +183,7 @@ export function mapRecordToTmDocData(
     conName,
     conAddr,
     serialNo: (record.serialNo || '').trim().toUpperCase(),
-    issueDate: formatIssueDateDisplay(record.issueDate || record.date),
+    issueDate: record.issueDate ? formatIssueDateDisplay(record.issueDate) : '',
     expiryDate: (record.expiryDate || '').trim().toUpperCase(),
     longDate: formatLongLegalDate(record.issueDate || record.date),
     imgSrc: resolvedImg,
@@ -315,8 +317,7 @@ export function buildWorkflowCoverPageHtml(data: TmDocData, opts: TmRenderOption
             <tr><td class="cover-k">Class</td><td class="cover-v strong">CLASS ${escapeHtml(data.classNo || '—')} (${escapeHtml(data.goodsServices)})</td></tr>
             <tr><td class="cover-k">Usage Claim</td><td class="cover-v">${escapeHtml(usage.displayText)}${usage.needsConfirmation ? ' (UNCONFIRMED)' : ''}</td></tr>
             <tr><td class="cover-k">Trading As</td><td class="cover-v">${escapeHtml(data.appTrade || '—')}</td></tr>
-            <tr><td class="cover-k">E-Stamp Serial</td><td class="cover-v mono">${escapeHtml(data.serialNo || '—')}</td></tr>
-            <tr><td class="cover-k">Issue Date</td><td class="cover-v">${escapeHtml(data.issueDate || '—')}</td></tr>
+            <tr><td class="cover-k">E-Stamp Source</td><td class="cover-v">${isIssuedEStampHeaderAttached(data) ? 'ORIGINAL HEADER ATTACHED (UNVERIFIED)' : 'ORIGINAL REQUIRED BEFORE FILING'}</td></tr>
           </tbody>
         </table>
       </div>
@@ -584,11 +585,26 @@ export function issuedEStampScope(data: TmDocData): string {
     data.companySignatoryName, data.companySignatoryCapacity, data.partners]);
 }
 
-export function isIssuedEStampHeaderAttached(data: TmDocData): boolean {
+function validEStampImage(data: TmDocData, image?: EStampSourceImage): boolean {
   const scope = issuedEStampScope(data);
-  const header = data.issuedEStampHeader;
-  return Boolean(scope && header && header.scope === scope && header.dataUrl.length <= 6_000_000 &&
-    /^data:image\/(?:png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/.test(header.dataUrl));
+  return Boolean(scope && image && image.scope === scope && image.dataUrl.length <= 6_000_000 &&
+    /^data:image\/(?:png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/.test(image.dataUrl));
+}
+export function isIssuedEStampHeaderAttached(data: TmDocData): boolean {
+  return validEStampImage(data, data.issuedEStampHeader);
+}
+export const ESTAMP_IMAGE_SLOTS: EStampImageSlot[] = ['image1', 'image2', 'qr'];
+export function isIssuedEStampSlotAttached(data: TmDocData, slot: EStampImageSlot): boolean {
+  return validEStampImage(data, data.issuedEStampSlots?.[slot]);
+}
+export function hasEStampSourceImages(data: TmDocData): boolean {
+  return isIssuedEStampHeaderAttached(data) || ESTAMP_IMAGE_SLOTS.some(slot => isIssuedEStampSlotAttached(data, slot));
+}
+function buildEStampSlot(data: TmDocData, slot: EStampImageSlot, label: string): string {
+  const source = isIssuedEStampSlotAttached(data, slot) ? data.issuedEStampSlots?.[slot] : undefined;
+  return `<div class="estamp-source-slot estamp-slot-${slot}" aria-label="${label}">${source
+    ? `<img data-estamp-slot="${slot}" src="${escapeHtml(source.dataUrl)}" alt="${label} — staff supplied original" />`
+    : `<span>${label}</span>`}</div>`;
 }
 
 export function buildTm48PageHtml(data: TmDocData, opts: TmRenderOptions): string {
@@ -602,54 +618,30 @@ export function buildTm48PageHtml(data: TmDocData, opts: TmRenderOptions): strin
     <div class="estamp-section">
       ${issuedHeader
         ? `<img class="issued-estamp-header" src="${escapeHtml(issuedHeader.dataUrl)}" alt="Original case-specific issued E-Stamp header (staff supplied)" />`
-        : `<div class="estamp-draft-grid" aria-label="TM-48 draft layout with blank fields and temporary image placeholders">
-            <div class="estamp-draft-left">
-              <div class="estamp-temp-top-row">
-                <div class="estamp-temp-box estamp-temp-barcode" aria-label="Temporary barcode placeholder">
-                  <span>[TEMP IMAGE]</span>
-                  <small>BARCODE SLOT</small>
-                </div>
-                <div class="estamp-draft-title">E-STAMP</div>
-                <div class="estamp-temp-box estamp-temp-qr" aria-label="Temporary QR placeholder">
-                  <span>[TEMP IMAGE]</span>
-                  <small>QR SLOT</small>
-                </div>
-              </div>
-              <table class="estamp-blank-meta-table" aria-label="Blank E-Stamp metadata fields">
-                <tbody>
-                  <tr><td class="meta-k">E-Stamp ID:</td><td class="meta-blank">${data.serialNo ? `${escapeHtml(data.serialNo)} <small class="meta-unverified">(unverified ref)</small>` : '&nbsp;'}</td></tr>
-                  <tr><td class="meta-k">Stamp Type:</td><td class="meta-blank">&nbsp;</td></tr>
-                  <tr><td class="meta-k">Amount:</td><td class="meta-blank">&nbsp;</td></tr>
-                  <tr><td class="meta-k">Description:</td><td class="meta-blank">&nbsp;</td></tr>
-                  <tr class="meta-spacer"><td colspan="2"></td></tr>
-                  <tr><td class="meta-k">Applicant:</td><td class="meta-blank">&nbsp;</td></tr>
-                  <tr><td class="meta-k">S/O:</td><td class="meta-blank">&nbsp;</td></tr>
-                  <tr><td class="meta-k">Address:</td><td class="meta-blank">&nbsp;</td></tr>
-                  <tr><td class="meta-k">Issue Date:</td><td class="meta-blank">&nbsp;</td></tr>
-                  <tr><td class="meta-k">Amount in Words:</td><td class="meta-blank">&nbsp;</td></tr>
-                  <tr><td class="meta-k">Vendor Information:</td><td class="meta-blank">&nbsp;</td></tr>
-                </tbody>
-              </table>
-              <div class="estamp-draft-notice-box">
-                <strong>TM-48 DRAFT — ORIGINAL E-STAMP HEADER REQUIRED</strong>
-                <span>Blank fields &amp; [TEMP] slots for layout only (not an issued E-Stamp). Attach the original case-specific E-Stamp header before filing.</span>
-              </div>
-            </div>
-            <div class="estamp-temp-stamps-col" aria-label="Temporary placeholders for right-hand physical stamp images">
-              <div class="temp-stamp-circle">
-                <span>[TEMP IMAGE]</span>
-                <small>Oath Comm. Seal</small>
-              </div>
-              <div class="temp-stamp-rect">
-                <span>[TEMP IMAGE]</span>
-                <small>Stamp Vendor</small>
-              </div>
-              <div class="temp-stamp-note">
-                <span>[TEMP IMAGE]</span>
-                <small>Vendor Note Box</small>
-              </div>
-            </div>
-          </div>`}
+        : `<div class="estamp-draft-grid" aria-label="TM-48 draft layout; original case-specific source images only">
+          <div class="estamp-source-row">
+            ${buildEStampSlot(data, 'image1', 'Original image 1')}
+            ${buildEStampSlot(data, 'image2', 'Original image 2')}
+            ${buildEStampSlot(data, 'qr', 'Original QR image')}
+          </div>
+          <div class="estamp-draft-notice-box"><strong>TM-48 DRAFT — ORIGINAL E-STAMP HEADER REQUIRED</strong>
+            <span>Source images only. No issued stamp or metadata is produced by this document. Verify against the original before filing.</span></div>
+          <table class="estamp-unissued-fields" aria-label="Blank original E-Stamp metadata fields — not issued by Brandex">
+            <tbody>
+              <tr><th>E-Stamp ID:</th><td></td><th>Stamp Type:</th><td></td></tr>
+              <tr><th>Amount:</th><td></td><th>Description:</th><td></td></tr>
+              <tr><th>Issue Date:</th><td></td><th>Amount in Words:</th><td></td></tr>
+              <tr><th>Vendor Information:</th><td colspan="3"></td></tr>
+            </tbody>
+          </table>
+          <div class="estamp-case-details">
+            <strong>INTERNAL CASE DETAILS (NOT AN E-STAMP)</strong>
+            <div><span>Applicant:</span><b>${escapeHtml(data.appName)}${data.cnic ? ` [${escapeHtml(data.cnic)}]` : ''}</b></div>
+            <div><span>S/O:</span><b>${escapeHtml(data.fatherName)}</b></div>
+            <div><span>Trading as:</span><b>${escapeHtml(data.appTrade)}</b></div>
+            <div><span>Address:</span><b>${escapeHtml(data.address)}</b></div>
+          </div>
+        </div>`}
     </div>
 
     <header class="tm48-title-block">
@@ -679,17 +671,12 @@ export function buildTm48PageHtml(data: TmDocData, opts: TmRenderOptions): strin
     <footer class="tm48-footer">
       <div class="tm48-attestation-row">
         <div class="tm48-notary-slot">
-          ${issuedHeader
-            ? '<!-- Reserved blank space for actual attestation, never generated. -->'
-            : `<div class="tm48-notary-temp-circle" aria-label="Temporary placeholder for attestation stamp">
-                <span>[TEMP IMAGE]</span>
-                <small>Attestation / Notary<br/>Stamp Area</small>
-              </div>`}
+          <!-- Blank for genuine attestation; no image or simulated stamp. -->
         </div>
         <div class="tm48-signature-block">
           ${safeApplicantSig
             ? `<div class="tm48-applicant-sig-wrap"><img src="${escapeHtml(safeApplicantSig)}" alt="Applicant or Authorized Signatory Signature" class="tm48-applicant-sig-img" /></div>`
-            : `<div class="tm48-applicant-sig-wrap"><div class="tm48-temp-sig-box" aria-label="Temporary placeholder for signature image"><span>[TEMP SIGNATURE]</span><small>Add signature image later</small></div></div>`}
+            : `<div class="tm48-applicant-sig-wrap" aria-label="Blank signature or thumb-impression space"></div>`}
           <div class="tm48-sig-caption">${escapeHtml(wording.tm48SignatureCaption)}</div>
           <div class="tm48-sig-name"${editableAttrs(opts, 'sigDisplay')}>${escapeHtml(wording.tm48SignatureName)}</div>
           <div class="tm48-sig-type"${editableAttrs(opts, 'appTypeSig')}>${escapeHtml(wording.tm48SignatureSub)}</div>
@@ -827,8 +814,8 @@ ${opts.editablePreview ? `
     }
 
     .tm1-logo-stage {
-      min-height: 150px;
-      max-height: 195px;
+      min-height: 165px;
+      max-height: 220px;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -837,8 +824,8 @@ ${opts.editablePreview ? `
     }
 
     .tm1-logo-img {
-      max-height: 175px;
-      max-width: 280px;
+      max-height: 200px;
+      max-width: 360px;
       width: auto;
       height: auto;
       object-fit: contain;
@@ -1118,158 +1105,34 @@ ${opts.editablePreview ? `
       object-position: center top;
       margin: 0 auto 3mm;
     }
-    .estamp-draft-grid {
-      display: grid;
-      grid-template-columns: 71% 29%;
-      gap: 8px;
-      margin-bottom: 3mm;
-      align-items: stretch;
+    .tm48-page { padding: 36pt; }
+    .estamp-draft-grid { margin-bottom: 4mm; }
+    .estamp-source-row {
+      display: grid; grid-template-columns: 168.75pt 148.1pt 59.25pt;
+      justify-content: space-between; align-items: start; gap: 8pt;
+      min-height: 98.9pt; margin-bottom: 6pt;
     }
-    .estamp-draft-left {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
+    .estamp-source-slot {
+      display: flex; align-items: center; justify-content: center;
+      border: 1px dashed #aaa; color: #555; font-size: 8pt;
+      text-align: center; overflow: hidden; box-sizing: border-box;
     }
-    .estamp-temp-top-row {
-      display: grid;
-      grid-template-columns: 42% 28% 30%;
-      align-items: center;
-      gap: 6px;
-    }
-    .estamp-temp-box {
-      border: 1px dashed #6b7280;
-      background: #fafafa;
-      color: #4b5563;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      text-align: center;
-      line-height: 1.15;
-    }
-    .estamp-temp-box span {
-      font-size: 6.5pt;
-      font-weight: 700;
-      letter-spacing: 0.04em;
-    }
-    .estamp-temp-box small {
-      font-size: 6pt;
-    }
-    .estamp-temp-barcode {
-      height: 30px;
-      width: 100%;
-    }
-    .estamp-temp-qr {
-      height: 46px;
-      width: 46px;
-      justify-self: center;
-    }
-    .estamp-draft-title {
-      text-align: center;
-      font-size: ${pt * 1.4}pt;
-      font-weight: 700;
-      text-decoration: underline;
-      letter-spacing: 0.04em;
-      color: #0c0c0c;
-    }
-    .estamp-blank-meta-table {
-      width: 100%;
-      table-layout: fixed;
-      border-collapse: collapse;
-      font-size: ${Math.min(8.4, pt * 0.84)}pt;
-      line-height: 1.18;
-    }
-    .estamp-blank-meta-table td {
-      padding: 1px 4px 1px 0;
-      vertical-align: bottom;
-    }
-    .estamp-blank-meta-table .meta-k {
-      width: 28%;
-      font-weight: 700;
-      white-space: nowrap;
-      color: #111827;
-    }
-    .estamp-blank-meta-table .meta-blank {
-      border-bottom: 1px dotted #9ca3af;
-      color: #374151;
-      overflow-wrap: anywhere;
-    }
-    .estamp-blank-meta-table .meta-unverified {
-      font-size: 6.5pt;
-      color: #6b7280;
-    }
-    .estamp-blank-meta-table .meta-spacer td {
-      height: 6px;
-    }
+    .estamp-slot-image1 { width: 168.75pt; height: 26.4pt; }
+    .estamp-slot-image2 { width: 148.1pt; height: 98.9pt; }
+    .estamp-slot-qr { width: 59.25pt; height: 59.25pt; }
+    .estamp-source-slot:has(img) { border-color: transparent; }
+    .estamp-source-slot img { width: 100%; height: 100%; object-fit: contain; }
     .estamp-draft-notice-box {
-      border: 1.25px solid #222222;
-      background: #fafafa;
-      padding: 3px 6px;
-      display: flex;
-      flex-direction: column;
-      gap: 1px;
-      text-align: center;
-      color: #1f2937;
+      padding: 3pt 5pt; border: 1px solid #777; display:flex;
+      flex-direction:column; text-align:center; font-size:7.5pt; line-height:1.25;
+      margin-bottom: 5pt;
     }
-    .estamp-draft-notice-box strong {
-      font-size: 7.4pt;
-      letter-spacing: 0.03em;
-    }
-    .estamp-draft-notice-box span {
-      font-size: 6.5pt;
-      line-height: 1.2;
-      color: #4b5563;
-    }
-    .estamp-temp-stamps-col {
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      align-items: center;
-      gap: 5px;
-      padding: 2px 0;
-    }
-    .temp-stamp-circle,
-    .temp-stamp-rect,
-    .temp-stamp-note {
-      border: 1px dashed #6b7280;
-      background: #fafafa;
-      color: #4b5563;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      text-align: center;
-      line-height: 1.15;
-    }
-    .temp-stamp-circle {
-      width: 66px;
-      height: 66px;
-      border-radius: 999px;
-      padding: 4px;
-    }
-    .temp-stamp-rect {
-      width: 100%;
-      min-height: 44px;
-      padding: 4px;
-    }
-    .temp-stamp-note {
-      width: 100%;
-      min-height: 40px;
-      border-style: dashed;
-      padding: 4px;
-    }
-    .temp-stamp-circle span,
-    .temp-stamp-rect span,
-    .temp-stamp-note span {
-      font-size: 6.3pt;
-      font-weight: 700;
-      letter-spacing: 0.03em;
-    }
-    .temp-stamp-circle small,
-    .temp-stamp-rect small,
-    .temp-stamp-note small {
-      font-size: 5.9pt;
-    }
+    .estamp-unissued-fields { width:100%; border-collapse:collapse; table-layout:fixed; font-size:8pt; line-height:1.2; margin-bottom:5pt; }
+    .estamp-unissued-fields th { text-align:left; font-weight:normal; width:23%; padding:1pt 4pt 1pt 0; }
+    .estamp-unissued-fields td { border-bottom:1px dotted #aaa; padding:1pt 4pt; }
+    .estamp-case-details { font-size: 8pt; line-height: 1.3; }
+    .estamp-case-details div { display:grid; grid-template-columns: 65pt minmax(0, 1fr); gap: 5pt; }
+    .estamp-case-details b { overflow-wrap: anywhere; font-weight:normal; }
 
     .estamp-header-row {
       display: grid;
@@ -1548,55 +1411,6 @@ ${opts.editablePreview ? `
       align-items: flex-end;
       padding-left: 16px;
     }
-    .tm48-notary-temp-circle {
-      width: 82px;
-      height: 82px;
-      border-radius: 999px;
-      border: 1px dashed #6b7280;
-      background: #fafafa;
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
-      align-items: center;
-      text-align: center;
-      padding: 6px;
-      gap: 2px;
-      color: #4b5563;
-      font-family: "Times New Roman", Times, Georgia, serif;
-    }
-    .tm48-notary-temp-circle span {
-      font-size: 6.5pt;
-      font-weight: 700;
-      letter-spacing: 0.04em;
-    }
-    .tm48-notary-temp-circle small {
-      font-size: 6pt;
-      line-height: 1.2;
-    }
-    .tm48-temp-sig-box {
-      width: 175px;
-      height: 44px;
-      border: 1px dashed #6b7280;
-      background: #fafafa;
-      color: #4b5563;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      text-align: center;
-      gap: 2px;
-      font-family: "Times New Roman", Times, Georgia, serif;
-    }
-    .tm48-temp-sig-box span {
-      font-size: 6.8pt;
-      font-weight: 700;
-      letter-spacing: 0.04em;
-    }
-    .tm48-temp-sig-box small {
-      font-size: 6pt;
-      line-height: 1.15;
-    }
-
     .notary-stamp-wrap {
       display: inline-flex;
       flex-direction: column;
@@ -1614,6 +1428,14 @@ ${opts.editablePreview ? `
       margin-bottom: -6px;
     }
 
+    ${opts.paperSize === 'A4' || opts.paperSize === 'Letter' ? `
+      .tm48-page .tm48-title-block { margin-bottom: 6px; }
+      .tm48-page .tm48-body { font-size: ${pt * 0.91}pt; line-height: 1.28; margin-bottom: 6px; }
+      .tm48-page .tm48-para { margin-bottom: 6px; }
+      .tm48-page .tm48-date-row { margin-bottom: 7px; }
+      .tm48-page .tm48-notary-slot { min-height: 46px; }
+      .tm48-page .estamp-draft-grid { margin-bottom: 2mm; }
+    ` : ''}
     .tm48-registrar {
       font-variant: small-caps;
       font-weight: 700;
