@@ -75,10 +75,24 @@ function brandexAutoResolveCaseFolder(unused, body) {
   brandexAutoValidateDriveFolder(parent.getId());
   brandexAutoAssertPrivateClientDriveFolder(parent);
   if (body.destinationMode === 'case') {
-    var matched = brandexAutoFindOrCreateNamedCaseFolder(parent,body,true);
-    if (!matched || matched.getId() !== body.driveFolderId) throw new Error('Saved case folder does not match this exact case identity');
-    brandexAutoValidateDriveFolder(matched.getId());
-    return {folder:matched, selectedDestination:true};
+    if (body.driveFolderId === parent.getId()) {
+      return {folder:brandexAutoFindOrCreateNamedCaseFolder(parent,body),selectedDestination:true};
+    }
+    var saved = DriveApp.getFolderById(body.driveFolderId);
+    brandexAutoValidateDriveFolder(saved.getId());
+    brandexAutoAssertPrivateClientDriveFolder(saved);
+    var parents = saved.getParents(), matchingParent = false;
+    while (parents.hasNext()) if (parents.next().getId() === parent.getId()) matchingParent = true;
+    if (!matchingParent) throw new Error('Saved case folder is outside the verified client folder. Review before generating.');
+    var refMatch = /^\\s*(?:[A-Z]+\\s*-?\\s*)?(\\d{1,3})\\s*-\\s*(\\d{1,3})(?=$|[\\s[._-])/i.exec(String(saved.getName() || ''));
+    if (refMatch) {
+      var expectedCode = String(body.clientCode || '').replace(/\\D/g, '').padStart(3, '0');
+      var expectedCase = String(body.caseNo || '').replace(/\\D/g, '').padStart(3, '0');
+      if (refMatch[1].padStart(3, '0') !== expectedCode || refMatch[2].padStart(3, '0') !== expectedCase) {
+        throw new Error('Saved case folder does not match this exact case identity');
+      }
+    }
+    return {folder:saved, selectedDestination:true};
   }
   if (body.driveFolderId !== parent.getId()) throw new Error('Drive destination conflicts with verified client folder');
   return {folder:brandexAutoFindOrCreateNamedCaseFolder(parent,body),selectedDestination:true};

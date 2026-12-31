@@ -393,11 +393,20 @@ function resolveCaseFolder(mainFolderId, formData) {
   if (selectedDestination && formData.clientDriveFolderId) {
     assertPrivateClientDriveFolder(parentFolder);
     if (formData.destinationMode === 'case') {
+      if (parentFolder.getId() === formData.clientDriveFolderId) {
+        return { folder: findOrCreateNamedCaseFolder(parentFolder, formData), selectedDestination: true };
+      }
       var parents = parentFolder.getParents(), matchingParent = false;
       while (parents.hasNext()) if (parents.next().getId() === formData.clientDriveFolderId) matchingParent = true;
       if (!matchingParent) throw new Error('Saved case folder is outside the verified client folder. Review before generating.');
-      var exactCase = findOrCreateNamedCaseFolder(DriveApp.getFolderById(formData.clientDriveFolderId), formData, true);
-      if (!exactCase || exactCase.getId() !== parentFolder.getId()) throw new Error('Saved case folder does not match this exact case identity. Review before generating.');
+      var refMatch = /^\s*(?:[A-Z]+\s*-?\s*)?(\d{1,3})\s*-\s*(\d{1,3})(?=$|[\s[._-])/i.exec(String(parentFolder.getName() || ''));
+      if (refMatch) {
+        var expectedCode = String(formData.clientCode || '').replace(/\D/g, '').padStart(3, '0');
+        var expectedCase = String(formData.caseNo || '').replace(/\D/g, '').padStart(3, '0');
+        if (refMatch[1].padStart(3, '0') !== expectedCode || refMatch[2].padStart(3, '0') !== expectedCase) {
+          throw new Error('Saved case folder does not match this exact case identity. Review before generating.');
+        }
+      }
       return { folder: parentFolder, selectedDestination: true };
     }
     if (formData.driveFolderId !== formData.clientDriveFolderId) throw new Error('Selected destination conflicts with the verified client folder');

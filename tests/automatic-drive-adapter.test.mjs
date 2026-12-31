@@ -99,3 +99,29 @@ test('valid repeated code 000 and explicitly selected folder identities are not 
  assert.deepEqual([...f.c.brandexAutoListOccupiedCaseNumbers({...p,savedFolderId:two.id}).caseNumbers],['003']);
  assert.throws(()=>f.c.brandexAutoListOccupiedCaseNumbers({...p,savedFolderId:f.roots.X.id}),/conflicts/);
 });
+
+test('saved case destination reuses renamed/legacy same-case folders and client-id legacy records while blocking foreign folders',()=>{
+ const f=fixture();
+ const client=f.c.brandexAutoEnsureClientFolder(profile);
+ const clientFolder=f.folders.get(client.folderId);
+ const body={...profile,clientDriveFolderId:client.folderId,driveFolderId:client.folderId,destinationMode:'case',selectionMenu:'X',caseNo:'001',folder:'QA MARK',tm:'688070',classNo:'7',appType:'SOLE',appName:'QA ACTUAL APPLICANT',appTrade:'QA TRADING',serialNo:'QA-1',date:'23 Dec 2026'};
+ // Legacy record storing the client folder ID as the saved case folder ID resolves cleanly.
+ const fromClientId=f.c.brandexAutoGenerate({...body});
+ assert.equal(fromClientId.ok,true);
+ // Renamed same-case child folder inside the verified client folder is reused without hard-blocking on cosmetic name differences.
+ const renamed=f.folder('A002-001 LEGACY RENAMED MARK',clientFolder);
+ const reusedRenamed=f.c.brandexAutoGenerate({...body,driveFolderId:renamed.id});
+ assert.equal(reusedRenamed.folderUrl,renamed.getUrl());
+ // Legacy child folder with no leading conflicting case reference inside the verified client folder is also reused.
+ const custom=f.folder('OLD ARCHIVE FOLDER',clientFolder);
+ const reusedCustom=f.c.brandexAutoGenerate({...body,driveFolderId:custom.id});
+ assert.equal(reusedCustom.folderUrl,custom.getUrl());
+ // Folder outside the verified client folder remains blocked.
+ const foreignClient=f.folder('A-003 OTHER CLIENT',f.roots.A);
+ const foreignCase=f.folder('A002-001 FOREIGN',foreignClient);
+ const before=f.copies();
+ assert.throws(()=>f.c.brandexAutoGenerate({...body,driveFolderId:foreignCase.id}),/outside the verified client folder/);
+ assert.equal(f.copies(),before);
+ assert.equal(f.held(),false);
+});
+

@@ -209,6 +209,7 @@ export function mapRecordToTmDocData(
 }
 
 export const TM1_SIGNATORY_SIGNATURE_SRC = '/assets/tm1-signatory-signature.png';
+export const A4_REPORT_CEO_SIGNATURE_SRC = '/assets/a4-report-ceo-signature.png';
 
 function buildSignatorySignatureHtml(): string {
   return `<img src="${TM1_SIGNATORY_SIGNATURE_SRC}" alt="Authorized Signatory Signature" class="tm1-signatory-img" />`;
@@ -390,9 +391,19 @@ export function buildWorkflowCoverPageHtml(data: TmDocData, opts: TmRenderOption
     </div>
 
     <div class="cover-signoff-row">
-      <div class="cover-signoff-box">Prepared By: __________________________</div>
-      <div class="cover-signoff-box">Checked By: __________________________</div>
-      <div class="cover-signoff-box">Date: _________________</div>
+      <div class="cover-signoff-fields">
+        <div class="cover-signoff-box">Prepared By: __________________________</div>
+        <div class="cover-signoff-box">Checked By: __________________________</div>
+        <div class="cover-signoff-box">Date: _________________</div>
+      </div>
+      <div class="cover-ceo-signoff">
+        <img src="${A4_REPORT_CEO_SIGNATURE_SRC}" alt="Signature — Ehtasham Ud Din Siddiqui" class="cover-ceo-sig-img" />
+        <div class="cover-ceo-line"></div>
+        <div class="cover-ceo-name">EHTASHAM UD DIN SIDDIQUI</div>
+        <div class="cover-ceo-role">Advocate (IP Attorney)</div>
+        <div class="cover-ceo-firm">BRANDEX LAW ASSOCIATES</div>
+        <div class="cover-ceo-title">CEO / DIRECTOR</div>
+      </div>
     </div>
 
     <footer class="tm1-footer-bar">
@@ -1640,10 +1651,67 @@ ${opts.editablePreview ? `
       margin-top: auto;
       display: flex;
       justify-content: space-between;
-      gap: 10px;
-      padding-top: 8px;
+      align-items: flex-end;
+      gap: 16px;
+      padding-top: 6px;
       font-size: ${fPt * 0.78}pt;
       font-weight: 700;
+    }
+    .cover-signoff-fields {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex: 1;
+      padding-bottom: 4px;
+    }
+    .cover-ceo-signoff {
+      width: 215px;
+      text-align: center;
+      flex-shrink: 0;
+    }
+    .cover-ceo-sig-img {
+      display: block;
+      max-height: 44px;
+      max-width: 155px;
+      width: auto;
+      height: auto;
+      object-fit: contain;
+      margin: 0 auto 2px auto;
+      background: transparent;
+    }
+    .cover-ceo-line {
+      border-top: 1.25px solid #0c0c0c;
+      margin-bottom: 3px;
+    }
+    .cover-ceo-name {
+      font-family: ${font.headingCss};
+      font-size: ${fPt * 0.82}pt;
+      font-weight: 800;
+      color: #0B1254;
+      letter-spacing: 0.02em;
+      line-height: 1.2;
+    }
+    .cover-ceo-role {
+      font-size: ${fPt * 0.72}pt;
+      font-weight: 700;
+      color: #111827;
+      line-height: 1.2;
+    }
+    .cover-ceo-firm {
+      margin-top: 4px;
+      font-family: ${font.headingCss};
+      font-size: ${fPt * 0.72}pt;
+      font-weight: 800;
+      color: #111827;
+      letter-spacing: 0.02em;
+      line-height: 1.2;
+    }
+    .cover-ceo-title {
+      font-size: ${fPt * 0.68}pt;
+      font-weight: 700;
+      color: #4b5563;
+      letter-spacing: 0.04em;
+      line-height: 1.2;
     }
 
     @media print {

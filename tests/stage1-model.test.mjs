@@ -154,9 +154,17 @@ test('three-page office packet keeps cover -> TM-1 -> TM-48 order and excludes c
   const packetLegal = buildTmDocumentHtml('packet', docData, { paperSize: 'Legal' });
   assert.match(packetLegal, /size: legal portrait;/);
 
+  // Office Cover / A4 Case Report includes CEO signature block
+  assert.match(packetA4, /\/assets\/a4-report-ceo-signature\.png/);
+  assert.match(packetA4, /EHTASHAM UD DIN SIDDIQUI/);
+  assert.match(packetA4, /Advocate \(IP Attorney\)/);
+  assert.match(packetA4, /BRANDEX LAW ASSOCIATES/);
+  assert.match(packetA4, /CEO \/ DIRECTOR/);
+
   // Client Review ("both") -> TM-1 + TM-48 only (NO workflow cover shared automatically)
   const clientReview = buildTmDocumentHtml('both', docData, { paperSize: 'A4' });
   assert.doesNotMatch(clientReview, /class="doc-page cover-page"/);
+  assert.doesNotMatch(clientReview, /a4-report-ceo-signature\.png/);
   assert.match(clientReview, /class="doc-page tm1-page"/);
   assert.match(clientReview, /class="doc-page tm48-page"/);
 

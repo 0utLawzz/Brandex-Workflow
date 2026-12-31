@@ -147,3 +147,17 @@
 - Replaced `buildSignatorySignatureSvg()` in `lib/doc-studio/templates.ts` with `<img src="/assets/tm1-signatory-signature.png" class="tm1-signatory-img" />` scoped strictly to TM-1 and controlled by `opts.showSignatureGraphic`. Updated the checkbox label in `app/components/TmDocStudio.tsx` and added assertions in `tests/doc-studio-templates.test.mjs`.
 - Declined embedding the three attached signed official stamp images (Stamp Vendor, Oath Commissioner, and Notary Public) into TM-48 templates; those images were not saved or added to the codebase.
 - PASS: `npm test` (185/185), `node scripts/sync-merge-contract.mjs --check`, `npx tsc --noEmit`.
+
+## 2026-12-30 — A4 report CEO signature & title block
+
+- Processed `ADV_EHTSHAM_8e388492.png` (indexed palette PNG) into a clean, cropped, transparent-background PNG at `public/assets/a4-report-ceo-signature.png` (420×204 RGBA, 40 KB), keeping the original attachment untouched.
+- Added the CEO sign-off block (`EHTASHAM UD DIN SIDDIQUI` / `Advocate (IP Attorney)` / `BRANDEX LAW ASSOCIATES` / `CEO / DIRECTOR`) with the transparent signature image to `buildWorkflowCoverPageHtml` (A4 CMS Workflow Cover / Stage 1 Case Initiation Record, Page 1 of the Office Packet) in `lib/doc-studio/templates.ts`, keeping it strictly off TM-1 and TM-48.
+- Added assertions in `tests/stage1-model.test.mjs`.
+
+## 2026-12-31 — Relax same-case saved Drive folder name matching (Case #530)
+
+- Updated `lib/generation-destination.ts` so legacy records whose `drive_folder_id` equals the client's `drive_folder_id` send `destinationMode: 'client'` instead of triggering a false `CASE_FOLDER_MISMATCH` (takes effect on app deploy with no script redeploy needed).
+- Updated `scripts/build-auto-drive-adapter.mjs` and `Code.gs`, then regenerated `AutoDrive.gs`, so `destinationMode === 'case'` reuses a verified, writable, Restricted direct-child folder of the client root even when its name differs cosmetically from the canonical format, while still blocking folders outside the verified client root, sibling/conflicting `(clientCode, caseNo)` folders, trashed/unwritable folders, and non-Restricted folders.
+- Added regression tests in `tests/automatic-drive-adapter.test.mjs` covering client-ID legacy records, renamed/custom same-case child folders, and foreign-client folder rejection.
+- PASS: `npm test` (186/186), `node scripts/sync-merge-contract.mjs --check` (exit 0), `npx tsc --noEmit` (exit 0), `compile_applet` (build succeeded), `lint_applet` (0 errors, 3 pre-existing warnings in `TmDocStudio.tsx`).
+- PENDING: Apps Script redeployment of updated `Code.gs` + regenerated `AutoDrive.gs` is required for live Drive-side behavior on Case `#530`.
